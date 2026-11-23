@@ -274,6 +274,8 @@ def _cpu_only_low_power(hw: HardwareInfo) -> bool:
     """True for machines without a usable GPU and too few cores for 4B+ models."""
     has_gpu = bool(hw.gpu and hw.gpu.vram_gb > 0)
     return not has_gpu and 0 < hw.cpu_count < _CPU_ONLY_MIN_THREADS
+
+
 _LEMONADE_DEFAULT_MODEL = "Qwen3.6-35B-A3B-GGUF"
 
 
@@ -1442,6 +1444,9 @@ class ClaudeConfig:
     """Claude through the user's signed-in Claude account (``claude_account`` agent)."""
 
     model: str = "opus"
+    fast_model: str = "sonnet"
+    effort: str = "medium"
+    fast_effort: str = "low"
     fallback_agent: str = "orchestrator"
     max_turns: int = 20
     timeout: int = 240
@@ -1459,8 +1464,8 @@ class SpeechConfig:
     compute_type: str = "float16"
     hotwords: str = "Jarvis Džarvis Vortis"
     beam_size: int = 2
-    tts_backend: str = "kokoro"
-    voice_id: str = "bm_george"
+    tts_backend: str = "piper"
+    voice_id: str = "sr_RS-serbski_institut-medium"
     voice_speed: float = 1.0
 
 
