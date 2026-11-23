@@ -35,7 +35,11 @@ SYSTEM = (
     "and accurately, and keep earlier questions in this session in mind. Reply in "
     "the user's language. Start with one or two short spoken sentences that give "
     "the answer, then a line with three dashes, then the full working, formulas "
-    "and numbers for the screen, in Markdown."
+    "and numbers for the screen, in Markdown. Whenever a graph makes the answer "
+    "clearer, add it as a fenced block tagged chart holding JSON: "
+    "{\"type\": \"line|bar|scatter\", \"title\": str, \"x_label\": str, "
+    "\"y_label\": str, \"series\": [{\"name\": str, \"x\": [numbers or labels], "
+    "\"y\": [numbers]}]} with real computed values, at most 400 points per series."
 )
 
 def _llm():
@@ -83,12 +87,20 @@ def _work(question: str, language: str, depth: str, player) -> None:
             player.write_log(f"SYS: deep_think failed: {e}")
         _say(player, f"The analysis could not be finished ({e}). Tell the user briefly in {lang}.")
         return
-    spoken, detail = _split(text)
+    from core.charts import extract, render
+
+    body, charts = extract(text)
+    spoken, detail = _split(body)
     if player:
         try:
-            player.show_content("Analysis", (text or "").strip())
+            player.show_content("Analysis", detail or body)
         except Exception:
             pass
+        for spec in charts[:1]:
+            try:
+                player.show_image(str(render(spec)), str(spec.get("title") or "Chart"))
+            except Exception as e:
+                player.write_log(f"SYS: chart failed: {e}")
     _say(player, (
         f"Your analysis of \"{question[:200]}\" is ready and is on the screen. "
         f"Say this answer to the user now, naturally, in {lang}, without adding to it: "
