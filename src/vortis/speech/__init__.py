@@ -13,7 +13,7 @@ for _mod in ("faster_whisper", "openai_whisper", "deepgram"):
     except ImportError as _exc:
         logger.debug("Optional STT backend %s not loaded: %s", _mod, _exc)
 
-for _mod in ("cartesia_tts", "elevenlabs_tts", "kokoro_tts", "openai_tts"):
+for _mod in ("piper_tts", "cartesia_tts", "elevenlabs_tts", "kokoro_tts", "openai_tts"):
     try:
         importlib.import_module(f".{_mod}", __name__)
     except ImportError as _exc:
