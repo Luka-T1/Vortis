@@ -121,6 +121,7 @@ class Runner:
         self._proc: Optional[subprocess.Popen] = None
         self._events: "queue.Queue[dict]" = queue.Queue()
         self._lock = threading.Lock()
+        self.busy = threading.Lock()
         self._counter = 0
 
     def start(self) -> None:
@@ -217,6 +218,7 @@ class ClaudeAccountLLM:
         self._side: Optional[Runner] = None
         self._side_lock = threading.Lock()
         self._side_count = 0
+        self._named: dict[str, Runner] = {}
 
     def choose(self, text: str) -> tuple[str, str]:
         if len(text) > 160 or HEAVY.search(text) or text.startswith("Think this through"):
@@ -367,44 +369,71 @@ class ClaudeAccountLLM:
 
     def complete(self, messages: list[dict], tools: list[dict] | None = None,
                  *, timeout: float | None = None,
-                 temperature: float | None = None) -> tuple[str, list[FunctionCall]]:
-        """One stateless answer for side calls: document reading, code, research steps."""
+                 temperature: float | None = None,
+                 model: str | None = None, effort: str | None = None,
+                 session: str | None = None) -> tuple[str, list[FunctionCall]]:
+        """One answer for side calls. A named session stays open and warm between calls."""
         with self._side_lock:
-            if self._side is None:
-                self._side = Runner()
-            runner = self._side
+            runner = self._runner_for(session)
+        with runner.busy:
             runner.start()
             system = next((text_of(m.get("content")) for m in messages if m.get("role") == "system"), "")
             dialogue = [m for m in messages if m.get("role") != "system"]
             if dialogue and dialogue[-1].get("role") == "user":
-                history = transcript(dialogue[:-1])
+                history = "" if session else transcript(dialogue[:-1])
                 latest = text_of(dialogue[-1].get("content"))
                 prompt = f"Conversation so far:\n{history}\n\nCurrent request:\n{latest}" if history else latest
             else:
                 latest = ""
                 prompt = transcript(dialogue) + "\n\nContinue from the tool results above."
-            model, effort = self.choose(latest or prompt)
+            chosen_model, chosen_effort = self.choose(latest or prompt)
+            model, effort = model or chosen_model, effort or chosen_effort
             turn = runner.next_id()
-            self._side_count += 1
+            if session:
+                key = session
+            else:
+                self._side_count += 1
+                key = f"side{self._side_count}"
             runner.send({
                 "id": turn,
-                "session": f"side{self._side_count}",
+                "session": key,
                 "config": self._config(system, anthropic_tools(tools), model, effort),
                 "model": model,
                 "effort": effort,
                 "prompt": prompt,
             })
-            return self._collect(runner, turn, timeout or TURN_TIMEOUT)
+            return self._collect(runner, turn, timeout or TURN_TIMEOUT, keep=bool(session))
+
+    def _runner_for(self, session: str | None) -> Runner:
+        if session:
+            if session not in self._named:
+                self._named[session] = Runner()
+            return self._named[session]
+        if self._side is None:
+            self._side = Runner()
+        return self._side
+
+    def prewarm(self, session: str, system: str = "", model: str | None = None,
+                effort: str | None = None) -> None:
+        """Start a named session ahead of its first question, so it answers warm."""
+        with self._side_lock:
+            runner = self._runner_for(session)
+        with runner.busy:
+            runner.start()
+            runner.send({"type": "open", "id": runner.next_id(), "session": session,
+                         "config": self._config(system, [], model or self.fast_model,
+                                                effort or self.effort)})
 
     @staticmethod
-    def _collect(runner: Runner, turn: str, timeout: float) -> tuple[str, list[FunctionCall]]:
+    def _collect(runner: Runner, turn: str, timeout: float,
+                 keep: bool = False) -> tuple[str, list[FunctionCall]]:
         text: list[str] = []
         deadline = time.monotonic() + timeout
         while True:
             ev = runner.poll()
             if ev is None:
                 if time.monotonic() > deadline:
-                    runner.send({"type": "close"})
+                    runner.send({"type": "interrupt" if keep else "close"})
                     raise RunnerError("the model did not answer in time")
                 time.sleep(POLL)
                 continue
@@ -430,6 +459,8 @@ class ClaudeAccountLLM:
         self._runner.close()
         if self._side is not None:
             self._side.close()
+        for runner in self._named.values():
+            runner.close()
 
 
 def _make(cfg: dict) -> ClaudeAccountLLM:
