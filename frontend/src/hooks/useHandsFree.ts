@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchSpeechHealth, transcribeAudio } from '../lib/api';
 import { Segmenter, downsample, encodeWav } from '../lib/vad';
 import { matchWakeWord } from '../lib/wake-word';
+import { LiveRecognizer } from '../lib/live-speech';
 
 export type VoiceMode = 'off' | 'sleeping' | 'awake' | 'hearing' | 'transcribing';
 
 export const HANDS_FREE_KEY = 'vortis-hands-free';
 const TARGET_RATE = 16000;
 const FRAME_SIZE = 2048;
+const LIVE_GRACE_MS = 1500;
 
 export interface HandsFreeOptions {
   onCommand: (text: string) => void;
@@ -64,6 +66,10 @@ export function useHandsFree({ onCommand, onWake, paused = false, awakeMs = 8000
   const [available, setAvailable] = useState<boolean | null>(null);
   const [reason, setReason] = useState('');
   const [lastHeard, setLastHeard] = useState('');
+  const [interim, setInterim] = useState('');
+  const [live, setLive] = useState(false);
+  const liveRef = useRef<LiveRecognizer | null>(null);
+  const liveHeardRef = useRef(0);
 
   const pipeRef = useRef<Pipeline | null>(null);
   const pausedRef = useRef(paused);
@@ -145,6 +151,13 @@ export function useHandsFree({ onCommand, onWake, paused = false, awakeMs = 8000
     [awakeMs, setAwake],
   );
 
+  const handleTextRef = useRef(handleText);
+  handleTextRef.current = handleText;
+
+  useEffect(() => {
+    liveRef.current?.setPaused(paused);
+  }, [paused]);
+
   const drain = useCallback(async () => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -170,6 +183,10 @@ export function useHandsFree({ onCommand, onWake, paused = false, awakeMs = 8000
   }, [handleText]);
 
   const teardown = useCallback(() => {
+    liveRef.current?.stop();
+    liveRef.current = null;
+    setLive(false);
+    setInterim('');
     const pipe = pipeRef.current;
     pipeRef.current = null;
     pendingRef.current = null;
@@ -210,7 +227,19 @@ export function useHandsFree({ onCommand, onWake, paused = false, awakeMs = 8000
         const res = segmenter.push(ev.inputBuffer.getChannelData(0));
         levelRef.current = Math.min(1, res.level / 0.15);
         setSpeaking(res.speaking);
-        if (res.utterance) {
+        if (res.utterance && liveRef.current) {
+          const samples = res.utterance;
+          const began = Date.now() - (samples.length / ctx.sampleRate) * 1000;
+          setTimeout(() => {
+            if (!liveRef.current || liveHeardRef.current >= began) return;
+            liveRef.current.stop();
+            liveRef.current = null;
+            setLive(false);
+            setInterim('');
+            pendingRef.current = samples;
+            void drain();
+          }, LIVE_GRACE_MS);
+        } else if (res.utterance) {
           pendingRef.current = res.utterance;
           void drain();
         }
@@ -219,6 +248,26 @@ export function useHandsFree({ onCommand, onWake, paused = false, awakeMs = 8000
       proc.connect(sink);
       sink.connect(ctx.destination);
       pipeRef.current = { stream, ctx, source, proc, sink };
+      const recognizer = new LiveRecognizer({
+        onInterim: (text) => {
+          if (text) liveHeardRef.current = Date.now();
+          setInterim(text);
+        },
+        onUtterance: (text) => {
+          liveHeardRef.current = Date.now();
+          handleTextRef.current(text);
+        },
+        onFatal: () => {
+          liveRef.current = null;
+          setLive(false);
+          setInterim('');
+        },
+      });
+      if (recognizer.start()) {
+        recognizer.setPaused(pausedRef.current);
+        liveRef.current = recognizer;
+        setLive(true);
+      }
       setEnabled(true);
       writePreference(true);
       return true;
@@ -283,6 +332,8 @@ export function useHandsFree({ onCommand, onWake, paused = false, awakeMs = 8000
     available,
     reason,
     lastHeard,
+    interim,
+    live,
     start,
     stop,
     wake,
