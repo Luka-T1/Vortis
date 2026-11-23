@@ -12,18 +12,22 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import queue
+import re
 import subprocess
 import threading
 import time
-from typing import Any, List, Optional
+import uuid
+from collections import deque
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from vortis.agents._stubs import AgentContext, AgentResult, ToolUsingAgent
-from vortis.agents.claude_code import ClaudeCodeAgent, ensure_runner
+from vortis.agents.claude_code import ensure_runner
 from vortis.agents.tool_bridge import ToolBridge
 from vortis.core.config import ClaudeConfig, load_config
 from vortis.core.events import EventBus
 from vortis.core.registry import AgentRegistry
-from vortis.core.types import Role
+from vortis.core.types import Role, ToolResult
 from vortis.engine._stubs import InferenceEngine
 
 logger = logging.getLogger(__name__)
@@ -42,6 +46,161 @@ HISTORY_TURNS = 12
 HISTORY_CHARS = 4000
 AUTH_RETRY_SECONDS = 300
 FAILURE_RETRY_SECONDS = 30
+READY_TIMEOUT = 60
+SESSION_MESSAGES = 40
+FAST_PROMPT_CHARS = 160
+EVENT_PREFIX = "VX "
+HEAVY = re.compile(
+    r"simul|izra[cč]un|ra[cč]una|analiz|uporedi|pored|objasn|dokaz|proje|"
+    r"kod\b|koda|program|skript|grafik|graf\b|dijagram|optimi|integral|izvod|"
+    r"jedna[cč]in|formul|inventor|model|plan|dizajn|zadatak|"
+    r"calculat|compute|analy|compare|explain|prove|code|script|chart|plot|"
+    r"equation|design|derive|solve|reši|resi",
+    re.IGNORECASE,
+)
+Dialogue = List[Tuple[str, str]]
+
+
+class RunnerError(RuntimeError):
+    """The Claude runner process failed or stopped answering."""
+
+
+class AccountRunner:
+    """A long-lived Node process that keeps Claude sessions warm.
+
+    Requests and events are JSON lines; events start with ``EVENT_PREFIX`` so
+    stray output from the SDK never breaks the protocol.
+    """
+
+    def __init__(self) -> None:
+        self._proc: Optional[subprocess.Popen] = None
+        self._events: "queue.Queue[Optional[Dict[str, Any]]]" = queue.Queue()
+        self._stderr: deque = deque(maxlen=40)
+        self._lock = threading.Lock()
+
+    @property
+    def alive(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
+
+    def start(self) -> None:
+        if self.alive:
+            return
+        self.close()
+        node, runner_dir = ensure_runner()
+        self._events = queue.Queue()
+        self._stderr.clear()
+        proc = subprocess.Popen(
+            [node, "account.mjs"],
+            cwd=str(runner_dir),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+        )
+        self._proc = proc
+        threading.Thread(
+            target=self._read_events, args=(proc, self._events), daemon=True
+        ).start()
+        threading.Thread(target=self._read_stderr, args=(proc,), daemon=True).start()
+        deadline = time.monotonic() + READY_TIMEOUT
+        while True:
+            event = self._next(deadline)
+            if event.get("event") == "ready":
+                return
+
+    def request(
+        self,
+        payload: Dict[str, Any],
+        timeout: float,
+        on_delta: Optional[Callable[[str], None]] = None,
+        on_tool: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        with self._lock:
+            self.start()
+            request_id = uuid.uuid4().hex
+            self._send({**payload, "id": request_id})
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    event = self._next(deadline)
+                except RunnerError:
+                    self.close()
+                    raise
+                if event.get("id") != request_id:
+                    continue
+                kind = event.get("event")
+                if kind == "delta":
+                    if on_delta is not None and event.get("text"):
+                        on_delta(event["text"])
+                elif kind == "tool":
+                    if on_tool is not None:
+                        on_tool(str(event.get("name", "")))
+                elif kind in ("done", "error"):
+                    return event
+
+    def close_session(self) -> None:
+        if self.alive:
+            try:
+                self._send({"type": "close"})
+            except RunnerError:
+                self.close()
+
+    def close(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        try:
+            if proc.stdin:
+                proc.stdin.close()
+            proc.wait(timeout=3)
+        except Exception:
+            proc.kill()
+
+    def _send(self, payload: Dict[str, Any]) -> None:
+        proc = self._proc
+        if proc is None or proc.stdin is None:
+            raise RunnerError("Claude runner is not running")
+        try:
+            proc.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError, ValueError) as exc:
+            raise RunnerError(f"Claude runner stopped: {self._tail()}") from exc
+
+    def _next(self, deadline: float) -> Dict[str, Any]:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            self.close()
+            raise RunnerError("Claude did not answer in time")
+        try:
+            event = self._events.get(timeout=remaining)
+        except queue.Empty:
+            self.close()
+            raise RunnerError("Claude did not answer in time") from None
+        if event is None:
+            raise RunnerError(f"Claude runner stopped: {self._tail()}")
+        return event
+
+    def _tail(self) -> str:
+        return " ".join(self._stderr).strip()[-500:] or "no output"
+
+    @staticmethod
+    def _read_events(proc: subprocess.Popen, events: "queue.Queue") -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if not line.startswith(EVENT_PREFIX):
+                continue
+            try:
+                events.put(json.loads(line[len(EVENT_PREFIX) :]))
+            except json.JSONDecodeError:
+                continue
+        events.put(None)
+
+    def _read_stderr(self, proc: subprocess.Popen) -> None:
+        assert proc.stderr is not None
+        for line in proc.stderr:
+            self._stderr.append(line.rstrip())
 
 
 @AgentRegistry.register("claude_account")
@@ -49,6 +208,7 @@ class ClaudeAccountAgent(ToolUsingAgent):
     """Answer with Claude on the user's account, falling back to a local agent."""
 
     agent_id = "claude_account"
+    streams_deltas = True
 
     def __init__(
         self,
@@ -89,6 +249,10 @@ class ClaudeAccountAgent(ToolUsingAgent):
         self._fallback: Optional[Any] = None
         self._unavailable_until = 0.0
         self._lock = threading.Lock()
+        self._runner = AccountRunner()
+        self._session: Optional[str] = None
+        self._session_system = ""
+        self._seen: Dialogue = []
 
     def run(
         self,
@@ -104,7 +268,7 @@ class ClaudeAccountAgent(ToolUsingAgent):
         self._emit_turn_start(input)
         messages = self._build_messages(input, context)
         try:
-            result = self._run_claude(messages)
+            result = self._run_claude(messages, kwargs.get("on_delta"))
         except Exception as exc:
             logger.warning("Claude account request failed: %s", exc)
             self._emit_turn_end(turns=1, error=True)
@@ -125,6 +289,8 @@ class ClaudeAccountAgent(ToolUsingAgent):
         return result
 
     def close(self) -> None:
+        self._runner.close()
+        self._session = None
         if self._bridge is not None:
             self._bridge.close()
             self._bridge = None
@@ -138,54 +304,100 @@ class ClaudeAccountAgent(ToolUsingAgent):
                 self._bridge.start()
             return self._bridge
 
-    def _run_claude(self, messages: List[Any]) -> AgentResult:
+    def choose_model(self, text: str) -> Tuple[str, str]:
+        """Pick the fast or the strong model for a request."""
+        settings = self._settings
+        if (
+            settings.fast_model
+            and len(text) <= FAST_PROMPT_CHARS
+            and not HEAVY.search(text)
+        ):
+            return settings.fast_model, settings.fast_effort or settings.effort
+        return settings.model, settings.effort
+
+    def _run_claude(
+        self,
+        messages: List[Any],
+        on_delta: Optional[Callable[[str], None]] = None,
+    ) -> AgentResult:
         system_parts = [TOOL_GUIDANCE]
         system_parts.extend(
             m.text for m in messages if m.role == Role.SYSTEM and m.text
         )
+        system_prompt = "\n\n".join(system_parts)
         dialogue = [
             m for m in messages if m.role in (Role.USER, Role.ASSISTANT) and m.text
         ]
-        request: dict[str, Any] = {
-            "prompt": compose_prompt(dialogue),
-            "system_prompt": "\n\n".join(system_parts),
-            "model": self._settings.model,
+        turns: Dialogue = [(m.role.value, m.text) for m in dialogue]
+        if not turns:
+            raise RunnerError("nothing to answer")
+        model, effort = self.choose_model(turns[-1][1])
+
+        if self._continues(turns[:-1], system_prompt):
+            prompt = turns[-1][1]
+        else:
+            self._runner.close_session()
+            self._session = uuid.uuid4().hex
+            self._session_system = system_prompt
+            prompt = compose_prompt(dialogue)
+
+        config: Dict[str, Any] = {
+            "system_prompt": system_prompt,
+            "model": model,
+            "effort": effort,
             "max_turns": self._settings.max_turns,
             "web": self._settings.web,
         }
         bridge = self._tool_bridge()
         if bridge is not None:
-            request["mcp"] = {"url": bridge.url, "token": bridge.token}
+            config["mcp"] = {"url": bridge.url, "token": bridge.token}
 
-        node, runner_dir = ensure_runner()
         try:
-            proc = subprocess.run(
-                [node, "account.mjs"],
-                cwd=str(runner_dir),
-                input=json.dumps(request),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
+            event = self._runner.request(
+                {
+                    "session": self._session,
+                    "config": config,
+                    "model": model,
+                    "effort": effort,
+                    "prompt": prompt,
+                },
                 timeout=self._settings.timeout,
+                on_delta=on_delta,
             )
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(
-                f"Claude did not answer within {self._settings.timeout}s"
-            ) from exc
+        except Exception:
+            self._session = None
+            raise
 
-        content, tool_results, metadata = ClaudeCodeAgent._parse_output(
-            proc.stdout or ""
-        )
-        if proc.returncode != 0 and not metadata.get("error"):
-            detail = (proc.stderr or content or "").strip()[-500:]
-            raise RuntimeError(f"Claude runner exited with {proc.returncode}: {detail}")
+        metadata = dict(event.get("metadata") or {})
         metadata["engine"] = "claude_account"
+        content = str(event.get("content") or "")
+        if event.get("event") == "error":
+            self._session = None
+            metadata["error"] = True
+            return AgentResult(content=content, turns=1, metadata=metadata)
+
+        self._seen = turns + [(Role.ASSISTANT.value, content)]
+        tool_results = [
+            ToolResult(
+                tool_name=str(item.get("tool_name", "")),
+                content=str(item.get("content", "")),
+                success=bool(item.get("success", True)),
+            )
+            for item in event.get("tool_results") or []
+        ]
         return AgentResult(
             content=content,
             tool_results=tool_results,
             turns=int(metadata.get("turns") or 1),
             metadata=metadata,
         )
+
+    def _continues(self, history: Dialogue, system_prompt: str) -> bool:
+        if not self._session or system_prompt != self._session_system:
+            return False
+        if len(self._seen) + 1 > SESSION_MESSAGES:
+            return False
+        return _users(history) == _users(self._seen) and len(history) == len(self._seen)
 
     def _run_fallback(
         self,
@@ -234,6 +446,10 @@ class ClaudeAccountAgent(ToolUsingAgent):
             return self._fallback
 
 
+def _users(turns: Dialogue) -> List[str]:
+    return [" ".join(text.split()) for role, text in turns if role == Role.USER.value]
+
+
 def compose_prompt(dialogue: List[Any]) -> str:
     """Fold earlier turns into one prompt that ends with the newest request."""
     if not dialogue:
@@ -251,4 +467,4 @@ def compose_prompt(dialogue: List[Any]) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["ClaudeAccountAgent", "compose_prompt"]
+__all__ = ["AccountRunner", "ClaudeAccountAgent", "RunnerError", "compose_prompt"]
