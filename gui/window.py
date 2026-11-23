@@ -113,6 +113,7 @@ class MainWindow(QMainWindow):
     _clipboard_sig  = pyqtSignal(str)        # clipboard text changed (thread-safe)
     _confirm_sig    = pyqtSignal(str, str)   # (title, detail) — irreversible-action gate
     _confirm_hide_sig = pyqtSignal()
+    _gesture_sig    = pyqtSignal(str)
     _wake_dl_sig    = pyqtSignal(bool, str)  # wake-word install finished (ok, message)
     _quiz_sig       = pyqtSignal(str, object, object)  # (topic, questions, grader)
     _quiz_hide_sig  = pyqtSignal()
@@ -406,6 +407,7 @@ class MainWindow(QMainWindow):
         self._wake_btns_sig.connect(self._refresh_wake_btns)
         self._video_open_sig.connect(self._on_video_open)
         self._image_open_sig.connect(self._on_image_open)
+        self._gesture_sig.connect(self._on_gesture_action)
         self._video_close_sig.connect(self._on_video_close)
         self._video_mute_sig.connect(self._on_video_mute)
         self._video_seek_sig.connect(self._on_video_seek)
@@ -1124,6 +1126,29 @@ class MainWindow(QMainWindow):
             self._log.append_log("SYS: Desktop shortcut created.")
         except Exception as e:
             self._log.append_log(f"ERR: Shortcut failed — {e}")
+
+    def _on_gesture_action(self, action: str) -> None:
+        if action == "fullscreen":
+            self._toggle_fullscreen()
+        elif action == "dismiss":
+            if self._content_panel.isVisible():
+                self._content_panel.hide()
+            else:
+                self._on_video_close()
+        elif action == "expand":
+            if self._content_panel.isVisible():
+                split = self._center_split
+                idx = split.indexOf(self._content_panel)
+                sizes = split.sizes()
+                total = sum(sizes) or split.height()
+                want = int(total * 0.7)
+                new = [0] * len(sizes)
+                new[0] = total - want
+                new[idx] = want
+                split.setSizes(new)
+        elif action == "send_to_tv":
+            self._log.append_log("SYS: the TV is not connected yet.")
+        self.hud.glance(0.0, -0.4, hold=0.6)
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():
