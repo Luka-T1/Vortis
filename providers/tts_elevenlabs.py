@@ -34,7 +34,9 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import os
 from importlib.util import find_spec
+from pathlib import Path
 from typing import AsyncIterator
 
 from . import audio
@@ -84,11 +86,29 @@ def _match_voice(wanted: str, voices: list[tuple[str, str]]) -> str:
     return ""
 
 
+def _stored_keys() -> dict:
+    """Settings from the environment, then from ~/.vortis/cloud-keys.env."""
+    found = {k: os.environ[k] for k in ("ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID",
+                                        "ELEVENLABS_MODEL") if os.environ.get(k)}
+    path = Path.home() / ".vortis" / "cloud-keys.env"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return found
+    for line in lines:
+        name, sep, value = line.partition("=")
+        name, value = name.strip(), value.strip().strip('"').strip("'")
+        if sep and name.startswith("ELEVENLABS_") and value:
+            found.setdefault(name, value)
+    return found
+
+
 class ElevenLabsTTS:
     def __init__(self, cfg: dict):
-        self.key = (cfg.get("api_key") or "").strip()
-        self.voice_id = (cfg.get("voice_id") or "").strip()
-        self.model = (cfg.get("model") or DEFAULT_MODEL).strip()
+        stored = _stored_keys()
+        self.key = (cfg.get("api_key") or stored.get("ELEVENLABS_API_KEY") or "").strip()
+        self.voice_id = (cfg.get("voice_id") or stored.get("ELEVENLABS_VOICE_ID") or "").strip()
+        self.model = (cfg.get("model") or stored.get("ELEVENLABS_MODEL") or DEFAULT_MODEL).strip()
         self.stability = _num(cfg.get("stability"), 0.5)
         self.similarity = _num(cfg.get("similarity"), 0.75)
         self.caps = dict(DEFAULT_CAPS)
@@ -307,8 +327,8 @@ PROVIDER = {
          "values": {}},
     ),
     "needs": (
-        Field("api_key", "API key", kind="secret",
-              hint="elevenlabs.io -> Profile -> API key"),
+        Field("api_key", "API key", kind="secret", required=False,
+              hint="elevenlabs.io -> Profile -> API key, or ~/.vortis/cloud-keys.env"),
         Field("voice_id", "Voice", kind="choice", choices=(),
               hint="Press LIST to read the voices on your account"),
         Field("model", "Model", kind="choice", choices=MODELS,
