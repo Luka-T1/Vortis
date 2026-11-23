@@ -7,7 +7,6 @@ import shutil
 import urllib.error
 import urllib.request
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -170,11 +169,13 @@ def _agent(**settings) -> ClaudeAccountAgent:
     )
 
 
-def _proc(payload: dict, returncode: int = 0):
-    stdout = (
-        f"---VORTIS_OUTPUT_START---\n{json.dumps(payload)}\n---VORTIS_OUTPUT_END---\n"
-    )
-    return SimpleNamespace(stdout=stdout, stderr="", returncode=returncode)
+def _done(content: str, **metadata) -> dict:
+    return {
+        "event": "done",
+        "content": content,
+        "tool_results": [],
+        "metadata": {"turns": 1, **metadata},
+    }
 
 
 class TestClaudeAccountAgent:
@@ -182,35 +183,60 @@ class TestClaudeAccountAgent:
         AgentRegistry.register_value("claude_account", ClaudeAccountAgent)
         assert AgentRegistry.get("claude_account") is ClaudeAccountAgent
         assert ClaudeAccountAgent.accepts_tools is True
+        assert ClaudeAccountAgent.streams_deltas is True
 
     def test_sends_model_system_prompt_and_bridge(self):
-        agent = _agent(model="opus", web=False)
+        agent = _agent(model="opus", fast_model="", web=False)
         ctx = AgentContext()
         ctx.conversation.add(Message(role=Role.SYSTEM, content="Ti si Jarvis."))
-        with (
-            patch(
-                "vortis.agents.claude_account.ensure_runner",
-                return_value=("node", Path(".")),
-            ),
-            patch("vortis.agents.claude_account.subprocess.run") as run,
-        ):
-            run.return_value = _proc(
-                {"content": "Četiri.", "tool_results": [], "metadata": {"turns": 1}}
-            )
-            result = agent.run("Koliko je 2+2?", context=ctx)
+        deltas = []
+        with patch.object(agent._runner, "request") as request:
+            request.return_value = _done("Četiri.")
+            result = agent.run("Koliko je 2+2?", context=ctx, on_delta=deltas.append)
         agent.close()
 
-        request = json.loads(run.call_args.kwargs["input"])
-        assert run.call_args.args[0] == ["node", "account.mjs"]
-        assert request["model"] == "opus"
-        assert request["web"] is False
-        assert request["prompt"] == "Koliko je 2+2?"
-        assert "Ti si Jarvis." in request["system_prompt"]
-        assert "simulate" in request["system_prompt"]
-        assert request["mcp"]["url"].startswith("http://127.0.0.1:")
-        assert request["mcp"]["token"]
+        payload = request.call_args.args[0]
+        config = payload["config"]
+        assert payload["model"] == "opus"
+        assert payload["effort"] == "medium"
+        assert payload["prompt"] == "Koliko je 2+2?"
+        assert config["web"] is False
+        assert "Ti si Jarvis." in config["system_prompt"]
+        assert "simulate" in config["system_prompt"]
+        assert config["mcp"]["url"].startswith("http://127.0.0.1:")
+        assert config["mcp"]["token"]
+        assert request.call_args.kwargs["on_delta"] == deltas.append
         assert result.content == "Četiri."
         assert result.metadata["engine"] == "claude_account"
+
+    def test_routes_quick_questions_to_the_fast_model(self):
+        agent = _agent()
+        assert agent.choose_model("Koliko je sati?") == ("sonnet", "low")
+        assert agent.choose_model("Simuliraj kosi hitac") == ("opus", "medium")
+        assert agent.choose_model("x" * 400) == ("opus", "medium")
+        assert _agent(fast_model="").choose_model("Ćao") == ("opus", "medium")
+
+    def test_continues_the_session_with_only_the_new_message(self):
+        agent = _agent()
+        with patch.object(agent._runner, "request") as request:
+            request.return_value = _done("Prvi odgovor.")
+            agent.run("Prvo pitanje")
+            ctx = AgentContext()
+            ctx.conversation.add(Message(role=Role.USER, content="Prvo pitanje"))
+            ctx.conversation.add(Message(role=Role.ASSISTANT, content="Prvi odgovor."))
+            request.return_value = _done("Drugi odgovor.")
+            agent.run("Drugo pitanje", context=ctx)
+            other = AgentContext()
+            other.conversation.add(Message(role=Role.USER, content="Nešto drugo"))
+            other.conversation.add(Message(role=Role.ASSISTANT, content="Da."))
+            agent.run("Treće pitanje", context=other)
+        agent.close()
+
+        first, second, third = (c.args[0] for c in request.call_args_list)
+        assert second["session"] == first["session"]
+        assert second["prompt"] == "Drugo pitanje"
+        assert third["session"] != first["session"]
+        assert third["prompt"].startswith("Earlier in this conversation:")
 
     def test_falls_back_to_local_agent_and_backs_off(self):
         agent = _agent(fallback_agent="simple")
@@ -219,21 +245,12 @@ class TestClaudeAccountAgent:
             content="lokalno", turns=1
         )
         agent._fallback = fallback
-        with (
-            patch(
-                "vortis.agents.claude_account.ensure_runner",
-                return_value=("node", Path(".")),
-            ),
-            patch("vortis.agents.claude_account.subprocess.run") as run,
-        ):
-            run.return_value = _proc(
-                {
-                    "content": "Not logged in · Please run /login",
-                    "tool_results": [],
-                    "metadata": {"error": True, "auth_error": True},
-                },
-                returncode=1,
-            )
+        with patch.object(agent._runner, "request") as request:
+            request.return_value = {
+                "event": "error",
+                "content": "Not logged in · Please run /login",
+                "metadata": {"error": True, "auth_error": True},
+            }
             first = agent.run("zdravo")
             second = agent.run("opet")
         agent.close()
@@ -241,9 +258,10 @@ class TestClaudeAccountAgent:
         assert first.content == "lokalno"
         assert first.metadata["fallback"] == "simple"
         assert "login" in first.metadata["fallback_reason"]
-        assert run.call_count == 1
+        assert request.call_count == 1
         assert second.content == "lokalno"
         assert fallback._model == "qwen3.5:2b"
+        assert agent._session is None
 
     def test_missing_node_uses_fallback(self):
         agent = _agent(fallback_agent="simple")
@@ -287,29 +305,44 @@ class TestAccountRunner:
         shutil.copy2(FAKE_SDK, sdk / "index.js")
         return tmp_path
 
-    def test_runs_tools_through_bridge(self, tmp_path, monkeypatch):
+    def test_streams_and_keeps_one_session_warm(self, tmp_path, monkeypatch):
         runner = self._runner(tmp_path)
         record = tmp_path / "record.json"
         monkeypatch.setenv("FAKE_SDK_RECORD", str(record))
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-should-not-be-used")
-        agent = _agent(model="opus")
+        agent = _agent()
+        deltas: list[str] = []
         with patch(
             "vortis.agents.claude_account.ensure_runner",
             return_value=(shutil.which("node"), runner),
         ):
-            result = agent.run("Pozdravi")
+            result = agent.run("Simuliraj hitac", on_delta=deltas.append)
+            ctx = AgentContext()
+            ctx.conversation.add(Message(role=Role.USER, content="Simuliraj hitac"))
+            ctx.conversation.add(Message(role=Role.ASSISTANT, content="Gotovo."))
+            second = agent.run("Hvala", context=ctx)
+            pid = agent._runner._proc.pid
         agent.close()
 
         assert result.content == "Gotovo."
+        assert "".join(deltas) == "Gotovo."
         assert result.metadata["model"] == "opus"
         assert result.metadata["total_tokens"] == 14
         assert [(t.tool_name, t.content, t.success) for t in result.tool_results] == [
             ("echo", "echo:hi", True)
         ]
-        seen = json.loads(record.read_text())
+        assert second.content == "Odgovor 2."
+        assert pid
+        sessions = json.loads(record.read_text())
+        assert len(sessions) == 1
+        seen = sessions[0]
+        assert seen["prompts"] == ["Simuliraj hitac", "Hvala"]
+        assert seen["models"] == ["opus", "sonnet"]
+        assert seen["efforts"] == ["low"]
         assert "ANTHROPIC_API_KEY" not in seen["env"]
         assert seen["options"]["settingSources"] == []
-        assert "Bash" in seen["options"]["disallowedTools"]
+        assert seen["options"]["tools"] == ["WebSearch", "WebFetch"]
+        assert seen["options"]["effort"] == "medium"
         assert seen["options"]["allowedTools"] == [
             "mcp__vortis",
             "WebSearch",
@@ -325,6 +358,7 @@ class TestAccountRunner:
             return_value=(shutil.which("node"), runner),
         ):
             result = agent.run("zdravo")
+        agent.close()
         assert result.metadata["error"] is True
         assert "login" in result.content
         assert agent._unavailable_until > 0
