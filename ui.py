@@ -364,6 +364,10 @@ class JarvisUI:
         except Exception:
             return {}
 
+    def gesture_action(self, action: str) -> None:
+        """Thread-safe: carry out a hand-gesture action on the window."""
+        self._win._gesture_sig.emit(str(action or ""))
+
     def start_camera_stream(self) -> None:
         """Thread-safe: start live camera feed in the full HUD area."""
         self._win.start_camera_stream()

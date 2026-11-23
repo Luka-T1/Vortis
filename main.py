@@ -749,6 +749,9 @@ class JarvisLive:
         except Exception as e:
             print(f"[Routines] unavailable, using the fixed schedules: {e}")
 
+        self._gestures = None
+        self._start_gestures()
+
         # ── Wake word ────────────────────────────────────────────────────────
         # _awake gates the mic (see _listen_audio) and the background speakers.
         # It is True whenever wake word is OFF, so default behaviour is unchanged.
@@ -853,6 +856,55 @@ class JarvisLive:
             save_wake_word_enabled(False)
             self.wake(reason="wake word disabled")
             return "disabled"
+
+    def _start_gestures(self) -> None:
+        """Hand gestures from the webcam, when MediaPipe is installed and not switched off."""
+        try:
+            from core import gesture_service
+            from memory.config_manager import load_api_keys
+
+            if load_api_keys().get("gestures", True) is False or not gesture_service.available():
+                return
+            self._gestures = gesture_service.GestureService(
+                self._on_gesture, self._move_pointer, log=self.ui.write_log)
+            self._gestures.start()
+        except Exception as e:
+            print(f"[Gestures] unavailable: {e}")
+
+    def _on_gesture(self, action: str, gesture: str) -> None:
+        """Runs on the gesture thread."""
+        print(f"[Gestures] {gesture} -> {action}")
+        if action == "stop":
+            self.interrupt()
+        elif action == "toggle_listen":
+            if self._wake_enabled and not self._awake:
+                self.wake(reason="open palm")
+            else:
+                self.interrupt()
+        elif action in ("confirm", "cancel"):
+            from core import confirm as _confirm
+
+            if _confirm.pending_title():
+                _confirm.resolve(action == "confirm")
+        elif action == "click":
+            if self._gestures and self._gestures.pointer:
+                import pyautogui
+
+                pyautogui.click()
+        elif action == "toggle_pointer":
+            state = "on" if self._gestures and self._gestures.pointer else "off"
+            self.ui.write_log(f"SYS: air mouse {state}.")
+        else:
+            self.ui.gesture_action(action)
+
+    def _move_pointer(self, x: float, y: float) -> None:
+        import pyautogui
+
+        w, h = pyautogui.size()
+        px = min(max(int((x - 0.15) / 0.7 * w), 2), w - 3)
+        py = min(max(int((y - 0.15) / 0.6 * h), 2), h - 3)
+        cur = pyautogui.position()
+        pyautogui.moveTo(int(cur[0] * 0.6 + px * 0.4), int(cur[1] * 0.6 + py * 0.4), _pause=False)
 
     def _ui_wake_manual(self) -> None:
         """Manual sleep/wake button in the UI."""
@@ -1628,6 +1680,9 @@ class JarvisLive:
                     angle     = args.get("angle", "screen").lower()
                     user_text = args.get("text", "What do you see?")
                     if angle == "camera":
+                        if self._gestures:
+                            self._gestures.pause()
+                            await asyncio.sleep(0.4)
                         img_b, mime_t = await loop.run_in_executor(None, _capture_camera)
                         self.ui.start_camera_stream()
                         self._vision_cam_active = True
@@ -1652,6 +1707,8 @@ class JarvisLive:
 
             elif name == "close_camera":
                 self.ui.stop_camera_stream()
+                if self._gestures:
+                    self._gestures.resume()
                 result = "Camera closed."
 
             elif name == "system_status":
@@ -2072,6 +2129,8 @@ class JarvisLive:
                                 async def _cam_close():
                                     await asyncio.sleep(2.0)
                                     self.ui.stop_camera_stream()
+                                    if self._gestures:
+                                        self._gestures.resume()
                                 self._keep_task(asyncio.create_task(_cam_close()))
 
                     if response.tool_call:

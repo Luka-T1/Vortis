@@ -1,0 +1,166 @@
+"""Webcam hand tracking that turns gestures into assistant actions.
+
+Runs on its own thread with MediaPipe's gesture recognizer on the CPU. The
+camera is released whenever the assistant needs it for vision.
+"""
+from __future__ import annotations
+
+import threading
+import time
+import urllib.request
+from pathlib import Path
+from typing import Callable, Optional
+
+from core.gestures import Frame, Interpreter, load_bindings
+
+MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/gesture_recognizer/"
+             "gesture_recognizer/float16/1/gesture_recognizer.task")
+MODEL_PATH = Path.home() / ".vortis" / "models" / "gesture_recognizer.task"
+FRAME_SIZE = (640, 360)
+TARGET_FPS = 15
+
+
+def ensure_model() -> Path:
+    if MODEL_PATH.exists() and MODEL_PATH.stat().st_size > 1_000_000:
+        return MODEL_PATH
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = MODEL_PATH.with_suffix(".part")
+    urllib.request.urlretrieve(MODEL_URL, tmp)
+    tmp.replace(MODEL_PATH)
+    return MODEL_PATH
+
+
+def available() -> bool:
+    from importlib.util import find_spec
+
+    return find_spec("cv2") is not None and find_spec("mediapipe") is not None
+
+
+class GestureService:
+    def __init__(self, on_action: Callable[[str, str], None],
+                 on_pointer: Optional[Callable[[float, float], None]] = None,
+                 camera_index: int = 0, log: Callable[[str], None] = print):
+        self.on_action = on_action
+        self.on_pointer = on_pointer
+        self.camera_index = camera_index
+        self.log = log
+        self.bindings = load_bindings()
+        self.pointer = False
+        self._paused = threading.Event()
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, daemon=True, name="gestures")
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def pause(self) -> None:
+        self._paused.set()
+
+    def resume(self) -> None:
+        self._paused.clear()
+
+    def _recognizer(self):
+        import mediapipe as mp
+        from mediapipe.tasks.python import BaseOptions, vision
+
+        options = vision.GestureRecognizerOptions(
+            base_options=BaseOptions(model_asset_path=str(ensure_model())),
+            running_mode=vision.RunningMode.VIDEO,
+            num_hands=2,
+            min_hand_detection_confidence=0.6,
+            min_tracking_confidence=0.5,
+        )
+        return mp, vision.GestureRecognizer.create_from_options(options)
+
+    def _open_camera(self):
+        import cv2
+
+        backend = cv2.CAP_DSHOW if hasattr(cv2, "CAP_DSHOW") else cv2.CAP_ANY
+        cam = cv2.VideoCapture(self.camera_index, backend)
+        cam.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_SIZE[0])
+        cam.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_SIZE[1])
+        return cam if cam.isOpened() else None
+
+    def _run(self) -> None:
+        import cv2
+
+        try:
+            mp, recognizer = self._recognizer()
+        except Exception as e:
+            self.log(f"SYS: hand gestures unavailable: {e}")
+            return
+        interpreter = Interpreter()
+        cam = None
+        start = time.monotonic()
+        last_ts = 0
+        self.log("SYS: hand gestures on.")
+        while not self._stop.is_set():
+            if self._paused.is_set():
+                if cam is not None:
+                    cam.release()
+                    cam = None
+                time.sleep(0.2)
+                continue
+            if cam is None:
+                cam = self._open_camera()
+                if cam is None:
+                    time.sleep(3)
+                    continue
+            tick = time.monotonic()
+            ok, frame = cam.read()
+            if not ok:
+                cam.release()
+                cam = None
+                time.sleep(1)
+                continue
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            ts = max(last_ts + 1, int((time.monotonic() - start) * 1000))
+            last_ts = ts
+            try:
+                result = recognizer.recognize_for_video(
+                    mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
+            except Exception as e:
+                self.log(f"SYS: gesture frame failed: {e}")
+                time.sleep(1)
+                continue
+            self._handle(interpreter, result, ts)
+            spare = 1.0 / TARGET_FPS - (time.monotonic() - tick)
+            if spare > 0:
+                time.sleep(spare)
+        if cam is not None:
+            cam.release()
+        recognizer.close()
+
+    def _handle(self, interpreter: Interpreter, result, ts: int) -> None:
+        hands = []
+        for i, lms in enumerate(result.hand_landmarks or []):
+            points = [(1.0 - p.x, p.y, p.z) for p in lms]
+            top = result.gestures[i][0] if result.gestures and result.gestures[i] else None
+            side = result.handedness[i][0].category_name if result.handedness and result.handedness[i] else ""
+            hands.append((points, top.category_name if top else "None", top.score if top else 0.0, side))
+        if not hands:
+            interpreter.push(Frame(ts, "None", 0.0, []))
+            return
+        points, label, score, side = hands[0]
+        second = hands[1][0] if len(hands) > 1 else None
+        if self.pointer and self.on_pointer and second is None:
+            tip = points[8]
+            self.on_pointer(tip[0], tip[1])
+        event = interpreter.push(Frame(ts, label, score, points, side, second))
+        if not event:
+            return
+        action = self.bindings.get(event.gesture, "none")
+        if action == "toggle_pointer":
+            self.pointer = not self.pointer
+        if action != "none":
+            try:
+                self.on_action(action, event.gesture)
+            except Exception as e:
+                self.log(f"SYS: gesture action {action} failed: {e}")
