@@ -12,6 +12,9 @@ export function useTts() {
   const speak = useTtsStore((s) => s.speak);
   const stop = useTtsStore((s) => s.stop);
   const ensureHealth = useTtsStore((s) => s.ensureHealth);
+  const begin = useTtsStore((s) => s.begin);
+  const feed = useTtsStore((s) => s.feed);
+  const end = useTtsStore((s) => s.end);
 
   useEffect(() => {
     ensureHealth();
@@ -25,6 +28,9 @@ export function useTts() {
     available: available === true,
     speak,
     stop,
+    begin,
+    feed,
+    end,
     isLoading: state === 'loading',
     isSpeaking: state === 'speaking',
   };

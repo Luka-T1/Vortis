@@ -269,3 +269,46 @@ describe('voice selection', () => {
     expect(pickBrowserVoice('sr', voices.slice(0, 1))).toBeNull();
   });
 });
+
+describe('streamed replies', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('speaks sentence by sentence on the server voice while the reply streams', async () => {
+    useTtsStore.setState({ available: true });
+    synth.mockImplementation(async (text: string) => new Blob([text]));
+    const store = useTtsStore.getState();
+
+    store.begin('r1');
+    store.feed('Evo rezultata. Domet je');
+    await flush();
+    expect(synth.mock.calls.map((c) => c[0])).toEqual(['Evo rezultata.']);
+    expect(FakeAudio.instances).toHaveLength(1);
+
+    store.feed('Evo rezultata. Domet je 27 m pri uglu od 45°.');
+    store.end();
+    await flush();
+    expect(synth.mock.calls.map((c) => c[0])).toEqual([
+      'Evo rezultata.',
+      'Domet je 27 metara pri uglu od 45 stepeni.',
+    ]);
+
+    FakeAudio.instances[0].onended?.();
+    await flush();
+    expect(FakeAudio.instances).toHaveLength(2);
+    FakeAudio.instances[1].onended?.();
+    await flush();
+    expect(useTtsStore.getState().state).toBe('idle');
+  });
+
+  it('stays silent with a clear reason when no Serbian voice exists', async () => {
+    useTtsStore.setState({ available: false });
+    const store = useTtsStore.getState();
+    store.begin('r2');
+    store.feed('Rezultat je 391.');
+    store.end();
+    await flush();
+    expect(synth).not.toHaveBeenCalled();
+    expect(useTtsStore.getState().state).toBe('idle');
+    expect(useTtsStore.getState().error).toMatch(/srpskog glasa/);
+  });
+});
