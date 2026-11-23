@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { synthesizeSpeech, fetchTtsHealth } from './api';
 import { toSpeakableText } from './message-text';
+import { speakableSerbian, takeSentences } from './speech-text';
 
 export type TtsState = 'idle' | 'loading' | 'speaking';
 
@@ -15,7 +16,24 @@ interface TtsStore {
   stop: () => void;
   ensureHealth: () => Promise<void>;
   markAutoSpoken: (id: string) => void;
+  begin: (id: string) => void;
+  feed: (text: string) => void;
+  end: () => void;
 }
+
+interface Stream {
+  id: string;
+  mine: number;
+  text: string;
+  used: number;
+  ended: boolean;
+  lang: 'sr' | 'en' | null;
+  engine: 'server' | 'browser' | 'none' | null;
+  queue: { text: string; audio?: Promise<Blob> }[];
+  playing: boolean;
+}
+
+let stream: Stream | null = null;
 
 let audio: HTMLAudioElement | null = null;
 let objectUrl: string | null = null;
@@ -68,6 +86,13 @@ export function pickBrowserVoice(lang: 'sr' | 'en', voices?: SpeechSynthesisVoic
 
 browserSynth()?.getVoices();
 
+export const NO_SERBIAN_VOICE =
+  'Nema srpskog glasa: na serveru nije pokrenut Piper, a ovaj pregledač nema srpski glas (Microsoft Edge ga ima).';
+
+function preferBrowser(voice: SpeechSynthesisVoice): boolean {
+  return /natural|neural|online/i.test(voice.name);
+}
+
 export function shouldAutoplayFinishedReply(
   previousStreamingConversationId: string | null,
   activeId: string | null,
@@ -84,6 +109,7 @@ export function shouldAutoplayFinishedReply(
 }
 
 function teardown(): void {
+  stream = null;
   if (browserUtterance) {
     browserUtterance.onend = null;
     browserUtterance.onerror = null;
@@ -144,7 +170,11 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
     const synth = browserSynth();
     const voice = synth ? pickBrowserVoice(lang) : null;
     const serverReady = get().available === true;
-    if (synth && ((voice && (lang === 'sr' || !serverReady)) || !serverReady)) {
+    if (lang === 'sr' && !voice && !serverReady) {
+      set({ state: 'idle', speakingId: null, error: NO_SERBIAN_VOICE, errorId: id });
+      return;
+    }
+    if (synth && (voice ? !serverReady || lang !== 'sr' || preferBrowser(voice) : !serverReady)) {
       const u = new SpeechSynthesisUtterance(trimmed);
       if (voice) {
         u.voice = voice;
@@ -207,12 +237,127 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
     }
   },
 
+  begin: (id: string) => {
+    token += 1;
+    teardown();
+    stream = { id, mine: token, text: '', used: 0, ended: false, lang: null, engine: null, queue: [], playing: false };
+    set({ state: 'loading', speakingId: id, error: null, errorId: null });
+  },
+
+  feed: (text: string) => {
+    const s = stream;
+    if (!s || s.ended) return;
+    s.text = text;
+    const { parts, used } = takeSentences(text.slice(s.used), s.used === 0);
+    if (!parts.length) return;
+    s.used += used;
+    for (const part of parts) enqueue(s, part);
+  },
+
+  end: () => {
+    const s = stream;
+    if (!s) return;
+    s.ended = true;
+    const rest = s.text.slice(s.used).trim();
+    s.used = s.text.length;
+    if (rest) enqueue(s, rest);
+    if (!s.queue.length && !s.playing) finishStream(s);
+  },
+
   stop: () => {
     token += 1;
     teardown();
     set({ state: 'idle', speakingId: null, error: null, errorId: null });
   },
 }));
+
+function chooseEngine(s: Stream, sample: string): void {
+  s.lang = guessLanguage(sample);
+  const serverReady = useTtsStore.getState().available === true;
+  const synth = browserSynth();
+  const voice = synth ? pickBrowserVoice(s.lang) : null;
+  if (serverReady && !(voice && preferBrowser(voice))) s.engine = 'server';
+  else if (voice) s.engine = 'browser';
+  else if (serverReady) s.engine = 'server';
+  else if (synth && s.lang === 'en') s.engine = 'browser';
+  else {
+    s.engine = 'none';
+    useTtsStore.setState({ error: s.lang === 'sr' ? NO_SERBIAN_VOICE : 'Nema glasa za izgovor.', errorId: s.id });
+  }
+}
+
+function enqueue(s: Stream, raw: string): void {
+  if (s.mine !== token) return;
+  if (!s.engine) chooseEngine(s, raw);
+  const text = s.lang === 'sr' ? speakableSerbian(raw) : toSpeakableText(raw);
+  if (!text || s.engine === 'none') {
+    if (s.ended && !s.queue.length && !s.playing) finishStream(s);
+    return;
+  }
+  const item: { text: string; audio?: Promise<Blob> } = { text };
+  if (s.engine === 'server') {
+    if (!controller) controller = new AbortController();
+    item.audio = synthesizeSpeech(text, { signal: controller.signal });
+    item.audio.catch(() => {});
+  }
+  s.queue.push(item);
+  if (!s.playing) void playNext(s);
+}
+
+function finishStream(s: Stream): void {
+  if (s.mine !== token) return;
+  stream = null;
+  useTtsStore.setState((st) => ({ state: 'idle', speakingId: null, error: st.errorId === s.id ? st.error : null }));
+}
+
+async function playNext(s: Stream): Promise<void> {
+  if (s.mine !== token) return;
+  const item = s.queue.shift();
+  if (!item) {
+    s.playing = false;
+    if (s.ended) finishStream(s);
+    return;
+  }
+  s.playing = true;
+  const done = () => {
+    if (s.mine !== token) return;
+    void playNext(s);
+  };
+  if (s.engine === 'browser') {
+    const synth = browserSynth();
+    const voice = s.lang ? pickBrowserVoice(s.lang) : null;
+    if (!synth) return done();
+    const u = new SpeechSynthesisUtterance(item.text);
+    if (voice) {
+      u.voice = voice;
+      u.lang = voice.lang;
+    } else u.lang = s.lang === 'sr' ? 'sr-Latn-RS' : 'en-US';
+    u.rate = 1.05;
+    browserUtterance = u;
+    u.onend = done;
+    u.onerror = done;
+    useTtsStore.setState({ state: 'speaking' });
+    synth.speak(u);
+    return;
+  }
+  try {
+    const blob = await item.audio!;
+    if (s.mine !== token) return;
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = URL.createObjectURL(blob);
+    const el = new Audio(objectUrl);
+    audio = el;
+    el.onended = done;
+    el.onerror = done;
+    await el.play();
+    if (s.mine === token) useTtsStore.setState({ state: 'speaking' });
+  } catch (err) {
+    if (s.mine !== token) return;
+    if (err instanceof DOMException && err.name === 'AbortError') return;
+    useTtsStore.setState({ error: err instanceof Error ? err.message : 'Speech synthesis failed', errorId: s.id });
+    done();
+  }
+}
 
 export function __resetTtsForTests(): void {
   teardown();

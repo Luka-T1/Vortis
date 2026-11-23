@@ -20,6 +20,9 @@ describe('read-aloud feedback', () => {
       errorId: 'failed-message',
       speak: vi.fn(async () => {}),
       stop: vi.fn(),
+      begin: vi.fn(),
+      feed: vi.fn(),
+      end: vi.fn(),
       isLoading: false,
       isSpeaking: false,
     });
