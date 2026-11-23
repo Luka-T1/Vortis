@@ -1,4 +1,9 @@
-"""Hand hard questions to the strong model on the user's Claude account."""
+"""Hand hard questions to the strong model on the user's Claude account.
+
+The answer is worked out in the background so the live voice stays connected;
+it is shown on screen and spoken as soon as it arrives.
+"""
+import threading
 
 PLUGIN = {
     "name": "deep_think",
@@ -7,49 +12,102 @@ PLUGIN = {
         "hard analytical, mathematical, physics or engineering questions, design "
         "and CAD advice, careful comparisons, planning and anything that needs "
         "real thinking or exact numbers. Pass the full question with every detail "
-        "the user gave. Speak back the short answer it returns; the full working "
-        "is shown on screen. Do not use it for small talk, time, weather or "
-        "opening apps."
+        "the user gave. It returns at once and works in the background: tell the "
+        "user in a few words that you are working on it, then carry on. The "
+        "answer is shown on screen and you will be asked to say it when it is "
+        "ready. Set depth to deep only when the user asks for maximum care. Do "
+        "not use it for small talk, time, weather or opening apps."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "question": {"type": "STRING", "description": "The full question, with all given numbers and context"},
             "language": {"type": "STRING", "description": "The language the user is speaking, e.g. Serbian"},
+            "depth": {"type": "STRING", "description": "normal (default, faster) or deep (slowest, most careful)"},
         },
         "required": ["question"],
     },
 }
 
+SESSION = "think"
 SYSTEM = (
     "You are the reasoning core of a voice assistant. Work the problem carefully "
-    "and accurately. Reply in the user's language. Start with one or two short "
-    "spoken sentences that give the answer, then a line with three dashes, then "
-    "the full working, formulas and numbers for the screen."
+    "and accurately, and keep earlier questions in this session in mind. Reply in "
+    "the user's language. Start with one or two short spoken sentences that give "
+    "the answer, then a line with three dashes, then the full working, formulas "
+    "and numbers for the screen, in Markdown."
 )
+
+def _llm():
+    from memory.config_manager import get_provider_config
+    from providers import registry
+
+    return registry.build("claude_account", get_provider_config("claude_account"))
+
+
+def _prewarm() -> None:
+    try:
+        _llm().prewarm(SESSION, SYSTEM)
+    except Exception as e:
+        print(f"[deep_think] warm-up skipped: {e}")
+
+
+threading.Thread(target=_prewarm, daemon=True, name="deep-think-warm").start()
+
+
+def _split(text: str) -> tuple[str, str]:
+    spoken, _, detail = (text or "").partition("\n---")
+    return spoken.strip(), detail.strip()
+
+
+def _say(player, instruction: str) -> None:
+    say = getattr(player, "request_say", None) if player else None
+    if callable(say):
+        say(instruction)
+
+
+def _work(question: str, language: str, depth: str, player) -> None:
+    lang = language or "the user's language"
+    deep = depth.lower().startswith("deep")
+    try:
+        llm = _llm()
+        text, _ = llm.complete(
+            [{"role": "system", "content": SYSTEM},
+             {"role": "user", "content": f"Language: {lang}.\n\n{question}"}],
+            timeout=600 if deep else 300,
+            model=llm.model if deep else llm.fast_model,
+            effort="high" if deep else "medium",
+            session=SESSION)
+    except Exception as e:
+        if player:
+            player.write_log(f"SYS: deep_think failed: {e}")
+        _say(player, f"The analysis could not be finished ({e}). Tell the user briefly in {lang}.")
+        return
+    spoken, detail = _split(text)
+    if player:
+        try:
+            player.show_content("Analysis", (text or "").strip())
+        except Exception:
+            pass
+    _say(player, (
+        f"Your analysis of \"{question[:200]}\" is ready and is on the screen. "
+        f"Say this answer to the user now, naturally, in {lang}, without adding to it: "
+        f"{spoken or detail[:600]}"))
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     question = str(parameters.get("question") or "").strip()
     language = str(parameters.get("language") or "").strip()
+    depth = str(parameters.get("depth") or "normal").strip()
     if not question:
         return "I need the question first."
-    try:
-        from memory.config_manager import get_provider_config
-        from providers import registry
-
-        llm = registry.build("claude_account", get_provider_config("claude_account"))
-        system = SYSTEM + (f" The user's language is {language}." if language else "")
-        text, _ = llm.complete(
-            [{"role": "system", "content": system},
-             {"role": "user", "content": f"Think this through carefully.\n\n{question}"}],
-            timeout=240)
-    except Exception as e:
-        return f"The reasoning model could not answer: {e}"
-    spoken, _, detail = (text or "").partition("\n---")
-    if player and detail.strip():
+    if player:
         try:
-            player.show_content("Analysis", text.strip())
+            player.write_log(f"SYS: thinking about: {question[:120]}")
         except Exception:
             pass
-    return spoken.strip() or text.strip() or "No answer came back."
+    threading.Thread(target=_work, args=(question, language, depth, player),
+                     daemon=True, name="deep-think").start()
+    return ("Started. The answer is being worked out in the background and will be "
+            "shown on screen and handed to you to say when it is ready. Tell the user "
+            "in a few words that you are on it.")

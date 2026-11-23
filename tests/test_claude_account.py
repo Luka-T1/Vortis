@@ -100,6 +100,17 @@ class ClaudeAccountTest(unittest.TestCase):
         again, _ = self.llm.complete([{"role": "user", "content": "zdravo"}], timeout=30)
         self.assertEqual(again, "Zdravo, Luka.")
 
+    def test_named_session_stays_warm(self):
+        self.llm.prewarm("think", "sys")
+        a, _ = self.llm.complete([{"role": "user", "content": "zdravo"}], timeout=30,
+                                 session="think", model="sonnet", effort="medium")
+        b, _ = self.llm.complete([{"role": "user", "content": "zdravo"}], timeout=30,
+                                 session="think", model="opus")
+        self.assertEqual((a, b), ("Zdravo, Luka.", "Zdravo, Luka."))
+        think = [s for s in self.sessions() if s["options"].get("systemPrompt") == "sys"]
+        self.assertEqual(len(think), 1)
+        self.assertEqual(think[0]["models"], ["sonnet", "opus"])
+
     def test_model_routing(self):
         self.assertEqual(self.llm.choose("koliko je sati")[0], "sonnet")
         self.assertEqual(self.llm.choose("izračunaj silu na krilu")[0], "opus")
