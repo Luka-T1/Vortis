@@ -31,9 +31,7 @@ Default bindings (change any of them in HUD, Gestovi; saved per device):
 
 ## Hands-free voice
 
-The HUD listens all the time once the microphone is allowed. Speech is cut
-into short phrases in the browser and only those phrases are sent to the local
-Vortis server for recognition. Nothing is sent while no one is talking.
+The HUD is voice only and listens all the time once the microphone is allowed.
 
 - Say "Jarvis" (or "Džarvis", "hej Jarvis") followed by the question:
   "Jarvis, koliko je sati?".
@@ -41,14 +39,30 @@ Vortis server for recognition. Nothing is sent while no one is talking.
   seconds is taken as the question.
 - After a spoken answer Jarvis keeps listening for seven seconds, so a
   follow-up needs no wake word.
-- The microphone button in the header turns continuous listening on or off;
-  the button next to the input field, a click on the orb or an open palm
-  starts a single question.
+- The microphone button in the header turns listening on or off; a click on
+  the orb or an open palm starts a single question.
 
-Recognition runs locally with faster-whisper (`small` model by default) and
-needs the speech extra: `uv sync --extra speech`. Replies are spoken by the
-browser with a Serbian or Croatian voice when one is installed (Microsoft Edge
-includes natural Serbian voices), otherwise by the server's TTS backend.
+In Chrome and Edge the words appear under the orb while you speak, and the
+phrase is sent 0.45 seconds after you stop (at once after a full stop or a
+question mark). This uses the browser's speech recognition, which runs on the
+browser vendor's servers. Without it, or when it fails, phrases are cut in the
+browser and recognized locally with faster-whisper (`small` model by default,
+speech extra: `uv sync --extra speech`).
+
+Replies are spoken while they are still being written, one sentence at a
+time. Units and symbols are read out ("20 m/s" becomes "20 metara u
+sekundi"). The server speaks with Piper and the Serbian voice
+`sr_RS-serbski_institut-medium`, downloaded once into `~/.vortis/voices`; it
+runs on the CPU without an account. A natural Serbian voice in Microsoft Edge
+is used instead when available. When neither exists the HUD says so instead
+of reading Serbian with a foreign voice.
+
+```toml
+[speech]
+tts_backend = "piper"
+voice_id = "sr_RS-serbski_institut-medium"
+voice_speed = 1.0
+```
 
 ## Voice commands
 
@@ -171,6 +185,9 @@ agent = "claude_account"
 
 [claude]
 model = "opus"
+fast_model = "sonnet"
+effort = "medium"
+fast_effort = "low"
 fallback_agent = "orchestrator"
 max_turns = 20
 timeout = 240
@@ -182,6 +199,13 @@ then `/login`). Vortis tools reach Claude through a local endpoint bound to
 `127.0.0.1` with a per-run token, and still pass through the normal
 capability checks and confirmations. Claude's own file, shell and editing
 tools are disabled; `web = true` allows web search and page fetches.
+
+One Claude process stays running and keeps the conversation open, so a
+follow-up only sends the new question. Answers stream to the HUD as they are
+written. Short everyday questions go to `fast_model` with `fast_effort`;
+simulations, calculations, analysis, comparisons, code, design and anything
+longer than 160 characters go to `model` with `effort`. Set `fast_model = ""`
+to always use `model`.
 
 When Claude cannot be reached (offline, signed out, Node.js missing) the
 request is answered by `fallback_agent` on the local engine, so Vortis keeps
