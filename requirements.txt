@@ -44,6 +44,7 @@ pyperclip
 
 # ── Vision & media ────────────────────────────────────────────────────────────
 pillow>=10,<13
+matplotlib>=3.8,<4
 opencv-python>=4.8,<5
 mss>=9,<11
 
