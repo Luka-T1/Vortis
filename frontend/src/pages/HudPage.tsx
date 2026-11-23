@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Activity, Camera, CameraOff, Hand, Maximize2, MessageSquare, Mic, MicOff, PanelRight, Send, ShieldCheck, X } from 'lucide-react';
-import { VoiceOrb, type OrbState } from '../components/Hud/VoiceOrb';
+import { Activity, Camera, CameraOff, Hand, Maximize2, MessageSquare, Mic, MicOff, PanelRight, ShieldCheck, X } from 'lucide-react';
+import { ORB_LABELS, VoiceOrb, type OrbState } from '../components/Hud/VoiceOrb';
 import { HudBackdrop } from '../components/Hud/HudBackdrop';
 import { ConfirmationGate } from '../components/ConfirmationGate';
 import { AirPointer, HandOverlay } from '../components/Hud/HandOverlay';
@@ -67,17 +67,6 @@ const OUTCOME_STYLE: Record<ToolOutcome, { label: string; color: string }> = {
   failed: { label: 'neuspeh', color: 'var(--vx-red)' },
 };
 
-const EXAMPLES = [
-  'Simuliraj kosi hitac',
-  'Simuliraj otplatu kredita od 10.000 € na 5 godina',
-  'Pokaži kako se hladi šolja kafe',
-  'Uporedi rast uloga uz 5% i 8% kamate',
-  'Simuliraj klatno sa trenjem',
-  'Kako raste populacija bakterija?',
-  'Izračunaj 17 × 23',
-  'Pošalji na TV',
-];
-
 const VOICE_STATUS = {
   off: { label: 'Mikrofon isključen', tone: 'vx-pill--off' },
   sleeping: { label: 'Reci „Jarvis”', tone: 'vx-pill--muted' },
@@ -97,7 +86,6 @@ export function HudPage() {
   const [phase, setPhase] = useState<'idle' | 'thinking' | 'generating' | 'tool'>('idle');
   const [heard, setHeard] = useState('');
   const [reply, setReply] = useState('');
-  const [input, setInput] = useState('');
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<HudToolCall[]>([]);
   const [panel, setPanel] = useState<Panel>('camera');
@@ -196,16 +184,25 @@ export function HudPage() {
       abortRef.current?.abort();
       const ctrl = new AbortController();
       abortRef.current = ctrl;
+      tts.begin(`hud-${Date.now()}`);
       try {
         const answer = await askJarvis(
           q,
-          { onDelta: setReply, onPhase: setPhase },
+          {
+            onDelta: (t) => {
+              setReply(t);
+              tts.feed(t);
+            },
+            onPhase: setPhase,
+          },
           ctrl.signal,
         );
         setPhase('idle');
         lastExchange.current = { q, a: answer };
-        if (answer && (viaVoice || tts.available)) void tts.speak(`hud-${Date.now()}`, answer);
+        tts.feed(answer);
+        tts.end();
       } catch (e) {
+        tts.stop();
         setPhase('idle');
         if ((e as Error).name !== 'AbortError') setError((e as Error).message);
       }
@@ -218,6 +215,10 @@ export function HudPage() {
     onWake: () => setNotice('Slušam…'),
     paused: tts.isSpeaking || tts.isLoading,
   });
+
+  useEffect(() => {
+    if (tts.error) setNotice(tts.error);
+  }, [tts.error]);
 
   const wasSpeaking = useRef(false);
   useEffect(() => {
@@ -436,6 +437,9 @@ export function HudPage() {
               ? 'sleeping'
               : 'idle';
 
+  const orbLevel = voice.level;
+  const heardInterim = voice.interim;
+
   const recentGesture = lastGesture && Date.now() - lastGesture.at < 2500 ? lastGesture : null;
   const voiceStatus = VOICE_STATUS[voice.mode];
   const statusLine = recentGesture
@@ -498,14 +502,13 @@ export function HudPage() {
       <HudBackdrop />
       <ConfirmationGate />
 
-      <header className="flex items-center gap-3 px-5 md:px-8 pt-4 pb-3 shrink-0 relative z-20">
-        <span className="vx-brand-dot" aria-hidden="true" />
-        <span className="vx-brand">V.O.R.T.I.S</span>
-        <span className={`vx-pill hidden md:inline-flex ${online === false ? 'vx-pill--warn' : ''}`}>
+      <header className="flex items-center gap-1 sm:gap-3 px-4 md:px-8 pt-4 pb-3 shrink-0 relative z-20">
+        <span className="vx-brand">Vortis</span>
+        <span className={`vx-meta hidden md:inline${online === false ? ' vx-pill--warn' : ''}`}>
           {online === false ? 'Server nije dostupan' : selectedModel || 'Lokalni model'}
         </span>
-        <span className="ml-auto text-sm tabular-nums hidden sm:inline" style={{ color: 'var(--vx-muted)' }}>
-          {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        <span className="ml-auto vx-meta tabular-nums hidden sm:inline">
+          {clock.toLocaleTimeString('sr-Latn', { hour: '2-digit', minute: '2-digit' })}
         </span>
         <span className={`vx-pill ${voiceStatus.tone}`} title={voice.lastHeard ? `Poslednje čuto: ${voice.lastHeard}` : undefined}>
           {voiceStatus.label}
@@ -553,19 +556,30 @@ export function HudPage() {
       <div className="flex-1 min-h-0 relative px-3 md:px-5">
         <Workspace panels={panels} setPanels={setPanels} onNotice={setNotice}>
           <div className={`vx-stage${docked ? ' is-docked' : ''}`}>
-            <div className="vx-heard" style={{ visibility: heard ? 'visible' : 'hidden' }}>
-              <b>Hej Jarvis,</b>
-              <span>{heard || '…'}</span>
-            </div>
+            {!docked && <div className={`vx-heard${heardInterim ? ' is-interim' : ''}`}>{heardInterim || heard}</div>}
             <button onClick={toggleListen} className="cursor-pointer rounded-full shrink-0" title="Klikni, reci „Jarvis” ili pokaži otvoren dlan">
-              <VoiceOrb state={orbState} level={voice.level} size={docked ? 92 : 280} label={!docked} />
+              <VoiceOrb
+                state={orbState}
+                level={orbLevel}
+                size={docked ? 64 : 180}
+                reticle={!docked}
+                readouts={{
+                  left: clock.toLocaleTimeString('sr-Latn', { hour: '2-digit', minute: '2-digit' }),
+                  right: voice.enabled ? `MIK ${String(Math.round(voice.level * 100)).padStart(2, '0')}` : 'MIK —',
+                }}
+              />
             </button>
             <div className="vx-stage__text">
+              {!docked && (
+                <div className="vx-state" data-state={orbState}>
+                  {ORB_LABELS[orbState]}
+                </div>
+              )}
               {reply && <div className="vx-reply">{reply}</div>}
               {error && <div className="text-sm" style={{ color: 'var(--vx-red)' }}>{error}</div>}
-              {!heard && !reply && !error && !docked && (
-                <div className="vx-heading text-2xl md:text-3xl">
-                  Reci <span className="vx-gradient-text">„Jarvis, simuliraj…”</span> i gledaj kako radi.
+              {!heard && !heardInterim && !reply && !error && !docked && (
+                <div className="vx-hint">
+                  Reci <b>„Jarvis”</b> i pitaj.
                 </div>
               )}
             </div>
@@ -667,46 +681,6 @@ export function HudPage() {
         </aside>
       </div>
 
-      <div className="vx-marquee px-5 md:px-8 pb-3 pt-2 shrink-0 relative z-10">
-        <div className="vx-marquee__track">
-          {[...EXAMPLES, ...EXAMPLES].map((q, i) => (
-            <button key={i} className="vx-chip" onClick={() => void ask(q)} tabIndex={i < EXAMPLES.length ? 0 : -1}>
-              „{q}”
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <form
-        className="flex items-center gap-3 px-5 md:px-8 pb-5 shrink-0 relative z-10"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask(input);
-          setInput('');
-        }}
-      >
-        <button
-          type="button"
-          onClick={toggleListen}
-          disabled={voice.available === false}
-          title={voice.available === false ? voice.reason : voice.awake ? 'Prestani da slušaš' : 'Pričaj sada'}
-          className={`vx-btn${voice.awake ? ' is-on' : ''}`}
-          style={{ height: 48, width: 48, borderRadius: 14 }}
-          aria-label="Pričaj"
-        >
-          {voice.awake ? <MicOff size={18} /> : <Mic size={18} />}
-        </button>
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Pitaj Jarvisa ili reci „simuliraj…”"
-          className="vx-input"
-          aria-label="Pitanje"
-        />
-        <button type="submit" className="vx-btn vx-btn--primary" style={{ height: 48, borderRadius: 14, padding: '0 20px' }}>
-          <Send size={16} /> <span className="hidden sm:inline">Pošalji</span>
-        </button>
-      </form>
 
       {pointerMode && pointer && <AirPointer x={pointer.x} y={pointer.y} pressed={pressed} />}
     </div>

@@ -47,10 +47,9 @@ export function DisplayPage() {
       <HudBackdrop />
       <div className="relative min-h-full flex flex-col px-[5vw] py-[4vh]">
         <div className="flex items-center gap-3 text-lg">
-          <span className="vx-brand-dot" aria-hidden="true" />
-          <span className="vx-brand" style={{ fontSize: 20 }}>V.O.R.T.I.S</span>
+          <span className="vx-brand" style={{ fontSize: 20 }}>Vortis</span>
           <span className="ml-auto tabular-nums" style={{ color: 'var(--vx-muted)' }}>
-            {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {clock.toLocaleTimeString('sr-Latn', { hour: '2-digit', minute: '2-digit' })}
           </span>
         </div>
         <div className="flex-1 flex items-center justify-center py-8">
@@ -58,8 +57,8 @@ export function DisplayPage() {
             <DisplayView item={item} large />
           ) : (
             <div className="flex flex-col items-center gap-10">
-              <VoiceOrb state={connected === false ? 'offline' : 'idle'} size={340} label={false} />
-              <div className="vx-heading text-2xl" style={{ color: 'var(--vx-muted)' }}>
+              <VoiceOrb state={connected === false ? 'offline' : 'idle'} size={300} />
+              <div className="text-2xl" style={{ color: 'var(--vx-muted)' }}>
                 {connected === false
                   ? 'Nema veze sa Jarvisom. Upari ovaj ekran QR kodom sa HUD-a.'
                   : 'Čekam da Jarvis nešto prikaže.'}
