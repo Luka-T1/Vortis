@@ -48,3 +48,5 @@ desktop.ini
 logs/
 downloads/
 screenshots/
+
+providers/claude_account/node_modules/
