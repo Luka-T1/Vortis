@@ -2068,3 +2068,66 @@ class TestConfiguredModelOrdering:
         returned = [m["id"] for m in resp.json()["data"]]
         assert "not-installed" not in returned
         assert returned == self._MODELS
+
+
+class _DeltaAgent:
+    agent_id = "delta"
+    streams_deltas = True
+
+    def __init__(self, final: str):
+        self._model = "m"
+        self.final = final
+        self.kwargs = {}
+
+    def run(self, input, context=None, **kwargs):
+        from vortis.agents._stubs import AgentResult
+
+        self.kwargs = kwargs
+        for chunk in ("Prva ", "rečenica. ", "Druga."):
+            kwargs["on_delta"](chunk)
+        return AgentResult(content=self.final, turns=1)
+
+
+def _stream_text(agent) -> list[str]:
+    app = create_app(_make_engine(), "test-model", agent=agent, config=_test_config())
+    client = TestClient(app)
+    resp = client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "test-model",
+            "messages": [{"role": "user", "content": "hej"}],
+            "stream": True,
+        },
+    )
+    pieces = []
+    for line in resp.text.splitlines():
+        if not line.startswith("data: ") or line == "data: [DONE]":
+            continue
+        data = json.loads(line[6:])
+        for choice in data.get("choices", []):
+            text = (choice.get("delta") or {}).get("content")
+            if text:
+                pieces.append(text)
+    return pieces
+
+
+class TestAgentDeltaStreaming:
+    def test_streams_agent_deltas_as_they_arrive(self):
+        agent = _DeltaAgent("Prva rečenica. Druga.")
+        assert _stream_text(agent) == ["Prva ", "rečenica. ", "Druga."]
+        assert callable(agent.kwargs["on_delta"])
+
+    def test_sends_the_final_answer_when_it_replaces_the_stream(self):
+        agent = _DeltaAgent("Lokalni odgovor.")
+        assert _stream_text(agent) == [
+            "Prva ",
+            "rečenica. ",
+            "Druga.",
+            "\n\nLokalni odgovor.",
+        ]
+
+    def test_agents_without_deltas_get_one_chunk(self):
+        agent = _make_agent("Ceo odgovor.")
+        agent._tools = [object()]
+        assert _stream_text(agent) == ["Ceo odgovor."]
+        assert "on_delta" not in agent.run.call_args.kwargs
