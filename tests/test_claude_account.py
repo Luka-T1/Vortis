@@ -86,6 +86,20 @@ class ClaudeAccountTest(unittest.TestCase):
         self.assertIn("User: zdravo", prompt)
         self.assertTrue(prompt.endswith("kako si"))
 
+    def test_complete_answers_once(self):
+        text, calls = self.llm.complete([{"role": "system", "content": "x"},
+                                         {"role": "user", "content": "zdravo"}], timeout=30)
+        self.assertEqual(text, "Zdravo, Luka.")
+        self.assertEqual(calls, [])
+
+    def test_complete_returns_tool_calls(self):
+        tools = [{"type": "function", "function": {"name": "open_app", "description": "d",
+                                                    "parameters": {"type": "object", "properties": {}}}}]
+        text, calls = self.llm.complete([{"role": "user", "content": "otvori"}], tools, timeout=30)
+        self.assertEqual([c.name for c in calls], ["open_app"])
+        again, _ = self.llm.complete([{"role": "user", "content": "zdravo"}], timeout=30)
+        self.assertEqual(again, "Zdravo, Luka.")
+
     def test_model_routing(self):
         self.assertEqual(self.llm.choose("koliko je sati")[0], "sonnet")
         self.assertEqual(self.llm.choose("izračunaj silu na krilu")[0], "opus")

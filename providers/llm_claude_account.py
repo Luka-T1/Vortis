@@ -104,6 +104,18 @@ def transcript(messages: list[dict]) -> str:
     return "\n\n".join(lines)
 
 
+def anthropic_tools(tools: list[dict] | None) -> list[dict]:
+    out = []
+    for t in tools or []:
+        fn = t.get("function") if t.get("type") == "function" else None
+        if fn:
+            out.append({"name": fn.get("name"), "description": fn.get("description", ""),
+                        "input_schema": fn.get("parameters") or {"type": "object", "properties": {}}})
+        elif t.get("name"):
+            out.append(t)
+    return out
+
+
 class Runner:
     def __init__(self) -> None:
         self._proc: Optional[subprocess.Popen] = None
@@ -202,9 +214,12 @@ class ClaudeAccountLLM:
         self._users: list[str] = []
         self._turn = ""
         self._pending: dict[str, str] = {}
+        self._side: Optional[Runner] = None
+        self._side_lock = threading.Lock()
+        self._side_count = 0
 
     def choose(self, text: str) -> tuple[str, str]:
-        if len(text) > 160 or HEAVY.search(text):
+        if len(text) > 160 or HEAVY.search(text) or text.startswith("Think this through"):
             return self.model, self.effort
         return self.fast_model, self.fast_effort
 
@@ -350,8 +365,71 @@ class ClaudeAccountLLM:
         self._session = ""
         self._users = []
 
+    def complete(self, messages: list[dict], tools: list[dict] | None = None,
+                 *, timeout: float | None = None,
+                 temperature: float | None = None) -> tuple[str, list[FunctionCall]]:
+        """One stateless answer for side calls: document reading, code, research steps."""
+        with self._side_lock:
+            if self._side is None:
+                self._side = Runner()
+            runner = self._side
+            runner.start()
+            system = next((text_of(m.get("content")) for m in messages if m.get("role") == "system"), "")
+            dialogue = [m for m in messages if m.get("role") != "system"]
+            if dialogue and dialogue[-1].get("role") == "user":
+                history = transcript(dialogue[:-1])
+                latest = text_of(dialogue[-1].get("content"))
+                prompt = f"Conversation so far:\n{history}\n\nCurrent request:\n{latest}" if history else latest
+            else:
+                latest = ""
+                prompt = transcript(dialogue) + "\n\nContinue from the tool results above."
+            model, effort = self.choose(latest or prompt)
+            turn = runner.next_id()
+            self._side_count += 1
+            runner.send({
+                "id": turn,
+                "session": f"side{self._side_count}",
+                "config": self._config(system, anthropic_tools(tools), model, effort),
+                "model": model,
+                "effort": effort,
+                "prompt": prompt,
+            })
+            return self._collect(runner, turn, timeout or TURN_TIMEOUT)
+
+    @staticmethod
+    def _collect(runner: Runner, turn: str, timeout: float) -> tuple[str, list[FunctionCall]]:
+        text: list[str] = []
+        deadline = time.monotonic() + timeout
+        while True:
+            ev = runner.poll()
+            if ev is None:
+                if time.monotonic() > deadline:
+                    runner.send({"type": "close"})
+                    raise RunnerError("the model did not answer in time")
+                time.sleep(POLL)
+                continue
+            kind = ev.get("event")
+            if kind == "exit":
+                raise RunnerError("the Claude runner stopped")
+            if ev.get("id") != turn:
+                continue
+            if kind == "delta":
+                text.append(ev.get("text", ""))
+            elif kind == "call":
+                call = FunctionCall(id=str(ev.get("call_id")), name=str(ev.get("name")),
+                                    args=ev.get("args") or {})
+                runner.send({"type": "close"})
+                return "".join(text).strip(), [call]
+            elif kind == "done":
+                return ("".join(text) or ev.get("content") or "").strip(), []
+            elif kind == "error":
+                raise RunnerError(str(ev.get("content") or "request failed"),
+                                  auth=bool(ev.get("auth_error")))
+
     def close(self) -> None:
         self._runner.close()
+        if self._side is not None:
+            self._side.close()
 
 
 def _make(cfg: dict) -> ClaudeAccountLLM:
