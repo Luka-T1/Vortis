@@ -161,7 +161,11 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
     use_server_agent = (
         agent is not None
         and not request_body.tools
-        and (not request_body.stream or bool(getattr(agent, "_tools", None)))
+        and (
+            not request_body.stream
+            or bool(getattr(agent, "_tools", None))
+            or getattr(agent, "streams_deltas", False) is True
+        )
     )
 
     config = getattr(request.app.state, "config", None)
@@ -571,6 +575,7 @@ def _handle_agent(
     *,
     trace_store=None,
     bus=None,
+    on_delta=None,
 ) -> ChatCompletionResponse:
     """Run through agent.
 
@@ -590,6 +595,9 @@ def _handle_agent(
             ctx.conversation.add(m)
 
     input_text = req.messages[-1].content if req.messages else ""
+    extra = {}
+    if on_delta is not None and getattr(agent, "streams_deltas", False) is True:
+        extra["on_delta"] = on_delta
 
     with _get_agent_model_lock(agent):
         original_model = agent._model
@@ -600,9 +608,9 @@ def _handle_agent(
                 from vortis.traces.collector import TraceCollector
 
                 collector = TraceCollector(agent, store=trace_store, bus=bus)
-                result = collector.run(input_text, context=ctx)
+                result = collector.run(input_text, context=ctx, **extra)
             else:
-                result = agent.run(input_text, context=ctx)
+                result = agent.run(input_text, context=ctx, **extra)
         finally:
             agent._model = original_model
 
@@ -675,8 +683,22 @@ async def _handle_agent_stream(
         )
         yield f"data: {first_chunk.model_dump_json()}\n\n"
 
-        try:
-            response = await asyncio.to_thread(
+        loop = asyncio.get_running_loop()
+        deltas: asyncio.Queue = asyncio.Queue()
+
+        def on_delta(text: str) -> None:
+            loop.call_soon_threadsafe(deltas.put_nowait, text)
+
+        def chunk(text: str) -> str:
+            data = ChatCompletionChunk(
+                id=chunk_id,
+                model=model,
+                choices=[StreamChoice(delta=DeltaMessage(content=text))],
+            )
+            return f"data: {data.model_dump_json()}\n\n"
+
+        task = asyncio.ensure_future(
+            asyncio.to_thread(
                 _handle_agent,
                 agent,
                 model,
@@ -684,7 +706,22 @@ async def _handle_agent_stream(
                 complexity_info,
                 trace_store=trace_store,
                 bus=bus,
+                on_delta=on_delta,
             )
+        )
+        streamed = ""
+        while not task.done() or not deltas.empty():
+            getter = asyncio.ensure_future(deltas.get())
+            await asyncio.wait({getter, task}, return_when=asyncio.FIRST_COMPLETED)
+            if getter.done():
+                text = getter.result()
+                streamed += text
+                yield chunk(text)
+            else:
+                getter.cancel()
+
+        try:
+            response = task.result()
         except Exception as exc:
             logging.getLogger("vortis.server").error(
                 "Agent stream error: %s",
@@ -708,13 +745,14 @@ async def _handle_agent_stream(
             return
 
         content = _response_content(response)
-        if content:
-            content_chunk = ChatCompletionChunk(
-                id=chunk_id,
-                model=model,
-                choices=[StreamChoice(delta=DeltaMessage(content=content))],
-            )
-            yield f"data: {content_chunk.model_dump_json()}\n\n"
+        if not streamed:
+            if content:
+                yield chunk(content)
+        elif content.startswith(streamed):
+            if content[len(streamed) :]:
+                yield chunk(content[len(streamed) :])
+        elif content.split() != streamed.split():
+            yield chunk(f"\n\n{content}")
 
         import json as _json
 
