@@ -44,6 +44,7 @@ except Exception as _e:
 # ─────────────────────────────────────────────────────────────────────────────
 
 import asyncio
+import os
 import re
 import threading
 import time
@@ -774,6 +775,10 @@ class JarvisLive:
         self.ui.on_wake_toggle   = self._ui_wake_toggle   # (enable: bool) -> str
         self.ui.on_wake_manual   = self._ui_wake_manual   # () -> toggle awake/asleep
         self.ui.on_wake_install  = self._ui_wake_install  # () -> (ok, msg)
+        self.ui.bind_presence(lambda: self.wake(reason="Ctrl+Alt+J"),
+                              lambda: self.sleep(reason="tray"))
+        if os.environ.get("VORTIS_START") == "background" and self._wake_enabled:
+            self._awake = False
 
     # ── Wake word: state machine ─────────────────────────────────────────────
 
@@ -804,6 +809,8 @@ class JarvisLive:
             return
         self._awake = True
         self._last_user_speech = time.monotonic()   # start the auto-sleep clock now
+        if reason in ("wake word", "Ctrl+Alt+J"):
+            self.ui.present()
         if not self.ui.muted:
             self.ui.set_state("LISTENING")
         self.ui.write_log(f"SYS: Awake — {reason}.")

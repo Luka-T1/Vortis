@@ -104,7 +104,18 @@ class JarvisUI:
         self._app.setStyle("Fusion")
         self._win = MainWindow(face_path)
         self.root = _RootShim(self._app)
-        self._win.show()
+        from gui.presence import Presence, start_mode
+
+        self.presence = Presence(self._win)
+        if start_mode() != "background" or self.presence.tray is None:
+            self._win.show()
+
+    def present(self) -> None:
+        self.presence.command.emit("show")
+
+    def bind_presence(self, wake, sleep) -> None:
+        self.presence.on_wake = wake
+        self.presence.on_sleep = sleep
 
     @property
     def muted(self) -> bool:

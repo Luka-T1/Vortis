@@ -1,0 +1,92 @@
+"""Where the window lives when nobody is looking: tray icon, single instance,
+and the hidden start that waits for the wake word."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Callable, Optional
+
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtGui import QAction, QIcon
+from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+
+ICON = Path(__file__).resolve().parent.parent / "config" / "jarvis.ico"
+
+
+def start_mode() -> str:
+    return os.environ.get("VORTIS_START", "show")
+
+
+class Presence(QObject):
+    command = pyqtSignal(str)
+
+    def __init__(self, window, on_wake: Optional[Callable[[], None]] = None):
+        super().__init__(window)
+        self.window = window
+        self.on_wake = on_wake
+        self.on_sleep: Optional[Callable[[], None]] = None
+        self.command.connect(self._handle)
+        self.tray: Optional[QSystemTrayIcon] = None
+        self.server = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self._build_tray()
+        try:
+            from core.instance import InstanceServer
+
+            self.server = InstanceServer(self.command.emit)
+            if not self.server.start():
+                self.server = None
+        except Exception as e:
+            print(f"[Presence] instance server: {e}")
+
+    def _build_tray(self) -> None:
+        tray = QSystemTrayIcon(QIcon(str(ICON)) if ICON.exists() else self.window.windowIcon(), self)
+        tray.setToolTip("Vortis")
+        menu = QMenu()
+        for label, cmd in (("Prikaži", "show"), ("Spavaj", "sleep"), ("Izađi", "quit")):
+            act = QAction(label, menu)
+            act.triggered.connect(lambda _=False, c=cmd: self._handle(c))
+            menu.addAction(act)
+        tray.setContextMenu(menu)
+        tray.activated.connect(self._on_tray)
+        tray.show()
+        self._menu = menu
+        self.tray = tray
+
+    def _on_tray(self, reason) -> None:
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger,
+                      QSystemTrayIcon.ActivationReason.DoubleClick):
+            self._handle("toggle")
+
+    def present(self) -> None:
+        w = self.window
+        if w.isMinimized():
+            w.showNormal()
+        w.show()
+        w.setWindowState((w.windowState() & ~Qt.WindowState.WindowMinimized)
+                         | Qt.WindowState.WindowActive)
+        w.raise_()
+        w.activateWindow()
+
+    def _handle(self, cmd: str) -> None:
+        if cmd == "quit":
+            QApplication.instance().quit()
+            return
+        if cmd == "background":
+            return
+        if cmd == "sleep":
+            if self.on_sleep:
+                self.on_sleep()
+            return
+        if cmd == "toggle" and self.window.isVisible() and self.window.isActiveWindow():
+            self.window.hide()
+            return
+        self.present()
+        if self.on_wake:
+            self.on_wake()
+
+    def close(self) -> None:
+        if self.server:
+            self.server.close()
+        if self.tray:
+            self.tray.hide()

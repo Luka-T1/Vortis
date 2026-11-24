@@ -1,0 +1,45 @@
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+os.chdir(ROOT)
+sys.path.insert(0, str(ROOT))
+
+
+def _args() -> tuple[str, bool]:
+    flags = {a.lower().lstrip("-/") for a in sys.argv[1:]}
+    if "quit" in flags:
+        return "quit", False
+    if {"background", "b", "autostart"} & flags:
+        return "background", True
+    if "toggle" in flags:
+        return "toggle", False
+    return "show", False
+
+
+def _log_to_file() -> None:
+    if sys.stdout is None or sys.stderr is None or not sys.stdout.isatty():
+        log_dir = Path.home() / ".vortis" / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        stream = open(log_dir / "vortis.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = stream
+
+
+def run() -> None:
+    from core.instance import signal_running
+
+    command, background = _args()
+    if signal_running(command):
+        return
+    if command == "quit":
+        return
+    _log_to_file()
+    os.environ["VORTIS_START"] = "background" if background else "show"
+    import main
+
+    main.main()
+
+
+if __name__ == "__main__":
+    run()
