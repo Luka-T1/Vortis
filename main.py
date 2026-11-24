@@ -875,14 +875,34 @@ class JarvisLive:
             self._gestures = gesture_service.GestureService(
                 self._on_gesture, self._move_pointer, log=self.ui.write_log,
                 on_status=self.ui.gesture_status, on_drag=self.ui.gesture_drag)
+            self._gestures.router.hud = self._gesture_frame
+            self._gestures.router.inventor = self._gesture_inventor
             self._gestures.start()
         except Exception as e:
             print(f"[Gestures] unavailable: {e}")
 
+    @staticmethod
+    def _gesture_frame(frame: dict) -> None:
+        from core.hud_state import STATE
+
+        pointer = frame.pop("pointer", None)
+        STATE.merge("hands", **frame)
+        STATE.update(pointer=pointer)
+
+    @staticmethod
+    def _gesture_inventor(op: str, dx: float, dy: float) -> None:
+        from core.inventor.service import service
+
+        service().camera(op, dx, dy)
+
     def _on_gesture(self, action: str, gesture: str) -> None:
         """Runs on the gesture thread."""
         print(f"[Gestures] {gesture} -> {action}")
-        if action == "stop":
+        if action.startswith("inventor_"):
+            from core.inventor.service import service
+
+            service().view_command(action.removeprefix("inventor_"))
+        elif action == "stop":
             self.interrupt()
         elif action == "toggle_listen":
             if self._wake_enabled and not self._awake:
@@ -895,7 +915,7 @@ class JarvisLive:
             if _confirm.pending_title():
                 _confirm.resolve(action == "confirm")
         elif action == "click":
-            if self._gestures and self._gestures.pointer:
+            if self._gestures and self._gestures.pointer and self._gestures.router.mode != "desktop":
                 import pyautogui
 
                 pyautogui.click()
