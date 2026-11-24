@@ -1,0 +1,160 @@
+"""The reactor HUD for the TV and the phone: the same page the window shows,
+served on the local network and kept live with server-sent events."""
+from __future__ import annotations
+
+import json
+import secrets
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Optional
+from urllib.parse import parse_qs, urlparse
+
+from core.hud_state import STATE, HudState
+
+PORT = 8766
+PAGE = Path(__file__).resolve().parent.parent / "gui" / "web_hud" / "hud.html"
+KEY_FILE = Path.home() / ".vortis" / "hud_key"
+
+
+def access_key() -> str:
+    try:
+        key = KEY_FILE.read_text(encoding="utf-8").strip()
+        if len(key) >= 8:
+            return key
+    except OSError:
+        pass
+    key = secrets.token_urlsafe(9)
+    KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
+    KEY_FILE.write_text(key, encoding="utf-8")
+    return key
+
+
+def local_ip() -> str:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "Vortis"
+    state: HudState = STATE
+    key = ""
+
+    def log_message(self, *_):
+        pass
+
+    def _allowed(self) -> bool:
+        q = parse_qs(urlparse(self.path).query)
+        return secrets.compare_digest((q.get("k") or [""])[0], self.key)
+
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if not self._allowed():
+            self._send(403, b"Vortis: missing key", "text/plain; charset=utf-8")
+            return
+        if path in ("/", "/hud"):
+            self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        elif path in ("/events", "/hud/events"):
+            self._events()
+        else:
+            self._send(404, b"", "text/plain")
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        if not self._allowed() or path not in ("/action", "/hud/action"):
+            self._send(403, b"", "text/plain")
+            return
+        size = min(int(self.headers.get("Content-Length") or 0), 4096)
+        try:
+            payload = json.loads(self.rfile.read(size) or b"{}")
+        except ValueError:
+            payload = None
+        if isinstance(payload, dict):
+            payload["source"] = "remote"
+            self.state.action(payload)
+        self._send(204, b"", "text/plain")
+
+    def _events(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        self.server.viewers += 1
+        seen = -1
+        try:
+            while not self.server.closing:
+                version, body = self.state.snapshot()
+                if version != seen:
+                    seen = version
+                    self.wfile.write(b"data: " + body.encode("utf-8") + b"\n\n")
+                    self.wfile.flush()
+                self.state.wait(seen, 0.25)
+        except (BrokenPipeError, ConnectionError, OSError):
+            pass
+        finally:
+            self.server.viewers -= 1
+
+
+class HudMirror:
+    def __init__(self, port: int = PORT, state: HudState = STATE):
+        self.port = port
+        self.state = state
+        self.key = access_key()
+        self._server: Optional[ThreadingHTTPServer] = None
+
+    @property
+    def viewers(self) -> int:
+        return self._server.viewers if self._server else 0
+
+    def url(self, host: str = "") -> str:
+        return f"http://{host or local_ip()}:{self.port}/?k={self.key}"
+
+    def start(self) -> bool:
+        if self._server:
+            return True
+        handler = type("Handler", (_Handler,), {"state": self.state, "key": self.key})
+        try:
+            server = ThreadingHTTPServer(("0.0.0.0", self.port), handler)
+        except OSError as e:
+            print(f"[HUD] mirror port {self.port}: {e}")
+            return False
+        server.daemon_threads = True
+        server.viewers = 0
+        server.closing = False
+        self._server = server
+        threading.Thread(target=server.serve_forever, daemon=True, name="hud-mirror").start()
+        return True
+
+    def stop(self) -> None:
+        server, self._server = self._server, None
+        if server:
+            server.closing = True
+            server.shutdown()
+            server.server_close()
+
+
+_MIRROR: Optional[HudMirror] = None
+
+
+def mirror() -> HudMirror:
+    global _MIRROR
+    if _MIRROR is None:
+        _MIRROR = HudMirror()
+        _MIRROR.start()
+    return _MIRROR
