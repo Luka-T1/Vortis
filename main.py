@@ -866,7 +866,8 @@ class JarvisLive:
             if load_api_keys().get("gestures", True) is False or not gesture_service.available():
                 return
             self._gestures = gesture_service.GestureService(
-                self._on_gesture, self._move_pointer, log=self.ui.write_log)
+                self._on_gesture, self._move_pointer, log=self.ui.write_log,
+                on_status=self.ui.gesture_status, on_drag=self.ui.gesture_drag)
             self._gestures.start()
         except Exception as e:
             print(f"[Gestures] unavailable: {e}")
@@ -894,6 +895,7 @@ class JarvisLive:
         elif action == "toggle_pointer":
             state = "on" if self._gestures and self._gestures.pointer else "off"
             self.ui.write_log(f"SYS: air mouse {state}.")
+            self.ui.gesture_action(f"pointer_{state}")
         else:
             self.ui.gesture_action(action)
 
