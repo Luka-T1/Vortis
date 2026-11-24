@@ -235,7 +235,8 @@ def score(h: Hackathon, profile: Profile, now: Optional[float] = None) -> Hackat
                 reasons.append(word)
     fit_pts = 55 * (1 - math.exp(-fit / 14))
     prize_pts = min(15.0, 3.0 * math.log10(1 + h.prize_usd)) if h.prize_usd else 0.0
-    place = h.online or any(p in text for p in profile.places)
+    where = h.location.lower()
+    place = h.online or any(p in where for p in profile.places)
     place_pts = 15 if place else 0
     days = (h.deadline - now) / 86400 if h.deadline else None
     if days is None:
