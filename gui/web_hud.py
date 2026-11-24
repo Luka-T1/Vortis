@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 import psutil
-from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QEvent, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 
 from core.hud_state import STATE
 
@@ -223,6 +223,26 @@ class Feeder:
         )
 
 
+class _KeepHudLarge(QObject):
+    def __init__(self, split, panel, parent=None):
+        super().__init__(parent)
+        self.split, self.panel = split, panel
+        panel.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if obj is self.panel and event.type() == QEvent.Type.Show:
+            QTimer.singleShot(0, self.resize)
+        return False
+
+    def resize(self) -> None:
+        sizes = self.split.sizes()
+        total = sum(sizes) or self.split.height()
+        new = [0] * len(sizes)
+        new[self.split.indexOf(self.panel)] = int(total * 0.3)
+        new[0] = total - int(total * 0.3)
+        self.split.setSizes(new)
+
+
 def attach(win) -> bool:
     """Swap the window's painted command center for the reactor page."""
     try:
@@ -255,6 +275,9 @@ def attach(win) -> bool:
     win._hands_sig.connect(lambda n, g, sc, lk: STATE.merge("hands", count=n, gesture=g, score=round(sc, 2)))
     STATE.on_action = lambda payload: win._web_action_sig.emit(payload)
     win._web_action_sig.connect(lambda p: on_action(win, p))
+
+    win._center_split.setStretchFactor(0, 5)
+    win._web_keeper = _KeepHudLarge(win._center_split, win._content_panel, win)
 
     feeder = Feeder(win)
     win._web_feeder = feeder
