@@ -25,6 +25,11 @@ os.environ.setdefault("QT_LOGGING_RULES", "qt.multimedia.*=false")
 
 from PyQt6.QtWidgets import QApplication
 
+try:
+    from PyQt6 import QtWebEngineWidgets  # noqa: F401
+except Exception:
+    pass
+
 from gui import hud as _gui_hud
 from gui import metrics as _gui_metrics
 from gui import overlays as _gui_overlays
@@ -225,6 +230,12 @@ class JarvisUI:
         GIL, so no signal/lock is needed for this cosmetic value."""
         try:
             self._win.hud.set_audio_level(level)
+        except Exception:
+            pass
+        try:
+            from core.hud_state import STATE
+
+            STATE.level(level)
         except Exception:
             pass
 
