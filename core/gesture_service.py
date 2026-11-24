@@ -39,9 +39,15 @@ def available() -> bool:
 class GestureService:
     def __init__(self, on_action: Callable[[str, str], None],
                  on_pointer: Optional[Callable[[float, float], None]] = None,
-                 camera_index: int = 0, log: Callable[[str], None] = print):
+                 camera_index: int = 0, log: Callable[[str], None] = print,
+                 on_status: Optional[Callable[[int, str, float, bool], None]] = None,
+                 on_drag: Optional[Callable[[float, float], None]] = None):
         self.on_action = on_action
         self.on_pointer = on_pointer
+        self.on_status = on_status
+        self.on_drag = on_drag
+        self._status_t = 0.0
+        self._grip: Optional[tuple] = None
         self.camera_index = camera_index
         self.log = log
         self.bindings = load_bindings()
@@ -145,6 +151,8 @@ class GestureService:
             top = result.gestures[i][0] if result.gestures and result.gestures[i] else None
             side = result.handedness[i][0].category_name if result.handedness and result.handedness[i] else ""
             hands.append((points, top.category_name if top else "None", top.score if top else 0.0, side))
+        self._report(hands)
+        self._drag(hands)
         if not hands:
             interpreter.push(Frame(ts, "None", 0.0, []))
             return
@@ -164,3 +172,30 @@ class GestureService:
                 self.on_action(action, event.gesture)
             except Exception as e:
                 self.log(f"SYS: gesture action {action} failed: {e}")
+
+    def _report(self, hands: list) -> None:
+        if not self.on_status:
+            return
+        now = time.monotonic()
+        if now - self._status_t < 0.25:
+            return
+        self._status_t = now
+        label, score = (hands[0][1], hands[0][2]) if hands else ("", 0.0)
+        try:
+            self.on_status(len(hands), "" if label == "None" else label, float(score), self._grip is not None)
+        except Exception:
+            pass
+
+    def _drag(self, hands: list) -> None:
+        if not self.on_drag or len(hands) != 1 or hands[0][1] != "Closed_Fist":
+            self._grip = None
+            return
+        palm = hands[0][0][9]
+        if self._grip is not None:
+            dx, dy = palm[0] - self._grip[0], palm[1] - self._grip[1]
+            if abs(dx) + abs(dy) > 0.004:
+                try:
+                    self.on_drag(dx * 1.4, dy * 1.4)
+                except Exception:
+                    pass
+        self._grip = (palm[0], palm[1])

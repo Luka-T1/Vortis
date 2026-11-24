@@ -368,6 +368,14 @@ class JarvisUI:
         """Thread-safe: carry out a hand-gesture action on the window."""
         self._win._gesture_sig.emit(str(action or ""))
 
+    def gesture_status(self, hands: int, gesture: str, score: float, locked: bool) -> None:
+        """Thread-safe: show what the hand tracker sees."""
+        self._win._hands_sig.emit(int(hands), str(gesture or ""), float(score), bool(locked))
+
+    def gesture_drag(self, dx: float, dy: float) -> None:
+        """Thread-safe: move the reactor with a closed fist."""
+        self._win._drag_sig.emit(float(dx), float(dy))
+
     def start_camera_stream(self) -> None:
         """Thread-safe: start live camera feed in the full HUD area."""
         self._win.start_camera_stream()
