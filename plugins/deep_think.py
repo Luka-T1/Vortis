@@ -5,6 +5,8 @@ it is shown on screen and spoken as soon as it arrives.
 """
 import threading
 
+from core import profile
+
 PLUGIN = {
     "name": "deep_think",
     "description": (
@@ -42,6 +44,10 @@ SYSTEM = (
     "\"y\": [numbers]}]} with real computed values, at most 400 points per series."
 )
 
+def _system() -> str:
+    return "\n\n".join(x for x in (SYSTEM, profile.block()) if x)
+
+
 def _llm():
     from memory.config_manager import get_provider_config
     from providers import registry
@@ -51,7 +57,7 @@ def _llm():
 
 def _prewarm() -> None:
     try:
-        _llm().prewarm(SESSION, SYSTEM)
+        _llm().prewarm(SESSION, _system())
     except Exception as e:
         print(f"[deep_think] warm-up skipped: {e}")
 
@@ -76,7 +82,7 @@ def _work(question: str, language: str, depth: str, player) -> None:
     try:
         llm = _llm()
         text, _ = llm.complete(
-            [{"role": "system", "content": SYSTEM},
+            [{"role": "system", "content": _system()},
              {"role": "user", "content": f"Language: {lang}.\n\n{question}"}],
             timeout=600 if deep else 300,
             model=llm.model if deep else llm.fast_model,

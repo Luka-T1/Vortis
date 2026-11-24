@@ -1517,6 +1517,9 @@ class JarvisLive:
         })
 
         parts = [time_ctx, identity_ctx]
+        from core import profile as _profile
+        if _profile.block():
+            parts.append(_profile.block())
         if mem_str:
             parts.append(mem_str)
         parts.append(sys_prompt)
