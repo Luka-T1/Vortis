@@ -88,6 +88,7 @@ from gui.providers_panel import (
 
 from PyQt6.QtWidgets import QGridLayout
 
+from gui.command_center import CommandCanvas, Dock, LeftColumn, RightColumn, TopBar
 from gui.style import DISPLAY_CSS, btn_css, hud_font, px_font, scroll_css
 from gui.widgets import (ArcLogo, CommandFrame, DataRow, HeaderBar, HoloPanel, IconButton,
                          PanelText, RingGauge, RoutineRow, Sparkline, StateChip, StatusStrip,
@@ -114,6 +115,8 @@ class MainWindow(QMainWindow):
     _confirm_sig    = pyqtSignal(str, str)   # (title, detail) — irreversible-action gate
     _confirm_hide_sig = pyqtSignal()
     _gesture_sig    = pyqtSignal(str)
+    _hands_sig      = pyqtSignal(int, str, float, bool)
+    _drag_sig       = pyqtSignal(float, float)
     _wake_dl_sig    = pyqtSignal(bool, str)  # wake-word install finished (ok, message)
     _quiz_sig       = pyqtSignal(str, object, object)  # (topic, questions, grader)
     _quiz_hide_sig  = pyqtSignal()
@@ -168,17 +171,23 @@ class MainWindow(QMainWindow):
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
+        self._topbar = TopBar()
+        root.addWidget(self._topbar)
         root.addWidget(self._build_header())
+        self._header.hide()
 
         body = QHBoxLayout()
         body.setContentsMargins(10, 10, 10, 10)
         body.setSpacing(10)
 
+        self._cc_left = LeftColumn()
+        body.addWidget(self._cc_left, stretch=0)
         self._left_panel = self._build_left_panel()
+        self._left_panel.hide()
         body.addWidget(self._left_panel, stretch=0)
 
         # Center column: HUD + resizable content panel via QSplitter
-        self.hud = HudCanvas(face_path, _display)
+        self.hud = CommandCanvas(face_path, _display)
         self.hud.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._content_panel = self._build_content_panel()
         self._quiz_panel = self._build_quiz_panel()
@@ -368,10 +377,18 @@ class MainWindow(QMainWindow):
         body.addWidget(self._center_split, stretch=5)
 
         self._right_panel = self._build_right_panel()
+        self._right_panel.hide()
         body.addWidget(self._right_panel, stretch=0)
+        self._cc_right = RightColumn()
+        self._cc_right.on_systems_click = lambda: self._on_dock("log")
+        body.addWidget(self._cc_right, stretch=0)
 
         root.addLayout(body, stretch=1)
         root.addWidget(self._build_footer())
+        self._status_strip.hide()
+        self._dock = Dock()
+        self._dock.activated.connect(self._on_dock)
+        root.addWidget(self._dock)
 
         # Quick-access drawer (floating overlay, built after central widget layout is done)
         self._quick_drawer = self._build_quick_drawer()
@@ -395,6 +412,7 @@ class MainWindow(QMainWindow):
         self._update_metrics()
 
         self._log_sig.connect(self._log.append_log)
+        self._log_sig.connect(self._last_line)
         self._state_sig.connect(self._apply_state)
         self._content_sig.connect(self._show_content)
         self._codejob_sig.connect(self._show_code_job)
@@ -408,6 +426,8 @@ class MainWindow(QMainWindow):
         self._video_open_sig.connect(self._on_video_open)
         self._image_open_sig.connect(self._on_image_open)
         self._gesture_sig.connect(self._on_gesture_action)
+        self._hands_sig.connect(self._on_hands)
+        self._drag_sig.connect(lambda dx, dy: self.hud.nudge(dx, dy))
         self._video_close_sig.connect(self._on_video_close)
         self._video_mute_sig.connect(self._on_video_mute)
         self._video_seek_sig.connect(self._on_video_seek)
@@ -446,7 +466,7 @@ class MainWindow(QMainWindow):
         pw = _CameraPreview._W
         ph = self._cam_preview.height()
         self._cam_preview.setGeometry(
-            cw.width() - self._right_panel.width() - pw - 22,
+            cw.width() - self._side_width() - pw - 22,
             cw.height() - ph - 28,
             pw, ph,
         )
@@ -1148,7 +1168,53 @@ class MainWindow(QMainWindow):
                 split.setSizes(new)
         elif action == "send_to_tv":
             self._log.append_log("SYS: the TV is not connected yet.")
-        self.hud.glance(0.0, -0.4, hold=0.6)
+        elif action in ("pointer_on", "pointer_off"):
+            self._dock.dwell_enabled = action == "pointer_on"
+        elif action == "recenter":
+            self.hud.recenter()
+
+    def _on_hands(self, hands: int, gesture: str, score: float, locked: bool) -> None:
+        col = self._cc_right
+        col.hands, col.gesture, col.gesture_score, col.locked = hands, gesture, score, locked
+
+    def _side_width(self) -> int:
+        for w in (self._right_panel, self._cc_right):
+            if w.isVisible():
+                return w.width()
+        return 0
+
+    _DOCK_SAYS = {
+        "browser": "Open the web browser.",
+        "cad": "Open Autodesk Inventor.",
+        "files": "Open File Explorer.",
+        "globe": "What is the weather here right now and what should I know today?",
+        "camera": "Look through the camera and tell me what you see.",
+        "music": "Play some music.",
+    }
+
+    def _swap(self, original: QWidget, column: QWidget) -> None:
+        show = not original.isVisible()
+        original.setVisible(show)
+        column.setVisible(not show)
+
+    def _on_dock(self, kind: str) -> None:
+        if kind == "log":
+            self._swap(self._right_panel, self._cc_right)
+        elif kind == "tasks":
+            self._swap(self._left_panel, self._cc_left)
+        elif kind == "settings":
+            self._drawer_btn.setChecked(not self._drawer_btn.isChecked())
+            self._toggle_drawer(self._drawer_btn.isChecked())
+        elif kind == "chart":
+            self._content_panel.setVisible(not self._content_panel.isVisible())
+        elif kind == "tv":
+            self._on_gesture_action("send_to_tv")
+        elif kind == "power":
+            if self.on_wake_manual:
+                self.on_wake_manual()
+        elif kind in self._DOCK_SAYS and self.on_text_command:
+            threading.Thread(target=self.on_text_command, args=(self._DOCK_SAYS[kind],),
+                             daemon=True).start()
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():
@@ -1185,7 +1251,7 @@ class MainWindow(QMainWindow):
         pw = _CameraPreview._W
         ph = self._cam_preview.height() or _CameraPreview._H
         self._cam_preview.setGeometry(
-            cw.width() - self._right_panel.width() - pw - 22,
+            cw.width() - self._side_width() - pw - 22,
             cw.height() - ph - 28,
             pw, ph,
         )
@@ -1199,8 +1265,46 @@ class MainWindow(QMainWindow):
             self._position_ctrl_drawer()
         self._fit_video()
 
+    def _last_line(self, text: str) -> None:
+        text = str(text or "").strip()
+        if text and not text.upper().startswith(("SYS:", "ERR:", "DBG:")):
+            self.hud.last_line = text
+
+    def _feed_command_center(self) -> None:
+        cfg = _read_full_config()
+        prov = cfg.get("providers") if isinstance(cfg.get("providers"), dict) else {}
+        live = bool(cfg.get("gemini_api_key"))
+        claude = "claude_account" in str(prov)
+        hands = self._cc_right.hands
+        self._cc_right.systems = [
+            ("VOICE", "GEMINI LIVE", 100 if live else 0, "ONLINE" if live else "OFFLINE"),
+            ("REASONING", "CLAUDE", 100 if claude else 0, "ONLINE" if claude else "OFFLINE"),
+            ("VISION", "HAND TRACKING", 100 if cfg.get("gestures", True) is not False else 0,
+             "ONLINE" if cfg.get("gestures", True) is not False else "OFFLINE"),
+            ("MEMORY", "LOCAL", int(self.hud.t.ram), "ONLINE"),
+        ]
+        t = self.hud.t
+        self._cc_right.diagnostics = [
+            ("CPU", f"{t.cpu:.0f}%"), ("RAM", f"{t.ram:.0f}%"),
+            ("NETWORK", "ONLINE" if (t.up + t.down) > 0 else "IDLE"),
+            ("MICROPHONE", "MUTED" if self._muted else "ON"),
+            ("CAMERA", "TRACKING" if hands else "STANDBY"),
+            ("HEALTH", f"{t.health}%"),
+        ]
+        try:
+            from core.tasks import desktop
+            eng = desktop.engine()
+            tasks = eng.list(30) if eng else []
+            self.hud.tasks_running = sum(1 for x in tasks if x["status"] in ("running", "queued"))
+        except Exception:
+            pass
+
     def _update_metrics(self):
         snap = _metrics.snapshot()
+        try:
+            self._feed_command_center()
+        except Exception as e:
+            print(f"[UI] command center feed: {e}")
 
         cpu, mem = snap["cpu"], snap["mem"]
         self._g_cpu.set_value(cpu, f"{cpu:.0f}%")
@@ -1319,6 +1423,10 @@ class MainWindow(QMainWindow):
             self._left_panel.setFixedWidth(max(190, min(250, int(W * 0.19))))
         if hasattr(self, "_right_panel"):
             self._right_panel.setFixedWidth(max(290, min(400, int(W * 0.27))))
+        side = max(240, min(330, int(W * 0.21)))
+        for name in ("_cc_left", "_cc_right"):
+            if hasattr(self, name):
+                getattr(self, name).setFixedWidth(side)
         # The network graph is the first thing to give up its space: below this
         # height the gauges and the task list need it more, and the rate itself
         # is still in STATUS.
@@ -1781,7 +1889,8 @@ class MainWindow(QMainWindow):
         _W = 250
         drawer.setFixedWidth(_W)
         drawer.adjustSize()
-        top = self._header.height() + 2 if hasattr(self, "_header") else 60
+        bar = self._header if self._header.isVisible() else getattr(self, "_topbar", self._header)
+        top = bar.height() + 2
         drawer.setGeometry(left, top, _W, drawer.sizeHint().height())
 
     def _position_quick_drawer(self):
@@ -2936,6 +3045,8 @@ class MainWindow(QMainWindow):
     def _apply_state(self, state: str):
         self.hud.state    = state
         self.hud.speaking = (state == "SPEAKING")
+        if hasattr(self, "_topbar"):
+            self._topbar.status = "ONLINE" if state not in ("OFFLINE", "ERROR") else state
         if hasattr(self, "_state_chip"):
             self._state_chip.set_state(state)
 
