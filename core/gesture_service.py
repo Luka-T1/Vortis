@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
+from core.gesture_modes import Router, router
 from core.gestures import Frame, Interpreter, load_bindings
 
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/gesture_recognizer/"
@@ -51,10 +52,14 @@ class GestureService:
         self.camera_index = camera_index
         self.log = log
         self.bindings = load_bindings()
-        self.pointer = False
+        self.router: Router = router()
         self._paused = threading.Event()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+
+    @property
+    def pointer(self) -> bool:
+        return self.router.air_mouse
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -152,21 +157,23 @@ class GestureService:
             side = result.handedness[i][0].category_name if result.handedness and result.handedness[i] else ""
             hands.append((points, top.category_name if top else "None", top.score if top else 0.0, side))
         self._report(hands)
-        self._drag(hands)
+        try:
+            self.router.feed(hands)
+        except Exception as e:
+            self.log(f"SYS: hand control failed: {e}")
+        if self.router.mode == "hud":
+            self._drag(hands)
         if not hands:
             interpreter.push(Frame(ts, "None", 0.0, []))
             return
         points, label, score, side = hands[0]
         second = hands[1][0] if len(hands) > 1 else None
-        if self.pointer and self.on_pointer and second is None:
-            tip = points[8]
-            self.on_pointer(tip[0], tip[1])
         event = interpreter.push(Frame(ts, label, score, points, side, second))
         if not event:
             return
-        action = self.bindings.get(event.gesture, "none")
+        action = self.router.binding(event.gesture, self.bindings.get(event.gesture, "none"))
         if action == "toggle_pointer":
-            self.pointer = not self.pointer
+            self.router.air_mouse = not self.router.air_mouse
         if action != "none":
             try:
                 self.on_action(action, event.gesture)
