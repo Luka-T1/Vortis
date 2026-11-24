@@ -1,0 +1,502 @@
+"""Modeling operations on the active Inventor part.
+
+Lengths come in millimetres and are passed to Inventor as expressions, so a
+user parameter name works anywhere a number does. Every operation runs in one
+transaction: one voice command is one undo step.
+"""
+from __future__ import annotations
+
+import math
+import re
+from typing import Any, Iterable, Optional
+
+PART_DOCUMENT = 12290
+JOIN, CUT, INTERSECT, NEW_BODY = 20481, 20482, 20483, 20485
+POSITIVE, NEGATIVE, SYMMETRIC = 20993, 20994, 20995
+SHELL_INSIDE = 24321
+MILLIMETER = 11269
+OPERATIONS = {"join": JOIN, "cut": CUT, "intersect": INTERSECT, "new_body": NEW_BODY}
+DIRECTIONS = {"up": POSITIVE, "positive": POSITIVE, "down": NEGATIVE, "negative": NEGATIVE,
+              "both": SYMMETRIC, "symmetric": SYMMETRIC}
+PLANES = {"yz": 1, "xz": 2, "xy": 3}
+EPS = 1e-4
+
+_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class ModelError(ValueError):
+    pass
+
+
+def expr(value: Any, unit: str = "mm") -> str:
+    if isinstance(value, (int, float)):
+        return f"{float(value):g} {unit}"
+    text = str(value or "").strip()
+    if not text:
+        raise ModelError("nedostaje mera")
+    try:
+        return f"{float(text.replace(',', '.')):g} {unit}"
+    except ValueError:
+        return text
+
+
+def cm(mm: Any) -> float:
+    try:
+        return float(str(mm).replace(",", ".")) / 10.0
+    except ValueError as e:
+        raise ModelError(f"mera '{mm}' nije broj") from e
+
+
+def part(app):
+    doc = app.ActiveDocument
+    if doc is None or doc.DocumentType != PART_DOCUMENT:
+        raise ModelError("nema otvorenog dela (.ipt); reci 'novi deo'")
+    return doc, doc.ComponentDefinition
+
+
+class Transaction:
+    def __init__(self, app, doc, name: str):
+        self.app, self.doc, self.name = app, doc, name
+        self.tx = None
+
+    def __enter__(self):
+        try:
+            self.tx = self.app.TransactionManager.StartTransaction(self.doc, f"Vortis: {self.name}")
+        except Exception:
+            self.tx = None
+        return self
+
+    def __exit__(self, exc_type, *_):
+        if self.tx is None:
+            return False
+        if exc_type is None:
+            self.tx.End()
+        else:
+            try:
+                self.tx.Abort()
+            except Exception:
+                pass
+        return False
+
+
+def new_part(app, name: str = "") -> str:
+    template = app.FileManager.GetTemplateFile(PART_DOCUMENT)
+    doc = app.Documents.Add(PART_DOCUMENT, template, True)
+    try:
+        doc.UnitsOfMeasure.LengthUnits = MILLIMETER
+    except Exception:
+        pass
+    if name:
+        try:
+            doc.DisplayName = name
+        except Exception:
+            pass
+    return "novi deo"
+
+
+def bounds(cd) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    box = cd.RangeBox
+    a, b = box.MinPoint, box.MaxPoint
+    return (a.X, a.Y, a.Z), (b.X, b.Y, b.Z)
+
+
+def has_body(cd) -> bool:
+    try:
+        return cd.SurfaceBodies.Count > 0
+    except Exception:
+        return False
+
+
+def sketch_plane(cd, plane: str = "xy", offset_mm: Any = 0, on: str = ""):
+    plane = (plane or "xy").lower()
+    if plane in ("top", "bottom", "front", "back", "left", "right"):
+        on, plane = plane, {"top": "xy", "bottom": "xy", "front": "xz", "back": "xz",
+                            "left": "yz", "right": "yz"}[plane]
+    if plane not in PLANES:
+        raise ModelError(f"ravan '{plane}' ne postoji; koristi xy, xz, yz, top, bottom")
+    base = cd.WorkPlanes.Item(PLANES[plane])
+    offset = cm(offset_mm or 0)
+    if on and has_body(cd):
+        lo, hi = bounds(cd)
+        axis = {"xy": 2, "xz": 1, "yz": 0}[plane]
+        offset += hi[axis] if on in ("top", "back", "right") else lo[axis]
+    if abs(offset) < EPS:
+        return cd.Sketches.Add(base)
+    wp = cd.WorkPlanes.AddByPlaneAndOffset(base, offset)
+    wp.Visible = False
+    return cd.Sketches.Add(wp)
+
+
+def _point(app, x_mm: Any, y_mm: Any):
+    return app.TransientGeometry.CreatePoint2d(cm(x_mm or 0), cm(y_mm or 0))
+
+
+def draw(app, sk, shape: str, p: dict) -> None:
+    cx, cy = p.get("x", 0), p.get("y", 0)
+    if shape == "rectangle":
+        w, d = cm(p["width"]), cm(p.get("depth", p["width"]))
+        x0, y0 = cm(cx) - w / 2, cm(cy) - d / 2
+        tg = app.TransientGeometry
+        sk.SketchLines.AddAsTwoPointRectangle(tg.CreatePoint2d(x0, y0), tg.CreatePoint2d(x0 + w, y0 + d))
+    elif shape == "circle":
+        sk.SketchCircles.AddByCenterRadius(_point(app, cx, cy), cm(p["diameter"]) / 2)
+    elif shape == "polygon":
+        sides = int(p.get("sides") or 6)
+        if not 3 <= sides <= 64:
+            raise ModelError("mnogougao ima od 3 do 64 stranice")
+        r = cm(p["diameter"]) / 2
+        tg = app.TransientGeometry
+        c = _point(app, cx, cy)
+        sk.SketchLines.AddAsPolygon(sides, c, tg.CreatePoint2d(c.X + r, c.Y), True)
+    elif shape == "slot":
+        length, width = cm(p["length"]), cm(p["width"])
+        r = width / 2
+        tg = app.TransientGeometry
+        x, y = cm(cx), cm(cy)
+        a, b = x - length / 2 + r, x + length / 2 - r
+        if b <= a:
+            raise ModelError("žleb mora biti duži nego što je širok")
+        lines = sk.SketchLines
+        top = lines.AddByTwoPoints(tg.CreatePoint2d(a, y + r), tg.CreatePoint2d(b, y + r))
+        bot = lines.AddByTwoPoints(tg.CreatePoint2d(b, y - r), tg.CreatePoint2d(a, y - r))
+        arcs = sk.SketchArcs
+        arcs.AddByCenterStartEndPoint(tg.CreatePoint2d(b, y), top.EndSketchPoint, bot.StartSketchPoint, False)
+        arcs.AddByCenterStartEndPoint(tg.CreatePoint2d(a, y), bot.EndSketchPoint, top.StartSketchPoint, False)
+    else:
+        raise ModelError(f"oblik '{shape}' ne postoji")
+
+
+def extrude(app, shape: str, p: dict) -> str:
+    doc, cd = part(app)
+    body = has_body(cd)
+    op_name = str(p.get("operation") or ("join" if body else "new_body")).lower()
+    if op_name not in OPERATIONS:
+        raise ModelError(f"operacija '{op_name}' ne postoji")
+    if not body:
+        if op_name in ("cut", "intersect"):
+            raise ModelError("nema tela za sečenje")
+        op_name = "new_body"
+    through = str(p.get("distance", "")).lower() in ("through", "kroz", "all", "through_all")
+    on = str(p.get("on") or "").lower()
+    if not on and op_name == "cut" and body and not p.get("plane"):
+        on = "top"
+    direction = DIRECTIONS.get(str(p.get("direction") or "").lower())
+    if direction is None:
+        direction = NEGATIVE if op_name == "cut" and on == "top" else POSITIVE
+    with Transaction(app, doc, f"{op_name} {shape}"):
+        sk = sketch_plane(cd, p.get("plane") or "xy", p.get("offset", 0), on)
+        draw(app, sk, shape, p)
+        profile = sk.Profiles.AddForSolid()
+        feats = cd.Features.ExtrudeFeatures
+        definition = feats.CreateExtrudeDefinition(profile, OPERATIONS[op_name])
+        if through:
+            definition.SetThroughAllExtent(direction)
+        else:
+            definition.SetDistanceExtent(expr(p.get("distance")), direction)
+        feats.Add(definition)
+    what = {"join": "dodato", "cut": "isečeno", "new_body": "novo telo", "intersect": "presek"}[op_name]
+    size = "kroz ceo deo" if through else expr(p.get("distance"))
+    return f"{shape} {what}, {size}"
+
+
+def revolve(app, p: dict) -> str:
+    doc, cd = part(app)
+    angle = p.get("angle", 360)
+    with Transaction(app, doc, "revolve"):
+        sk = sketch_plane(cd, p.get("plane") or "xz")
+        tg = app.TransientGeometry
+        r_in, r_out = cm(p.get("inner_diameter", 0)) / 2, cm(p["diameter"]) / 2
+        h = cm(p["height"])
+        sk.SketchLines.AddAsTwoPointRectangle(tg.CreatePoint2d(r_in, 0), tg.CreatePoint2d(r_out, h))
+        axis = cd.WorkAxes.Item(3)
+        feats = cd.Features.RevolveFeatures
+        op = OPERATIONS.get(str(p.get("operation") or ("join" if has_body(cd) else "new_body")), JOIN)
+        profile = sk.Profiles.AddForSolid()
+        if float(angle) >= 360:
+            feats.AddFull(profile, axis, op)
+        else:
+            feats.AddByAngle(profile, axis, expr(angle, "deg"), POSITIVE, op)
+    return "rotaciono telo"
+
+
+def _edges(app, cd, which: str):
+    which = (which or "all").lower()
+    body = cd.SurfaceBodies.Item(1)
+    lo, hi = bounds(cd)
+    coll = app.TransientObjects.CreateEdgeCollection()
+    tol = 1e-3
+    for i in range(1, body.Edges.Count + 1):
+        e = body.Edges.Item(i)
+        r = e.RangeBox
+        a, b = r.MinPoint, r.MaxPoint
+        dz, dxy = b.Z - a.Z, max(b.X - a.X, b.Y - a.Y)
+        flat = dz < tol
+        pick = (which == "all"
+                or (which == "top" and flat and abs(a.Z - hi[2]) < tol)
+                or (which == "bottom" and flat and abs(a.Z - lo[2]) < tol)
+                or (which == "vertical" and dxy < tol and dz > tol)
+                or (which == "outer" and (abs(a.Z - hi[2]) < tol or abs(b.Z - lo[2]) < tol or dxy < tol)))
+        if pick:
+            coll.Add(e)
+    if coll.Count == 0:
+        raise ModelError(f"nema ivica '{which}'")
+    return coll
+
+
+def fillet(app, p: dict) -> str:
+    doc, cd = part(app)
+    if not has_body(cd):
+        raise ModelError("nema tela")
+    with Transaction(app, doc, "fillet"):
+        edges = _edges(app, cd, p.get("edges"))
+        cd.Features.FilletFeatures.AddSimple(edges, expr(p["radius"]))
+    return f"zaobljeno {expr(p['radius'])}, {edges.Count} ivica"
+
+
+def chamfer(app, p: dict) -> str:
+    doc, cd = part(app)
+    if not has_body(cd):
+        raise ModelError("nema tela")
+    with Transaction(app, doc, "chamfer"):
+        edges = _edges(app, cd, p.get("edges"))
+        cd.Features.ChamferFeatures.AddUsingDistance(edges, expr(p["distance"]))
+    return f"oboreno {expr(p['distance'])}, {edges.Count} ivica"
+
+
+def shell(app, p: dict) -> str:
+    doc, cd = part(app)
+    if not has_body(cd):
+        raise ModelError("nema tela")
+    open_face = (p.get("open") or "top").lower()
+    with Transaction(app, doc, "shell"):
+        body = cd.SurfaceBodies.Item(1)
+        lo, hi = bounds(cd)
+        faces = app.TransientObjects.CreateFaceCollection()
+        if open_face != "none":
+            target = hi[2] if open_face == "top" else lo[2]
+            for i in range(1, body.Faces.Count + 1):
+                f = body.Faces.Item(i)
+                r = f.RangeBox
+                if r.MaxPoint.Z - r.MinPoint.Z < 1e-3 and abs(r.MinPoint.Z - target) < 1e-3:
+                    faces.Add(f)
+        feats = cd.Features.ShellFeatures
+        definition = feats.CreateShellDefinition(faces, expr(p["thickness"]), SHELL_INSIDE)
+        feats.Add(definition)
+    return f"ljuska {expr(p['thickness'])}"
+
+
+def _last_feature(cd):
+    feats = cd.Features
+    if feats.Count == 0:
+        raise ModelError("nema karakteristike za ponavljanje")
+    return feats.Item(feats.Count)
+
+
+def pattern(app, p: dict) -> str:
+    doc, cd = part(app)
+    count = int(p.get("count") or 0)
+    if count < 2:
+        raise ModelError("broj ponavljanja mora biti bar 2")
+    with Transaction(app, doc, "pattern"):
+        parents = app.TransientObjects.CreateObjectCollection()
+        parents.Add(_last_feature(cd))
+        if (p.get("kind") or "circular") == "circular":
+            axis = cd.WorkAxes.Item(3)
+            cd.Features.CircularPatternFeatures.Add(parents, axis, True, count,
+                                                    expr(p.get("angle", 360), "deg"), True)
+            return f"kružni niz, {count} kom"
+        axis = cd.WorkAxes.Item(1 if (p.get("axis") or "x") == "x" else 2)
+        cd.Features.RectangularPatternFeatures.Add(parents, axis, True, count, expr(p["spacing"]))
+    return f"pravolinijski niz, {count} kom"
+
+
+def set_parameter(app, p: dict) -> str:
+    doc, cd = part(app)
+    name = str(p.get("name") or "").strip()
+    if not _NAME.match(name):
+        raise ModelError("ime parametra: slova, brojevi i _")
+    value = expr(p.get("value"))
+    params = cd.Parameters
+    with Transaction(app, doc, f"param {name}"):
+        try:
+            params.Item(name).Expression = value
+            verb = "promenjen"
+        except Exception:
+            params.UserParameters.AddByExpression(name, value, "mm")
+            verb = "dodat"
+        doc.Update()
+    return f"parametar {name} = {value} {verb}"
+
+
+def list_parameters(app) -> list[tuple[str, str]]:
+    _, cd = part(app)
+    out = []
+    for group in (cd.Parameters.UserParameters, cd.Parameters.ModelParameters):
+        for i in range(1, group.Count + 1):
+            prm = group.Item(i)
+            out.append((prm.Name, prm.Expression))
+    return out
+
+
+def undo(app, steps: int = 1) -> str:
+    for _ in range(max(1, int(steps))):
+        try:
+            app.TransactionManager.UndoTransaction()
+        except Exception:
+            app.CommandManager.ControlDefinitions.Item("AppUndoCmd").Execute()
+    return "vraćeno"
+
+
+def redo(app, steps: int = 1) -> str:
+    for _ in range(max(1, int(steps))):
+        try:
+            app.TransactionManager.RedoTransaction()
+        except Exception:
+            app.CommandManager.ControlDefinitions.Item("AppRedoCmd").Execute()
+    return "ponovljeno"
+
+
+def save(app, path: str = "") -> str:
+    doc = app.ActiveDocument
+    if doc is None:
+        raise ModelError("nema otvorenog dokumenta")
+    if path:
+        doc.SaveAs(path, False)
+    elif doc.FullFileName:
+        doc.Save()
+    else:
+        raise ModelError("deo još nema ime; reci gde da ga sačuvam")
+    return f"sačuvano {doc.FullFileName}"
+
+
+def export(app, path: str) -> str:
+    doc = app.ActiveDocument
+    if doc is None:
+        raise ModelError("nema otvorenog dokumenta")
+    doc.SaveAs(path, True)
+    return f"izvezeno {path}"
+
+
+def summary(app) -> dict:
+    doc, cd = part(app)
+    out = {"name": doc.DisplayName, "features": cd.Features.Count, "bodies": cd.SurfaceBodies.Count}
+    if out["bodies"]:
+        lo, hi = bounds(cd)
+        out["size_mm"] = [round((hi[i] - lo[i]) * 10, 2) for i in range(3)]
+        try:
+            mp = cd.MassProperties
+            out["volume_cm3"] = round(mp.Volume, 3)
+            out["mass_kg"] = round(mp.Mass, 4)
+        except Exception:
+            pass
+    return out
+
+
+def describe(info: dict) -> str:
+    parts = [f"{info.get('features', 0)} karakteristika"]
+    if info.get("size_mm"):
+        parts.insert(0, "telo " + " × ".join(f"{v:g}" for v in info["size_mm"]) + " mm")
+    if "volume_cm3" in info:
+        parts.append(f"zapremina {info['volume_cm3']:g} cm³")
+    if "mass_kg" in info:
+        parts.append(f"masa {info['mass_kg']:g} kg")
+    return ", ".join(parts)
+
+
+def _vec(a, b):
+    return (b[0] - a[0], b[1] - a[1], b[2] - a[2])
+
+
+def _norm(v):
+    n = math.sqrt(sum(c * c for c in v)) or 1.0
+    return (v[0] / n, v[1] / n, v[2] / n)
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _rotate(v, k, angle):
+    c, s = math.cos(angle), math.sin(angle)
+    d = sum(v[i] * k[i] for i in range(3))
+    x = _cross(k, v)
+    return tuple(v[i] * c + x[i] * s + k[i] * d * (1 - c) for i in range(3))
+
+
+VIEWS = {
+    "iso": ((1, -1, 1), (0, 0, 1)),
+    "front": ((0, -1, 0), (0, 0, 1)),
+    "back": ((0, 1, 0), (0, 0, 1)),
+    "top": ((0, 0, 1), (0, 1, 0)),
+    "bottom": ((0, 0, -1), (0, 1, 0)),
+    "right": ((1, 0, 0), (0, 0, 1)),
+    "left": ((-1, 0, 0), (0, 0, 1)),
+}
+
+
+def _cam(app):
+    view = app.ActiveView
+    if view is None:
+        raise ModelError("nema aktivnog pogleda")
+    return view, view.Camera
+
+
+def _p(pt):
+    return (pt.X, pt.Y, pt.Z)
+
+
+def set_view(app, name: str) -> str:
+    view, cam = _cam(app)
+    if name == "fit":
+        view.Fit()
+        return "ceo model u kadru"
+    if name not in VIEWS:
+        raise ModelError(f"pogled '{name}' ne postoji")
+    direction, up = VIEWS[name]
+    target = _p(cam.Target)
+    dist = math.dist(_p(cam.Eye), target) or 50.0
+    d = _norm(direction)
+    tg = app.TransientGeometry
+    cam.Eye = tg.CreatePoint(target[0] + d[0] * dist, target[1] + d[1] * dist, target[2] + d[2] * dist)
+    cam.UpVector = tg.CreateUnitVector(*up)
+    cam.Apply()
+    view.Fit()
+    return f"pogled {name}"
+
+
+def move_camera(app, orbit=(0.0, 0.0), pan=(0.0, 0.0), zoom: float = 0.0) -> None:
+    view, cam = _cam(app)
+    eye, target = _p(cam.Eye), _p(cam.Target)
+    up = _norm((cam.UpVector.X, cam.UpVector.Y, cam.UpVector.Z))
+    back = _vec(target, eye)
+    dist = math.sqrt(sum(c * c for c in back)) or 1.0
+    right = _norm(_cross(up, _norm(back)))
+    if orbit != (0.0, 0.0):
+        back = _rotate(back, up, -orbit[0] * math.pi * 1.6)
+        right = _norm(_cross(up, _norm(back)))
+        back = _rotate(back, right, -orbit[1] * math.pi * 1.2)
+        up = _norm(_cross(_norm(back), right))
+    if pan != (0.0, 0.0):
+        try:
+            w, h = cam.GetExtents()
+        except Exception:
+            w = h = dist
+        shift = tuple(-right[i] * pan[0] * w * 1.5 + up[i] * pan[1] * h * 1.5 for i in range(3))
+        target = tuple(target[i] + shift[i] for i in range(3))
+    if zoom:
+        k = max(0.2, min(5.0, 1.0 - zoom))
+        back = tuple(c * k for c in back)
+        try:
+            w, h = cam.GetExtents()
+            cam.SetExtents(w * k, h * k)
+        except Exception:
+            pass
+    tg = app.TransientGeometry
+    cam.Target = tg.CreatePoint(*target)
+    cam.Eye = tg.CreatePoint(*(target[i] + back[i] for i in range(3)))
+    cam.UpVector = tg.CreateUnitVector(*up)
+    try:
+        cam.ApplyWithoutTransition()
+    except Exception:
+        cam.Apply()
+
