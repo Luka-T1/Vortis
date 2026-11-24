@@ -280,8 +280,9 @@ class LeftColumn(ColumnBase):
         p.setFont(font(8, QFont.Weight.Medium, 1.2))
         p.setPen(TEXT_DIM)
         p.drawText(QRectF(b.left() + 58, cy + 6, 140, 14), Qt.AlignmentFlag.AlignLeft, "SYSTEM HEALTH")
-        gc = QPointF(b.right() - 36, cy)
-        for k, rad in enumerate((32, 24, 16)):
+        big = max(0.0, min(1.0, (b.width() - 200) / 70))
+        gc = QPointF(b.right() - 36 * max(big, 0.6), cy)
+        for k, rad in enumerate((32, 24, 16) if big > 0.5 else ()):
             ring(p, gc, rad, 100 - k * 22, 4 - k, CYAN if k == 0 else CYAN_DIM, self._phase * (k + 1))
 
         b = panel_frame(p, r2, "CPU USAGE")
@@ -464,11 +465,13 @@ class TopBar(QWidget):
         p.setPen(GREEN if self.status == "ONLINE" else AMBER)
         p.drawText(QRectF(276, 0, 120, H), Qt.AlignmentFlag.AlignVCenter, self.status)
         cx = W / 2
+        half = max(0.0, min(240.0, (W - 820) / 2))
         p.setPen(QPen(EDGE_HI, 1))
-        p.drawLine(QPointF(cx - 240, H / 2), QPointF(cx + 240, H / 2))
         p.setBrush(CYAN)
-        for x in (cx - 240, cx + 240):
+        for x in ((cx - half, cx + half) if half > 40 else ()):
             p.drawEllipse(QPointF(x, H / 2), 3, 3)
+        if half > 40:
+            p.drawLine(QPointF(cx - half, H / 2), QPointF(cx + half, H / 2))
         t = time.localtime()
         p.setPen(TEXT_DIM)
         p.drawText(QRectF(W - 330, 0, 60, H), Qt.AlignmentFlag.AlignVCenter, "DATE:")
@@ -691,19 +694,31 @@ class CommandCanvas(HudCanvas):
             return "LISTENING", GREEN
         return str(self.state), CYAN
 
+    @staticmethod
+    def _fit(p: QPainter, text: str, size: int, weight, spacing: float, width: float) -> None:
+        from PyQt6.QtGui import QFontMetricsF
+
+        while True:
+            f = font(size, weight, spacing)
+            if size <= 6 or QFontMetricsF(f).horizontalAdvance(text) <= width:
+                p.setFont(f)
+                return
+            size -= 1
+
     def _chip(self, p: QPainter, r: QRectF, title: str, value: str, sub: str = "") -> None:
         p.setPen(QPen(EDGE_HI, 1))
         p.setBrush(PANEL)
         p.drawRect(r)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setFont(font(9, QFont.Weight.Medium, 1.2))
+        inner = r.width() - 20
+        self._fit(p, title, 9, QFont.Weight.Medium, 1.2, inner)
         p.setPen(TEXT_DIM)
         p.drawText(r.adjusted(12, 8, -8, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, title)
-        p.setFont(font(20 if len(value) < 8 else 15, QFont.Weight.DemiBold, 0.5))
+        self._fit(p, value, 20 if len(value) < 8 else 15, QFont.Weight.DemiBold, 0.5, inner)
         p.setPen(TEXT)
         p.drawText(r.adjusted(12, 24, -8, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, value)
         if sub:
-            p.setFont(font(8, QFont.Weight.Medium, 1.2))
+            self._fit(p, sub, 8, QFont.Weight.Medium, 1.2, inner)
             p.setPen(TEXT_DIM)
             p.drawText(r.adjusted(12, 0, -8, -8), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, sub)
 
@@ -856,7 +871,7 @@ class CommandCanvas(HudCanvas):
         c = QPointF(cx + self.offset.x(), (band_top + band_bottom) / 2 + self.offset.y())
         self._arc_reactor(p, c, R, col)
 
-        chip_w, chip_h = min(150.0, W * 0.17), 68.0
+        chip_w, chip_h = max(128.0, min(170.0, W * 0.17)), 68.0
         lx, rx = 14.0, W - 14.0 - chip_w
         t = self.t
         power = t.battery if t.battery is not None else 100.0
@@ -897,7 +912,8 @@ class CommandCanvas(HudCanvas):
 
         if self.last_line:
             lb = QRectF(box.right() + 24, box.top() + 8, min(240.0, W - box.right() - 40), status_h - 16)
-            if lb.width() > 80:
+            chips_bottom = band_top + 3 * (chip_h * 0.85 + 6)
+            if lb.width() > 80 and lb.top() > chips_bottom + 6:
                 p.setPen(QPen(EDGE, 1))
                 p.setBrush(PANEL)
                 p.drawRect(lb)
