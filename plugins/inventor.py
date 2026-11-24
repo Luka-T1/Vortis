@@ -1,0 +1,73 @@
+PLUGIN = {
+    "name": "inventor",
+    "description": (
+        "Model a part in Autodesk Inventor by voice, without touching Inventor. Lengths are millimetres "
+        "(or the name of a parameter). One call is one step and one undo step; it answers with a check "
+        "read back from the model (size, volume, mass, feature count), so say that result to the user. "
+        "Actions: new_part; extrude (shape rectangle|circle|polygon|slot on plane xy|xz|yz or on the "
+        "top/bottom of the body, operation join|cut|new_body, distance or 'through'); hole (diameter, "
+        "x, y, depth or through, from the top); revolve (diameter, inner_diameter, height, angle); "
+        "fillet / chamfer (edges all|top|bottom|vertical|outer); shell (thickness, open top|bottom|none); "
+        "pattern (kind circular|rectangular, count, spacing, axis); parameter (name, value); parameters; "
+        "undo; redo; view (iso|front|top|right|left|back|bottom|fit); status; save (path); export "
+        "(format stl|step|pdf). Example 'kutija 60 puta 40 visine 20' -> extrude shape rectangle width 60 "
+        "depth 40 distance 20. Break a bigger request into several calls in order."
+    ),
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {
+            "action": {"type": "STRING", "enum": [
+                "new_part", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
+                "parameter", "parameters", "undo", "redo", "view", "status", "save", "export"]},
+            "shape": {"type": "STRING", "enum": ["rectangle", "circle", "polygon", "slot"]},
+            "plane": {"type": "STRING", "description": "xy, xz, yz, top, bottom, front, back, left, right"},
+            "on": {"type": "STRING", "description": "top or bottom: sketch on that side of the body"},
+            "offset": {"type": "STRING", "description": "plane offset, mm"},
+            "operation": {"type": "STRING", "enum": ["join", "cut", "new_body", "intersect"]},
+            "direction": {"type": "STRING", "enum": ["positive", "negative", "symmetric"]},
+            "width": {"type": "STRING"},
+            "depth": {"type": "STRING"},
+            "length": {"type": "STRING"},
+            "diameter": {"type": "STRING"},
+            "inner_diameter": {"type": "STRING"},
+            "height": {"type": "STRING"},
+            "distance": {"type": "STRING", "description": "mm, a parameter name, or 'through'"},
+            "sides": {"type": "INTEGER"},
+            "x": {"type": "STRING", "description": "centre x, mm"},
+            "y": {"type": "STRING", "description": "centre y, mm"},
+            "radius": {"type": "STRING"},
+            "thickness": {"type": "STRING"},
+            "edges": {"type": "STRING", "enum": ["all", "top", "bottom", "vertical", "outer"]},
+            "open": {"type": "STRING", "enum": ["top", "bottom", "none"]},
+            "kind": {"type": "STRING", "enum": ["circular", "rectangular"]},
+            "count": {"type": "INTEGER"},
+            "spacing": {"type": "STRING"},
+            "axis": {"type": "STRING", "enum": ["x", "y"]},
+            "angle": {"type": "STRING", "description": "degrees"},
+            "name": {"type": "STRING"},
+            "value": {"type": "STRING"},
+            "view": {"type": "STRING", "enum": ["iso", "front", "back", "top", "bottom", "right", "left", "fit"]},
+            "format": {"type": "STRING", "enum": ["stl", "step", "pdf"]},
+            "path": {"type": "STRING"},
+        },
+        "required": ["action"],
+    },
+}
+
+
+def run(parameters: dict, player=None, session_memory=None) -> str:
+    from core.inventor.service import service
+
+    params = dict(parameters or {})
+    action = str(params.pop("action", "") or "").strip().lower()
+    if not action:
+        return "Reci šta da uradim u Inventoru."
+    if player is not None:
+        player.write_log(f"SYS: Inventor · {action}")
+    try:
+        from core.gesture_modes import set_mode
+
+        set_mode("inventor", sticky=False)
+    except Exception:
+        pass
+    return service().run(action, params)

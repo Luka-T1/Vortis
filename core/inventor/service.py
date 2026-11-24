@@ -1,0 +1,181 @@
+"""Inventor for voice and hands: one queue, camera motion merged between
+frames, and every modeling command read back from the model afterwards."""
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from typing import Optional
+
+from core.inventor import ops
+from core.inventor.com import ComWorker, InventorUnavailable
+
+EXPORT_DIR = Path.home() / "Documents" / "Vortis" / "Inventor"
+SHAPES = {"box": "rectangle", "rectangle": "rectangle", "cylinder": "circle", "circle": "circle",
+          "polygon": "polygon", "slot": "slot"}
+MODELING = {"new_part", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
+            "parameter", "undo", "redo"}
+
+
+class InventorService:
+    def __init__(self, worker: Optional[ComWorker] = None):
+        self.worker = worker or ComWorker()
+        self.worker.on_idle(self._apply_camera)
+        self._lock = threading.Lock()
+        self._orbit = [0.0, 0.0]
+        self._pan = [0.0, 0.0]
+        self._zoom = 0.0
+        self.last: dict = {}
+        self.steps = 0
+        self.connected = False
+
+    def ensure_running(self) -> str:
+        try:
+            name = self.worker.call(lambda app: app.ActiveDocument.DisplayName if app.ActiveDocument else "",
+                                    launch=True, timeout=120)
+        except InventorUnavailable as e:
+            return str(e)
+        except Exception as e:
+            return f"Inventor se ne javlja: {e}"
+        self.connected = True
+        return f"Inventor spreman{' · ' + name if name else ''}"
+
+    def camera(self, op: str, dx: float, dy: float) -> None:
+        if not self.connected:
+            return
+        with self._lock:
+            if op == "orbit":
+                self._orbit[0] += dx
+                self._orbit[1] += dy
+            elif op == "pan":
+                self._pan[0] += dx
+                self._pan[1] += dy
+            elif op == "zoom":
+                self._zoom += dx
+
+    def _apply_camera(self, app) -> None:
+        with self._lock:
+            orbit, pan, zoom = tuple(self._orbit), tuple(self._pan), self._zoom
+            self._orbit, self._pan, self._zoom = [0.0, 0.0], [0.0, 0.0], 0.0
+        if orbit == (0.0, 0.0) and pan == (0.0, 0.0) and not zoom:
+            return
+        ops.move_camera(app, orbit, pan, zoom)
+
+    def view_command(self, name: str) -> None:
+        if name in ("undo", "redo"):
+            self.worker.submit(lambda app: getattr(ops, name)(app))
+        else:
+            self.worker.submit(lambda app: ops.set_view(app, name))
+
+    def _model(self, app, action: str, p: dict) -> str:
+        if action == "new_part":
+            return ops.new_part(app, p.get("name") or "")
+        if action == "extrude":
+            return ops.extrude(app, SHAPES.get(p.get("shape") or "rectangle", p.get("shape")), p)
+        if action == "hole":
+            q = dict(p, operation="cut", distance=p.get("depth") or "through")
+            return ops.extrude(app, "circle", q)
+        if action == "revolve":
+            return ops.revolve(app, p)
+        if action == "fillet":
+            return ops.fillet(app, p)
+        if action == "chamfer":
+            return ops.chamfer(app, p)
+        if action == "shell":
+            return ops.shell(app, p)
+        if action == "pattern":
+            return ops.pattern(app, p)
+        if action == "parameter":
+            return ops.set_parameter(app, p)
+        if action == "undo":
+            return ops.undo(app, p.get("count") or 1)
+        if action == "redo":
+            return ops.redo(app, p.get("count") or 1)
+        raise ops.ModelError(f"nepoznata komanda '{action}'")
+
+    def _run(self, app, action: str, p: dict) -> str:
+        if action in MODELING:
+            before = None
+            if action not in ("new_part",):
+                before = ops.summary(app).get("features")
+            done = self._model(app, action, p)
+            info = ops.summary(app)
+            self.last = info
+            self.steps += 1
+            if action not in ("new_part", "undo", "redo", "parameter") and before is not None \
+                    and info.get("features", 0) <= before:
+                raise ops.ModelError("Inventor nije dodao karakteristiku")
+            try:
+                app.ActiveView.Update()
+            except Exception:
+                pass
+            return f"Gotovo: {done}. Provera: {ops.describe(info)}."
+        if action == "view":
+            return ops.set_view(app, (p.get("view") or "iso").lower()).capitalize() + "."
+        if action == "status":
+            info = ops.summary(app)
+            self.last = info
+            return f"{info['name']}: {ops.describe(info)}."
+        if action == "parameters":
+            rows = ops.list_parameters(app)
+            return "; ".join(f"{n} = {e}" for n, e in rows[:20]) or "Deo nema parametre."
+        if action == "save":
+            return ops.save(app, p.get("path") or "").capitalize() + "."
+        if action == "export":
+            fmt = (p.get("format") or "stl").lower().lstrip(".")
+            if fmt not in ("stl", "step", "stp", "pdf", "dwg", "obj"):
+                raise ops.ModelError(f"format '{fmt}' nije podržan")
+            EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+            path = p.get("path") or str(EXPORT_DIR / f"{ops.summary(app)['name'].rsplit('.', 1)[0]}"
+                                                     f"-{time.strftime('%Y%m%d-%H%M%S')}"
+                                                     f".{'stp' if fmt == 'step' else fmt}")
+            return ops.export(app, path).capitalize() + "."
+        raise ops.ModelError(f"nepoznata komanda '{action}'")
+
+    def run(self, action: str, params: Optional[dict] = None) -> str:
+        params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+        launch = action == "new_part"
+        try:
+            text = self.worker.call(lambda app: self._run(app, action, params), launch=launch, timeout=120)
+            self.connected = True
+        except InventorUnavailable as e:
+            return f"{e}."
+        except ops.ModelError as e:
+            return f"Nije urađeno: {e}."
+        except Exception as e:
+            return f"Inventor je odbio komandu: {_com_message(e)}."
+        self._publish(action)
+        return text
+
+    def _publish(self, action: str) -> None:
+        try:
+            from core.hud_state import STATE
+
+            STATE.toast(f"INVENTOR · {action.upper().replace('_', ' ')}")
+        except Exception:
+            pass
+
+
+def _com_message(e: Exception) -> str:
+    args = getattr(e, "args", ())
+    if len(args) >= 3 and isinstance(args[2], tuple) and len(args[2]) > 2 and args[2][2]:
+        return str(args[2][2]).strip()
+    return str(e)
+
+
+_SERVICE: Optional[InventorService] = None
+
+
+def service() -> InventorService:
+    global _SERVICE
+    if _SERVICE is None:
+        _SERVICE = InventorService()
+    return _SERVICE
+
+
+def job_row() -> Optional[list]:
+    s = _SERVICE
+    if s is None or not s.last:
+        return None
+    name = str(s.last.get("name") or "deo").rsplit(".", 1)[0]
+    return [f"Inventor · {name}", f"{s.last.get('features', 0)} karakt.", 1]
