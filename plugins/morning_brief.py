@@ -33,17 +33,17 @@ PLUGIN = {
 HOME = Path.home() / ".vortis"
 PRIORITIES = HOME / "priorities.md"
 BRIEFS = HOME / "briefs"
-ALLOWED = ("mcp__claude_ai_Google_Calendar", "mcp__claude_ai_Gmail", "WebSearch", "Read")
-BLOCKED = (
-    "mcp__claude_ai_Gmail__send_message", "mcp__claude_ai_Gmail__reply",
-    "mcp__claude_ai_Gmail__forward", "mcp__claude_ai_Gmail__send_draft",
-    "mcp__claude_ai_Gmail__trash_message", "mcp__claude_ai_Gmail__trash_thread",
-    "mcp__claude_ai_Gmail__delete_draft", "mcp__claude_ai_Gmail__mark_message_spam",
-    "mcp__claude_ai_Gmail__mark_thread_spam", "mcp__claude_ai_Gmail__delete_label",
-    "mcp__claude_ai_Google_Calendar__create_event", "mcp__claude_ai_Google_Calendar__update_event",
-    "mcp__claude_ai_Google_Calendar__delete_event", "mcp__claude_ai_Google_Calendar__respond_to_event",
-    "Bash", "Write", "Edit", "NotebookEdit", "WebFetch",
-)
+GMAIL = "mcp__claude_ai_Gmail__"
+CALENDAR = "mcp__claude_ai_Google_Calendar__"
+READ = tuple(GMAIL + t for t in ("search_threads", "get_thread", "get_message", "list_drafts",
+                                 "get_draft", "list_labels")) + \
+    tuple(CALENDAR + t for t in ("list_calendars", "list_events", "get_event", "search_events"))
+BLOCKED = tuple(GMAIL + t for t in ("send_message", "reply", "forward", "update_draft", "delete_draft",
+                                   "trash_message", "trash_thread")) + ("Bash", "Write", "Edit", "WebFetch")
+
+
+def allowed(drafts: bool) -> tuple:
+    return READ + (("WebSearch",) + ((GMAIL + "create_draft",) if drafts else ()))
 
 
 def _prompt(language: str, drafts: bool) -> str:
@@ -80,7 +80,7 @@ def build(language: str = "Serbian", drafts: bool = True, timeout: float = 420) 
     if not exe:
         raise RuntimeError("the claude command is not installed")
     cmd = [exe, "-p", _prompt(language, drafts), "--output-format", "text",
-           "--allowedTools", *ALLOWED, "--disallowedTools", *BLOCKED]
+           "--allowedTools", *allowed(drafts), "--disallowedTools", *BLOCKED]
     done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=timeout, cwd=str(HOME if HOME.exists() else Path.home()))
     text = (done.stdout or "").strip()
