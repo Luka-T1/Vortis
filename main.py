@@ -752,6 +752,7 @@ class JarvisLive:
 
         self._gestures = None
         self._start_gestures()
+        self._hackathon_catch_up()
 
         # ── Wake word ────────────────────────────────────────────────────────
         # _awake gates the mic (see _listen_audio) and the background speakers.
@@ -863,6 +864,17 @@ class JarvisLive:
             save_wake_word_enabled(False)
             self.wake(reason="wake word disabled")
             return "disabled"
+
+    def _hackathon_catch_up(self) -> None:
+        """The 07:00 scan was missed while the laptop was off: run it now, quietly."""
+        try:
+            from core import hackathons
+
+            if time.localtime().tm_hour >= 7 and hackathons.stale(20):
+                threading.Thread(target=self._routine_hackathons, args=(False,),
+                                 daemon=True, name="hackathons").start()
+        except Exception as e:
+            print(f"[Hackathons] {e}")
 
     def _start_gestures(self) -> None:
         """Hand gestures from the webcam, when MediaPipe is installed and not switched off."""
@@ -1074,7 +1086,27 @@ class JarvisLive:
             "Remind them now, briefly, in the language they speak with you. Do not call any tools."
         )
 
+    def _routine_hackathons(self, announce: bool = True) -> None:
+        from core import hackathons
+
+        try:
+            ranked = hackathons.scan()
+        except Exception as e:
+            self.ui.write_log(f"SYS: Hackathon radar failed: {e}")
+            return
+        items = hackathons.latest(5)
+        hackathons.show_card(items)
+        fresh = [h for h in items if h.get("new")]
+        self.ui.write_log(f"SYS: Hackathon radar: {len(ranked)} open, {len(fresh)} new for AID.")
+        if announce and fresh and self._awake:
+            self.plugin_say("Morning hackathon radar for the AID project. Tell the user briefly, in "
+                            "their language, which new ones fit best and why: "
+                            + hackathons.describe(fresh, 3))
+
     def _routine_builtin(self, name: str, options: dict) -> None:
+        if name == "hackathon_radar":
+            threading.Thread(target=self._routine_hackathons, daemon=True, name="hackathons").start()
+            return
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             raise RuntimeError("the assistant is not connected")
