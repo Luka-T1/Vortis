@@ -36,8 +36,33 @@ MODE_BINDINGS = {
         "collapse": "none",
     },
     "hud": {"pinch": "none", "grab": "none", "closed_fist": "none"},
-    "desktop": {"pinch": "none"},
+    "desktop": {
+        "pinch": "none",
+        "swipe_left": "desk_back",
+        "swipe_right": "desk_forward",
+        "swipe_up": "desk_taskview",
+        "swipe_down": "desk_desktop",
+        "grab": "desk_switch",
+        "i_love_you": "desk_play",
+    },
 }
+
+DESKTOP_KEYS = {
+    "desk_back": (0x12, 0x25),
+    "desk_forward": (0x12, 0x27),
+    "desk_switch": (0x12, 0x09),
+    "desk_taskview": (0x5B, 0x09),
+    "desk_desktop": (0x5B, 0x44),
+    "desk_play": (0xB3,),
+    "desk_vol_up": (0xAF,),
+    "desk_vol_down": (0xAE,),
+    "desk_mute": (0xAD,),
+    "desk_shot": (0x5B, 0x10, 0x53),
+    "desk_copy": (0x11, 0x43),
+    "desk_paste": (0x11, 0x56),
+}
+DESKTOP_ACTIONS = tuple(DESKTOP_KEYS)
+_EXTENDED = {0x25, 0x26, 0x27, 0x28, 0x5B}
 
 
 INVENTOR_ACTIONS = ("inventor_undo", "inventor_redo", "inventor_fit", "inventor_iso",
@@ -58,7 +83,8 @@ def load_mode_bindings(path=None) -> dict:
         if mode not in MODES or not isinstance(table, dict):
             continue
         for gesture, action in table.items():
-            if gesture in GESTURES and (action in ACTIONS or action in INVENTOR_ACTIONS):
+            if gesture in GESTURES and (action in ACTIONS or action in INVENTOR_ACTIONS
+                                        or action in DESKTOP_ACTIONS):
                 out.setdefault(mode, {})[gesture] = action
     return out
 
@@ -110,6 +136,29 @@ def to_unit(x: float, y: float) -> tuple[float, float]:
     ux = (x - 0.15) / 0.7
     uy = (y - 0.12) / 0.62
     return min(max(ux, 0.0), 1.0), min(max(uy, 0.0), 1.0)
+
+
+def _extended(lm, tip: int, pip: int) -> bool:
+    return _dist(lm[0], lm[tip]) > 1.15 * _dist(lm[0], lm[pip])
+
+
+def _folded(lm, tip: int, pip: int) -> bool:
+    return _dist(lm[0], lm[tip]) < 1.05 * _dist(lm[0], lm[pip])
+
+
+def scroll_pose(lm) -> bool:
+    if len(lm) < 21:
+        return False
+    palm = _dist(lm[0], lm[9]) or 1e-6
+    return (_extended(lm, 8, 6) and _extended(lm, 12, 10) and _folded(lm, 16, 14)
+            and _folded(lm, 20, 18) and _dist(lm[8], lm[12]) / palm < 0.35)
+
+
+def right_pinch(lm) -> bool:
+    if len(lm) < 21:
+        return False
+    palm = _dist(lm[0], lm[9]) or 1e-6
+    return _dist(lm[4], lm[12]) / palm < 0.3 and _dist(lm[4], lm[8]) / palm > 0.5
 
 
 def foreground_mode() -> Optional[str]:
@@ -166,6 +215,41 @@ class Mouse:
 
             pyautogui.moveTo(x, y, _pause=False)
 
+    def right_click(self) -> None:
+        if _WIN:
+            import ctypes
+
+            u = ctypes.windll.user32
+            u.mouse_event(0x0008, 0, 0, 0, 0)
+            u.mouse_event(0x0010, 0, 0, 0, 0)
+        else:
+            import pyautogui
+
+            pyautogui.rightClick(_pause=False)
+
+    def wheel(self, amount: int) -> None:
+        if not amount:
+            return
+        if _WIN:
+            import ctypes
+
+            ctypes.windll.user32.mouse_event(0x0800, 0, 0, amount, 0)
+        else:
+            import pyautogui
+
+            pyautogui.scroll(int(amount / 120), _pause=False)
+
+    def keys(self, codes: tuple) -> None:
+        if not _WIN:
+            return
+        import ctypes
+
+        u = ctypes.windll.user32
+        for vk in codes:
+            u.keybd_event(vk, 0, 1 if vk in _EXTENDED else 0, 0)
+        for vk in reversed(codes):
+            u.keybd_event(vk, 0, (1 if vk in _EXTENDED else 0) | 2, 0)
+
     def press(self, down: bool) -> None:
         if down == self.down:
             return
@@ -195,6 +279,8 @@ class Router:
     _fy: OneEuro = field(default_factory=OneEuro)
     _grip: Optional[tuple] = None
     _spread: Optional[float] = None
+    _scroll: Optional[float] = None
+    _rclick: bool = False
     _fg_t: float = 0.0
     bindings: dict = field(default_factory=lambda: {m: dict(b) for m, b in MODE_BINDINGS.items()})
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -254,7 +340,7 @@ class Router:
                                       "down": self._pinched,
                                       "on": self.mode == "hud" and len(hands) == 1}})
             if self.mode == "desktop":
-                self._desktop(ux, uy)
+                self._desktop(ux, uy, points)
             elif self.mode == "inventor":
                 self._inventor(hands)
 
@@ -269,11 +355,31 @@ class Router:
             self.hud({"points": None, "pinch": 0.0, "mode": self.mode,
                       "pointer": {"x": 0.5, "y": 0.5, "down": False, "on": False}})
 
-    def _desktop(self, ux: float, uy: float) -> None:
+    def _desktop(self, ux: float, uy: float, points: list) -> None:
         if not self.mouse or not self.air_mouse:
             return
+        if scroll_pose(points):
+            if self.mouse.down:
+                self.mouse.press(False)
+            y = points[9][1]
+            if self._scroll is not None and abs(y - self._scroll) > 0.004:
+                self.mouse.wheel(int((self._scroll - y) * 3000))
+            self._scroll = y
+            return
+        self._scroll = None
         self.mouse.move(ux, uy)
         self.mouse.press(self._pinched)
+        side = right_pinch(points)
+        if side and not self._rclick:
+            self.mouse.right_click()
+        self._rclick = side
+
+    def desktop_action(self, name: str) -> bool:
+        codes = DESKTOP_KEYS.get(name)
+        if not codes or not self.mouse or self.mode != "desktop":
+            return False
+        self.mouse.keys(codes)
+        return True
 
     def _inventor(self, hands: list) -> None:
         if not self.inventor:
