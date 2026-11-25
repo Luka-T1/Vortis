@@ -97,6 +97,17 @@ DECLARATIONS = [
         }, "required": ["query"]},
     },
     {
+        "name": "screen_image",
+        "description": (
+            "Take a picture of the user's screen and look at it yourself. Use it for charts, "
+            "drawings, 3D models, error dialogs, anything the element list cannot describe. "
+            "Optionally crop to a region in pixels."),
+        "input_schema": {"type": "object", "properties": {
+            "x": {"type": "integer"}, "y": {"type": "integer"},
+            "width": {"type": "integer"}, "height": {"type": "integer"},
+        }},
+    },
+    {
         "name": "screen_look",
         "description": (
             "Read what is on the user's screen: the active app, window title and the list of "
@@ -338,6 +349,23 @@ def recall_tool(args: dict) -> str:
     return recall.format_rows(recall.search(str(args.get("query", "")), int(args.get("days") or 0)))
 
 
+def screen_image(args: dict) -> str:
+    import base64
+    import io
+
+    from PIL import ImageGrab
+
+    shot = ImageGrab.grab()
+    if args.get("width") and args.get("height"):
+        x, y = int(args.get("x") or 0), int(args.get("y") or 0)
+        shot = shot.crop((x, y, x + int(args["width"]), y + int(args["height"])))
+    if shot.width > 1600:
+        shot = shot.resize((1600, round(shot.height * 1600 / shot.width)))
+    out = io.BytesIO()
+    shot.convert("RGB").save(out, "JPEG", quality=72)
+    return f"@@image:image/jpeg;{base64.b64encode(out.getvalue()).decode()}\nScreenshot {shot.width}x{shot.height}."
+
+
 def screen_look(args: dict) -> str:
     from core import screenview
 
@@ -384,7 +412,7 @@ HANDLERS = {
     "find_files": find_files, "read_file": read_file, "list_dir": list_dir,
     "run_command": run_command, "write_file": write_file, "open_target": open_target,
     "screen_look": screen_look, "screen_click": screen_click, "screen_type": screen_type,
-    "screen_key": screen_key, "recall": recall_tool,
+    "screen_key": screen_key, "recall": recall_tool, "screen_image": screen_image,
 }
 
 
@@ -396,6 +424,7 @@ def call(name: str, args: dict) -> str:
     if handler is None:
         return f"Unknown tool {name}."
     try:
-        return clip(handler(args or {}))
+        out = handler(args or {})
+        return out if out.startswith("@@image:") else clip(out)
     except Exception as e:
         return f"{name} failed: {e}"
