@@ -3,6 +3,7 @@ served on the local network and kept live with server-sent events."""
 from __future__ import annotations
 
 import json
+import mimetypes
 import secrets
 import socket
 import threading
@@ -16,6 +17,7 @@ from core.hud_state import STATE, HudState
 PORT = 8766
 PAGE = Path(__file__).resolve().parent.parent / "gui" / "web_hud" / "hud.html"
 KEY_FILE = Path.home() / ".vortis" / "hud_key"
+IMAGES: dict = {}
 
 
 def access_key() -> str:
@@ -71,6 +73,12 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         elif path in ("/events", "/hud/events"):
             self._events()
+        elif path.startswith("/img/"):
+            f = IMAGES.get(path[5:])
+            if f and f.is_file():
+                self._send(200, f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+            else:
+                self._send(404, b"", "text/plain")
         else:
             self._send(404, b"", "text/plain")
 
@@ -124,6 +132,13 @@ class HudMirror:
 
     def url(self, host: str = "") -> str:
         return f"http://{host or local_ip()}:{self.port}/?k={self.key}"
+
+    def publish(self, path: str) -> str:
+        token = secrets.token_urlsafe(8)
+        IMAGES[token] = Path(path)
+        while len(IMAGES) > 32:
+            IMAGES.pop(next(iter(IMAGES)))
+        return token
 
     def start(self) -> bool:
         if self._server:
