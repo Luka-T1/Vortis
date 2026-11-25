@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from core.inventor import ops
+from core.inventor import mesh, ops
 from core.inventor.com import ComWorker, InventorUnavailable
 
 EXPORT_DIR = Path.home() / "Documents" / "Vortis" / "Inventor"
@@ -28,6 +28,7 @@ class InventorService:
         self.last: dict = {}
         self.steps = 0
         self.connected = False
+        self.mesh_version = 0
 
     def ensure_running(self) -> str:
         try:
@@ -36,7 +37,7 @@ class InventorService:
         except InventorUnavailable as e:
             return str(e)
         except Exception as e:
-            return f"Inventor se ne javlja: {e}"
+            return f"Inventor does not respond: {e}"
         self.connected = True
         return f"Inventor ready{' · ' + name if name else ''}"
 
@@ -102,6 +103,7 @@ class InventorService:
             info = ops.summary(app)
             self.last = info
             self.steps += 1
+            self._refresh_mesh(app)
             if action not in ("new_part", "undo", "redo", "parameter") and before is not None \
                     and info.get("features", 0) <= before:
                 raise ops.ModelError("Inventor did not add the feature")
@@ -110,6 +112,10 @@ class InventorService:
             except Exception:
                 pass
             return f"Done: {done}. Check: {ops.describe(info)}."
+        if action == "holo":
+            if not self._refresh_mesh(app):
+                raise ops.ModelError("open a part with a body first")
+            return f"Hologram updated, version {self.mesh_version}."
         if action == "view":
             return ops.set_view(app, (p.get("view") or "iso").lower()).capitalize() + "."
         if action == "status":
@@ -147,10 +153,23 @@ class InventorService:
         self._publish(action)
         return text
 
+    def _refresh_mesh(self, app) -> bool:
+        try:
+            self.mesh_version = mesh.publish(app)
+            return True
+        except Exception:
+            return False
+
     def _publish(self, action: str) -> None:
         try:
             from core.hud_state import STATE
 
+            if self.mesh_version:
+                from core.hud_mirror import access_key
+
+                held = STATE.get("holo") or {}
+                STATE.update(holo=dict(held, ver=self.mesh_version, key=access_key(),
+                                       open=held.get("auto", True)))
             STATE.toast(f"INVENTOR · {action.upper().replace('_', ' ')}")
         except Exception:
             pass
