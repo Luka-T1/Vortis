@@ -6,6 +6,7 @@ page and state go to the TV and the phone through core.hud_mirror.
 """
 from __future__ import annotations
 
+import os
 import platform
 import re
 import threading
@@ -80,7 +81,14 @@ def make_view(parent=None):
     channel = QWebChannel(page)
     channel.registerObject("vortis", bridge)
     page.setWebChannel(channel)
-    view.setUrl(QUrl.fromLocalFile(str(PAGE)))
+    url = QUrl.fromLocalFile(str(PAGE))
+    if os.environ.get("VORTIS_HUD_DEBUG"):
+        from PyQt6.QtWebEngineCore import QWebEnginePage
+
+        url.setQuery("dbg=1")
+        QWebEnginePage.javaScriptConsoleMessage = lambda self, lvl, msg, line, src: print(f"[HUDJS] {msg}", flush=True)
+        page.renderProcessTerminated.connect(lambda st, code: print(f"[HUDJS] render process terminated {st} {code}", flush=True))
+    view.setUrl(url)
     view._bridge, view._channel = bridge, channel
     return view, bridge
 
