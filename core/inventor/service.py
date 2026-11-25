@@ -13,7 +13,7 @@ from core.inventor.com import ComWorker, InventorUnavailable
 EXPORT_DIR = Path.home() / "Documents" / "Vortis" / "Inventor"
 SHAPES = {"box": "rectangle", "rectangle": "rectangle", "cylinder": "circle", "circle": "circle",
           "polygon": "polygon", "slot": "slot"}
-MODELING = {"new_part", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
+MODELING = {"new_part", "pull", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
             "parameter", "undo", "redo"}
 
 
@@ -73,6 +73,8 @@ class InventorService:
             return ops.new_part(app, p.get("name") or "")
         if action == "extrude":
             return ops.extrude(app, SHAPES.get(p.get("shape") or "rectangle", p.get("shape")), p)
+        if action == "pull":
+            return ops.pull_face(app, p)
         if action == "hole":
             q = dict(p, operation="cut", distance=p.get("depth") or "through")
             return ops.extrude(app, "circle", q)

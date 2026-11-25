@@ -257,6 +257,42 @@ def _edges(app, cd, which: str):
     return coll
 
 
+def _nth_face(cd, n: int):
+    k = 0
+    for b in range(1, cd.SurfaceBodies.Count + 1):
+        faces = cd.SurfaceBodies.Item(b).Faces
+        for f in range(1, faces.Count + 1):
+            k += 1
+            if k == n:
+                return faces.Item(f)
+    raise ModelError("that face no longer exists")
+
+
+def pull_face(app, p: dict) -> str:
+    doc, cd = part(app)
+    face = _nth_face(cd, int(p["face"]))
+    distance = float(p["distance"])
+    if abs(distance) < 0.01:
+        raise ModelError("the distance is too small")
+    try:
+        face.Geometry.Normal
+    except Exception:
+        raise ModelError("only flat faces can be pushed or pulled")
+    with Transaction(app, doc, "push pull"):
+        sk = cd.Sketches.Add(face)
+        for i in range(1, face.EdgeLoops.Count + 1):
+            loop = face.EdgeLoops.Item(i)
+            for j in range(1, loop.Edges.Count + 1):
+                sk.AddByProjectingEntity(loop.Edges.Item(j))
+        profile = sk.Profiles.AddForSolid()
+        feats = cd.Features.ExtrudeFeatures
+        grow = distance > 0
+        definition = feats.CreateExtrudeDefinition(profile, OPERATIONS["join" if grow else "cut"])
+        definition.SetDistanceExtent(expr(abs(distance)), POSITIVE if grow else NEGATIVE)
+        feats.Add(definition)
+    return f"face {'pulled out' if grow else 'pushed in'} {expr(abs(distance))}"
+
+
 def fillet(app, p: dict) -> str:
     doc, cd = part(app)
     if not has_body(cd):
