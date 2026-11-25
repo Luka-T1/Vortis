@@ -302,19 +302,19 @@ def latest(limit: int = 5) -> list[dict]:
 
 
 def _deadline_text(ts) -> str:
-    return time.strftime("%d.%m.", time.localtime(ts)) if ts else "bez roka"
+    return time.strftime("%d.%m.", time.localtime(ts)) if ts else "no deadline"
 
 
 def describe(items: list[dict], limit: int = 3) -> str:
     if not items:
-        return "Nema otvorenih hakatona koji odgovaraju AID-u."
+        return "No open hackathons match AID."
     lines = []
     for h in items[:limit]:
         why = ", ".join(h.get("reasons") or [])
-        prize = f", nagrade oko {int(h['prize_usd']):,} $".replace(",", ".") if h.get("prize_usd") else ""
-        lines.append(f"{h['title']} ({h['source']}, ocena {h['score']}, rok {_deadline_text(h.get('deadline'))}"
+        prize = f", prizes about ${int(h['prize_usd']):,}" if h.get("prize_usd") else ""
+        lines.append(f"{h['title']} ({h['source']}, score {h['score']}, deadline {_deadline_text(h.get('deadline'))}"
                      f"{prize}; {why}) {h['url']}")
-    return "Najbolji za AID: " + " | ".join(lines)
+    return "Best for AID: " + " | ".join(lines)
 
 
 def show_card(items: Optional[list] = None) -> None:
@@ -322,10 +322,10 @@ def show_card(items: Optional[list] = None) -> None:
 
     items = items if items is not None else latest(5)
     rows = [[h["title"][:44] + (" ●" if h.get("new") else ""), str(h["score"]),
-             f"{h['source']} · {h.get('location') or ''} · rok {_deadline_text(h.get('deadline'))}",
+             f"{h['source']} · {h.get('location') or ''} · {_deadline_text(h.get('deadline'))}",
              h["score"] / 100] for h in items[:5]]
-    STATE.update(card={"title": "HAKATONI ZA AID", "tag": time.strftime("%d.%m. %H:%M"),
-                       "rows": rows or [["Nema poklapanja", "", "promeni ~/.vortis/aid_profile.md"]]})
+    STATE.update(card={"title": "HACKATHONS FOR AID", "tag": time.strftime("%d.%m. %H:%M"),
+                       "rows": rows or [["—", "", ""]]})
 
 
 def last_summary() -> Optional[list]:

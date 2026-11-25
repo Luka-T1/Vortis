@@ -104,12 +104,12 @@ class InventorService:
             self.steps += 1
             if action not in ("new_part", "undo", "redo", "parameter") and before is not None \
                     and info.get("features", 0) <= before:
-                raise ops.ModelError("Inventor nije dodao karakteristiku")
+                raise ops.ModelError("Inventor did not add the feature")
             try:
                 app.ActiveView.Update()
             except Exception:
                 pass
-            return f"Gotovo: {done}. Provera: {ops.describe(info)}."
+            return f"Done: {done}. Check: {ops.describe(info)}."
         if action == "view":
             return ops.set_view(app, (p.get("view") or "iso").lower()).capitalize() + "."
         if action == "status":
@@ -118,13 +118,13 @@ class InventorService:
             return f"{info['name']}: {ops.describe(info)}."
         if action == "parameters":
             rows = ops.list_parameters(app)
-            return "; ".join(f"{n} = {e}" for n, e in rows[:20]) or "Deo nema parametre."
+            return "; ".join(f"{n} = {e}" for n, e in rows[:20]) or "The part has no parameters."
         if action == "save":
             return ops.save(app, p.get("path") or "").capitalize() + "."
         if action == "export":
             fmt = (p.get("format") or "stl").lower().lstrip(".")
             if fmt not in ("stl", "step", "stp", "pdf", "dwg", "obj"):
-                raise ops.ModelError(f"format '{fmt}' nije podržan")
+                raise ops.ModelError(f"format '{fmt}' is not supported")
             EXPORT_DIR.mkdir(parents=True, exist_ok=True)
             path = p.get("path") or str(EXPORT_DIR / f"{ops.summary(app)['name'].rsplit('.', 1)[0]}"
                                                      f"-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -141,7 +141,7 @@ class InventorService:
         except InventorUnavailable as e:
             return f"{e}."
         except ops.ModelError as e:
-            return f"Nije urađeno: {e}."
+            return f"Not done: {e}."
         except Exception as e:
             return f"Inventor je odbio komandu: {_com_message(e)}."
         self._publish(action)

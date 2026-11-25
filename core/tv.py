@@ -48,26 +48,25 @@ def _run(adb: str, *args: str, timeout: float = 8) -> tuple[int, str]:
 def status() -> tuple[str, bool]:
     host = target()
     if not host:
-        return "NIJE PODEŠEN", False
+        return "NOT SET", False
     return host.split(":")[0], True
 
 
 def open_url(url: str) -> str:
     host = target()
     if not host:
-        return ("TV nije podešen. Uključi mrežno debagovanje na TV-u i upiši njegovu adresu "
-                f"kao tv_adb u podešavanja. Do tada otvori na TV-u: {url}")
+        return (f"TV is not configured: enable network debugging on the TV and set tv_adb. Open on the TV: {url}")
     adb = _adb()
     if not adb:
-        return f"Nema ADB alata na računaru (Android platform-tools). Otvori na TV-u: {url}"
+        return f"ADB (Android platform-tools) is not installed. Open on the TV: {url}"
     try:
         _run(adb, "connect", host)
         code, out = _run(adb, "-s", host, "shell", "am", "start", "-a",
                          "android.intent.action.VIEW", "-d", url)
     except (OSError, subprocess.TimeoutExpired) as e:
-        return f"TV se ne javlja ({e}). Otvori na TV-u: {url}"
+        return f"TV is not responding ({e}). Open on the TV: {url}"
     if code != 0 or "Error" in out:
-        return f"TV je odbio stranicu: {out[:160]}"
+        return f"TV refused the page: {out[:160]}"
     return "HUD je na TV-u."
 
 

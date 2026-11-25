@@ -61,7 +61,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     params = dict(parameters or {})
     action = str(params.pop("action", "") or "").strip().lower()
     if not action:
-        return "Reci šta da uradim u Inventoru."
+        return "Say what to do in Inventor."
     if player is not None:
         player.write_log(f"SYS: Inventor · {action}")
     try:

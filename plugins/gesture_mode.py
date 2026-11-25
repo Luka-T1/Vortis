@@ -31,7 +31,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         try:
             set_mode(mode)
         except ValueError:
-            return f"Ne poznajem režim {mode}."
+            return f"Unknown mode {mode}."
     if air in ("on", "off"):
         r.air_mouse = air == "on"
         if r.air_mouse and not mode:
@@ -43,6 +43,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         STATE.toast(f"GESTOVI · {_NAMES[r.mode].upper()}")
     except Exception:
         pass
-    where = "prati prozor u prvom planu" if not r.sticky else "zaključan"
-    mouse = ", vazdušni miš uključen" if r.air_mouse else ""
-    return f"Gestovi upravljaju režimom {_NAMES[r.mode]} ({where}){mouse}."
+    where = "follows the foreground window" if not r.sticky else "locked"
+    mouse = ", air mouse on" if r.air_mouse else ""
+    return f"Gestures control {_NAMES[r.mode]} ({where}){mouse}."

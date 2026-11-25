@@ -189,17 +189,17 @@ class InventorTest(unittest.TestCase):
         self.assertIn("60 × 40 × 20 mm", out)
         self.assertIn(("extrude", "rect", ops.NEW_BODY, ("20 mm", ops.POSITIVE)), self.app.log)
         out = self.svc.run("hole", {"diameter": "8", "x": "10"})
-        self.assertIn("Gotovo", out)
+        self.assertIn("Done", out)
         self.assertIn(("plane", 2.0), self.app.log)
         self.assertEqual(self.app.log[-2][:3], ("extrude", "circle", ops.CUT))
         self.assertEqual(self.app.log[-2][3], ("through", ops.NEGATIVE))
         out = self.svc.run("fillet", {"radius": "2", "edges": "vertical"})
         self.assertIn(("fillet", 4, "2 mm"), self.app.log)
-        self.assertIn("3 karakteristika", out)
+        self.assertIn("3 features", out)
 
     def test_errors_are_spoken(self):
-        self.assertIn("nema tela", self.svc.run("fillet", {"radius": "2"}))
-        self.assertIn("Nije urađeno", self.svc.run("extrude", {"shape": "triangle", "width": "5", "distance": "5"}))
+        self.assertIn("no body", self.svc.run("fillet", {"radius": "2"}))
+        self.assertIn("Not done", self.svc.run("extrude", {"shape": "triangle", "width": "5", "distance": "5"}))
         self.assertIn(("tx", "abort"), self.app.log)
 
     def test_parameter_names_pass_through(self):
