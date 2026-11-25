@@ -315,6 +315,12 @@ stg.addEventListener('pointerleave',()=>{if(P.src!=='hand')P.inside=false;});
 stg.addEventListener('pointerdown',e=>{if(P.src==='hand')return;P.inside=true;setP(e);P.down=true;try{stg.setPointerCapture(e.pointerId);}catch(_){}R.down();});
 stg.addEventListener('pointerup',()=>{if(P.src==='hand')return;P.down=false;R.up();});
 stg.addEventListener('dblclick',()=>send({type:'listen'}));
+if(/[?&]dbg/.test(location.search)){const T0=performance.now();const L=m=>console.log('HUDDBG '+Math.round(performance.now()-T0)+' '+m);let lf=performance.now();
+ const ob=R.build.bind(R);R.build=function(){L('build W='+W+' PX='+PX);return ob();};
+ window.addEventListener('resize',()=>L('resize '+innerWidth+'x'+innerHeight));document.addEventListener('visibilitychange',()=>L('vis '+document.visibilityState));
+ for(const c of document.querySelectorAll('canvas')){c.addEventListener('contextlost',()=>L('contextlost '+c.id));c.addEventListener('contextrestored',()=>L('contextrestored '+c.id));}
+ (function w(n){const d=n-lf;lf=n;if(d>150)L('gap '+Math.round(d)+'ms');requestAnimationFrame(w);})(performance.now());
+ new MutationObserver(m=>L('dom '+m.length)).observe(document.body,{childList:true});}
 R.init();resize();
 let lastTick=0,prev=performance.now();const t0=prev;
 function frame(now){const dt=Math.min(.1,(now-prev)/1000);prev=now;const t=(now-t0)/1000*(reduce?.25:1);if(now-lastTick>1000){lastTick=now;R.tick();}
