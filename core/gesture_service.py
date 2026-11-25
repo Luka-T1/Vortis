@@ -104,6 +104,8 @@ class GestureService:
     def _run(self) -> None:
         import cv2
 
+        from core import lowprio
+
         try:
             mp, recognizer = self._recognizer()
         except Exception as e:
@@ -114,6 +116,7 @@ class GestureService:
         start = time.monotonic()
         last_ts = 0
         seen = time.monotonic()
+        lowered = False
         self.log("SYS: hand gestures on.")
         while not self._stop.is_set():
             if self._paused.is_set():
@@ -146,6 +149,9 @@ class GestureService:
                 continue
             self._handle(interpreter, result, ts)
             now = time.monotonic()
+            if not lowered and now - start > 8:
+                lowered = True
+                threading.Thread(target=self._demote, daemon=True, name="demote").start()
             if result.hand_landmarks:
                 seen = now
             fps = TARGET_FPS if now - seen < IDLE_AFTER else IDLE_FPS
@@ -155,6 +161,12 @@ class GestureService:
         if cam is not None:
             cam.release()
         recognizer.close()
+
+    def _demote(self) -> None:
+        from core import lowprio
+
+        known = {t.native_id for t in threading.enumerate() if t.native_id}
+        self.log(f"SYS: lowered {lowprio.demote_hot(known)} busy native threads")
 
     def _handle(self, interpreter: Interpreter, result, ts: int) -> None:
         hands = []
