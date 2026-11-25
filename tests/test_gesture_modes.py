@@ -77,7 +77,7 @@ class RouterTest(unittest.TestCase):
         r, _, _ = self.make("inventor")
         self.assertEqual(r.binding("swipe_left", "dismiss"), "inventor_undo")
         r.set_mode("desktop")
-        self.assertEqual(r.binding("swipe_left", "dismiss"), "dismiss")
+        self.assertEqual(r.binding("swipe_left", "dismiss"), "desk_back")
 
     def test_switch_releases_mouse(self):
         r, _, _ = self.make("desktop")
