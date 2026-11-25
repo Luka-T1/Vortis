@@ -96,7 +96,65 @@ def make_view(parent=None):
         page.renderProcessTerminated.connect(lambda st, code: open(os.path.expanduser("~/.vortis/hudjs.log"), "a").write(f"render process terminated {st} {code}\n"))
     view.setUrl(url)
     view._bridge, view._channel = bridge, channel
+    if os.environ.get("VORTIS_HUD_DEBUG"):
+        _watch(view)
     return view, bridge
+
+
+def _watch(view) -> None:
+    from PyQt6.QtCore import QEvent, QObject
+    from PyQt6.QtCore import QTimer as _T
+
+    t0 = time.time()
+    log = os.path.expanduser("~/.vortis/hudjs.log")
+
+    def w(msg):
+        with open(log, "a", encoding="utf-8") as fh:
+            fh.write(f"QT {int((time.time() - t0) * 1000)} {msg}\n")
+
+    names = {QEvent.Type.Resize: "Resize", QEvent.Type.Show: "Show", QEvent.Type.Hide: "Hide",
+             QEvent.Type.WindowStateChange: "WinState", QEvent.Type.Move: "Move",
+             QEvent.Type.ParentChange: "Parent", QEvent.Type.WinIdChange: "WinId",
+             QEvent.Type.ShowToParent: "ShowToParent", QEvent.Type.HideToParent: "HideToParent",
+             QEvent.Type.UpdateLater: "UpdateLater"}
+
+    class F(QObject):
+        def eventFilter(self, obj, ev):
+            n = names.get(ev.type())
+            if n and n != "UpdateLater":
+                w(f"{n} {obj.__class__.__name__}")
+            return False
+
+    f = F(view)
+    view._dbgf = f
+    view.installEventFilter(f)
+    win = view.window()
+    win.installEventFilter(f)
+
+    def hook():
+        for c in view.findChildren(QObject):
+            if not getattr(c, "_dbg", False):
+                c._dbg = True
+                c.installEventFilter(f)
+
+    hook()
+    _T.singleShot(3000, hook)
+
+    tm = _T(view)
+
+    def sample():
+        img = view.grab().toImage().scaled(16, 9)
+        tot = 0
+        for x in range(0, 16, 2):
+            for y in range(0, 9, 2):
+                c = img.pixelColor(x, y)
+                tot += c.red() + c.green() + c.blue()
+        if tot < 120:
+            w(f"BLACK grab tot={tot}")
+
+    tm.timeout.connect(sample)
+    tm.start(40)
+    view._dbgt = tm
 
 
 def Qt_black():
