@@ -19,6 +19,8 @@ MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/gesture_recognizer
 MODEL_PATH = Path.home() / ".vortis" / "models" / "gesture_recognizer.task"
 FRAME_SIZE = (640, 360)
 TARGET_FPS = 15
+IDLE_FPS = 4
+IDLE_AFTER = 1.5
 
 
 def ensure_model() -> Path:
@@ -111,6 +113,7 @@ class GestureService:
         cam = None
         start = time.monotonic()
         last_ts = 0
+        seen = time.monotonic()
         self.log("SYS: hand gestures on.")
         while not self._stop.is_set():
             if self._paused.is_set():
@@ -142,7 +145,11 @@ class GestureService:
                 time.sleep(1)
                 continue
             self._handle(interpreter, result, ts)
-            spare = 1.0 / TARGET_FPS - (time.monotonic() - tick)
+            now = time.monotonic()
+            if result.hand_landmarks:
+                seen = now
+            fps = TARGET_FPS if now - seen < IDLE_AFTER else IDLE_FPS
+            spare = 1.0 / fps - (now - tick)
             if spare > 0:
                 time.sleep(spare)
         if cam is not None:
