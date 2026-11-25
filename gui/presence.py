@@ -60,8 +60,8 @@ class Presence(QObject):
 
     def present(self) -> None:
         w = self.window
-        if w.isMinimized():
-            w.showNormal()
+        if w.isMinimized() or not w.isVisible():
+            w.showMaximized()
         w.show()
         w.setWindowState((w.windowState() & ~Qt.WindowState.WindowMinimized)
                          | Qt.WindowState.WindowActive)

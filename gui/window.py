@@ -178,6 +178,7 @@ class MainWindow(QMainWindow):
         self._header.hide()
 
         body = QHBoxLayout()
+        self._body_layout = body
         body.setContentsMargins(10, 10, 10, 10)
         body.setSpacing(10)
 
@@ -1155,7 +1156,11 @@ class MainWindow(QMainWindow):
         if action == "fullscreen":
             self._toggle_fullscreen()
         elif action == "dismiss":
-            if self._content_panel.isVisible():
+            from gui.web_hud import close_doc
+
+            if self.web_hud is not None and close_doc():
+                pass
+            elif self._content_panel.isVisible():
                 self._content_panel.hide()
             else:
                 self._on_video_close()
