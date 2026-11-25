@@ -25,6 +25,14 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 #holo header i{font:500 11px 'JetBrains Mono',monospace;font-style:normal;color:rgba(89,225,255,.6)}
 #holo header button{all:unset;cursor:pointer;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.2em;color:#c9d6e2;padding:4px 10px;border:1px solid rgba(224,37,75,.55)}
 #holo canvas{flex:1;min-height:0;width:100%;display:block}
+#holoCo{position:absolute;right:12px;top:54px;width:250px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#holoCo .c{pointer-events:auto;background:rgba(4,10,26,.82);border:1px solid rgba(89,225,255,.3);border-left:3px solid #e0254b;padding:9px 11px}
+#holoCo b{display:block;font:600 12px "Chakra Petch",sans-serif;letter-spacing:.08em;color:#e6f6ff}
+#holoCo p{margin:5px 0 0;font:400 11px/1.35 "JetBrains Mono",monospace;color:rgba(201,214,226,.78)}
+#holoCo em{display:block;margin-top:4px;font:500 10px "JetBrains Mono",monospace;font-style:normal;color:#59e1ff}
+#holoCo .a{display:flex;gap:6px;margin-top:8px}
+#holoCo button{all:unset;cursor:pointer;font:600 11px "Chakra Petch",sans-serif;letter-spacing:.18em;padding:4px 10px;border:1px solid rgba(89,225,255,.5);color:#59e1ff}
+#holoCo button.s{border-color:rgba(201,214,226,.3);color:#9fb0c0}
 #doc{position:absolute;display:none;flex-direction:column;pointer-events:auto;cursor:default;
  background:linear-gradient(180deg,rgba(6,16,38,.94),rgba(3,8,22,.95));border:1px solid rgba(89,225,255,.35);
  clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
@@ -52,7 +60,7 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 </style>
 </head>
 <body>
-<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section></div></div>
+<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section></div></div>
 <script>
 (()=>{
 const H=900,TAU=Math.PI*2;let W=1600;
@@ -461,7 +469,16 @@ function frame(t){
 }
 requestAnimationFrame(frame);
 function show(on){HL.vis=on;el.classList.toggle('on',on);}
-function overHolo(){if(!HL.vis||P.src!=='hand'||!P.inside)return false;const r=el.getBoundingClientRect(),sr=stg.getBoundingClientRect();const cx=P.x*view.c+view.ox+sr.left,cy=P.y*view.c+sr.top;return cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom;}
+const coBox=document.getElementById('holoCo');let coSig='';
+function renderCo(list){const j=JSON.stringify(list||[]);if(j===coSig)return;coSig=j;coBox.textContent='';
+ for(const s of list||[]){const c=document.createElement('div');c.className='c';
+  const b=document.createElement('b');b.textContent=s.title;const p=document.createElement('p');p.textContent=s.why;c.append(b,p);
+  if(s.gain){const e=document.createElement('em');e.textContent=s.gain;c.append(e);}
+  const a=document.createElement('div');a.className='a';
+  if(s.can){const y=document.createElement('button');y.textContent='ACCEPT';y.onclick=()=>send({type:'copilot',op:'accept',id:s.id});a.append(y);}
+  const n=document.createElement('button');n.className='s';n.textContent='SKIP';n.onclick=()=>send({type:'copilot',op:'skip',id:s.id});a.append(n);
+  c.append(a);coBox.append(c);}}
+function overHolo(){if(!HL.vis||P.src!=='hand'||!P.inside)return false;const r=el.getBoundingClientRect(),sr=stg.getBoundingClientRect();const cx=P.x*view.c+view.ox+sr.left,cy=P.y*view.c+sr.top;const under=document.elementFromPoint(cx,cy);if(under&&under.closest('#holoCo,button'))return false;return cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom;}
 const d0=R.down.bind(R),u0=R.up.bind(R);
 R.down=function(){if(overHolo()){HL.hand=true;const n=pointerNdc();if(n&&HL.hoverFace)startPull(n.cx,n.cy);return;}d0();};
 R.up=function(){if(HL.hand){HL.hand=false;endPull();return;}u0();};
@@ -474,7 +491,7 @@ document.getElementById('holoClose').addEventListener('click',()=>{show(false);s
 const prev=apply;
 apply=function(s){
  prev(s);
- const h=s&&s.holo;if(!h)return;
+ if(s&&s.copilot)renderCo(s.copilot);const h=s&&s.holo;if(!h)return;
  if(h.key)HL.key=h.key;
  if(h.ver&&h.ver!==HL.ver){HL.ver=h.ver;fetchMesh();}
  if(h.open!==undefined&&h.open!==HL.vis)show(!!h.open);
