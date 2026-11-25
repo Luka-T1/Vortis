@@ -268,6 +268,7 @@ class Mouse:
 class Router:
     hud: Optional[Callable[[dict], None]] = None
     inventor: Optional[Callable[[str, float, float], None]] = None
+    shape: Optional[Callable[[dict], None]] = None
     mouse: Optional[Mouse] = None
     mode: str = "hud"
     sticky: bool = False
@@ -280,6 +281,9 @@ class Router:
     _grip: Optional[tuple] = None
     _spread: Optional[float] = None
     _scroll: Optional[float] = None
+    _stroke: list = field(default_factory=list)
+    _stroke_t: float = 0.0
+    _pair: Optional[tuple] = None
     _rclick: bool = False
     _fg_t: float = 0.0
     bindings: dict = field(default_factory=lambda: {m: dict(b) for m, b in MODE_BINDINGS.items()})
@@ -342,9 +346,11 @@ class Router:
             if self.mode == "desktop":
                 self._desktop(ux, uy, points)
             elif self.mode == "inventor":
-                self._inventor(hands)
+                self._inventor(hands, now)
 
     def _lost(self) -> None:
+        self._end_stroke()
+        self._end_pair()
         self._pinched = False
         self._grip, self._spread = None, None
         self._fx.reset()
@@ -381,8 +387,52 @@ class Router:
         self.mouse.keys(codes)
         return True
 
-    def _inventor(self, hands: list) -> None:
+    def _end_stroke(self) -> None:
+        pts, self._stroke = self._stroke, []
+        if self.shape and len(pts) >= 18:
+            from core import airshape
+
+            found = airshape.classify(pts)
+            if found:
+                self.shape(found)
+
+    def _end_pair(self) -> None:
+        pair, self._pair = self._pair, None
+        if pair and self.shape:
+            from core import airshape
+
+            found = airshape.from_hands(pair[1], pair[2], pair[0])
+            if found:
+                self.shape(found)
+
+    def _draw(self, hands: list, now: float) -> bool:
+        if len(hands) >= 2:
+            a, b = hands[0], hands[1]
+            both_pinch = pinch_amount(a[0]) > self.pinch_on and pinch_amount(b[0]) > self.pinch_on
+            both_point = a[1] == "Pointing_Up" and b[1] == "Pointing_Up"
+            if both_pinch or both_point:
+                self._stroke = []
+                self._pair = ("box" if both_pinch else "circle", a[0][8][:2], b[0][8][:2])
+                return True
+            self._end_pair()
+            return False
+        self._end_pair()
+        points, label = hands[0][0], hands[0][1]
+        if label == "Pointing_Up" and not self._pinched:
+            tip = points[8]
+            self._stroke.append((tip[0], tip[1]))
+            self._stroke_t = now
+            del self._stroke[:-400]
+            return True
+        if self._stroke and now - self._stroke_t > 0.35:
+            self._end_stroke()
+        return bool(self._stroke)
+
+    def _inventor(self, hands: list, now: float = 0.0) -> None:
         if not self.inventor:
+            return
+        if self.shape and self._draw(hands, now):
+            self._grip, self._spread = None, None
             return
         if len(hands) >= 2:
             self._grip = None
