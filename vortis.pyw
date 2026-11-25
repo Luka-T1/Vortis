@@ -36,6 +36,10 @@ def run() -> None:
         return
     _log_to_file()
     os.environ["VORTIS_START"] = "background" if background else "show"
+    if os.environ.get("VORTIS_PROFILE"):
+        from core import sampler
+
+        sampler.start()
     import main
 
     main.main()
