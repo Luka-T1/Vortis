@@ -30,6 +30,12 @@ class InventorService:
         self.steps = 0
         self.connected = False
         self.mesh_version = 0
+        self._active = 0
+        self._quiet_until = 0.0
+        self.doc_steps = 0
+
+    def quiet(self) -> bool:
+        return self._active > 0 or time.monotonic() < self._quiet_until
 
     def ensure_running(self) -> str:
         try:
@@ -43,7 +49,7 @@ class InventorService:
         return f"Inventor ready{' · ' + name if name else ''}"
 
     def camera(self, op: str, dx: float, dy: float) -> None:
-        if not self.connected:
+        if not self.connected or self.quiet():
             return
         with self._lock:
             if op == "orbit":
@@ -64,7 +70,11 @@ class InventorService:
         ops.move_camera(app, orbit, pan, zoom)
 
     def view_command(self, name: str) -> None:
+        if self.quiet():
+            return
         if name in ("undo", "redo"):
+            if self.doc_steps <= 0:
+                return
             self.worker.submit(lambda app: getattr(ops, name)(app))
         else:
             self.worker.submit(lambda app: ops.set_view(app, name))
@@ -94,6 +104,9 @@ class InventorService:
         if action == "parameter":
             return ops.set_parameter(app, p)
         if action == "undo":
+            if self.doc_steps <= 0:
+                raise ops.ModelError("nothing to undo in this part")
+            self.doc_steps = max(0, self.doc_steps - int(p.get("count") or 1))
             return ops.undo(app, p.get("count") or 1)
         if action == "redo":
             return ops.redo(app, p.get("count") or 1)
@@ -105,6 +118,10 @@ class InventorService:
             if action not in ("new_part",):
                 before = ops.summary(app).get("features")
             done = self._model(app, action, p)
+            if action == "new_part":
+                self.doc_steps = 0
+            elif action not in ("undo", "redo"):
+                self.doc_steps += 1
             info = ops.summary(app)
             self.last = info
             self.steps += 1
@@ -163,6 +180,7 @@ class InventorService:
     def run(self, action: str, params: Optional[dict] = None) -> str:
         params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
         launch = action == "new_part"
+        self._active += 1
         try:
             text = self.worker.call(lambda app: self._run(app, action, params), launch=launch, timeout=120)
             self.connected = True
@@ -172,6 +190,9 @@ class InventorService:
             return f"Not done: {e}."
         except Exception as e:
             return f"Inventor refused the command: {_com_message(e)}."
+        finally:
+            self._active -= 1
+            self._quiet_until = time.monotonic() + (3.0 if action == "new_part" else 0.8)
         self._publish(action)
         return text
 

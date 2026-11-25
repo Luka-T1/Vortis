@@ -193,6 +193,8 @@ class GestureService:
         action = self.router.binding(event.gesture, self.bindings.get(event.gesture, "none"))
         if action == "toggle_pointer":
             self.router.air_mouse = not self.router.air_mouse
+        if action.startswith("inventor_") and event.gesture.startswith("swipe") and label != "Open_Palm":
+            return
         if action.startswith("desk_"):
             if event.gesture.startswith("swipe") and label != "Open_Palm":
                 return
