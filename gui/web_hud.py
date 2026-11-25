@@ -7,6 +7,7 @@ page and state go to the TV and the phone through core.hud_mirror.
 from __future__ import annotations
 
 import platform
+import re
 import threading
 import time
 from pathlib import Path
@@ -223,24 +224,84 @@ class Feeder:
         )
 
 
-class _KeepHudLarge(QObject):
-    def __init__(self, split, panel, parent=None):
-        super().__init__(parent)
-        self.split, self.panel = split, panel
-        panel.installEventFilter(self)
+_LAST: dict = {}
+_SEQ = [0]
+_STYLE_RE = re.compile(r"(font-family|font-size|font-weight|font-style|line-height|margin[-a-z]*|-qt-[-a-z]+|text-indent)\s*:[^;\"]*;?", re.I)
+
+
+def show_doc(title: str, *, tag: str = "", text: str = "", html: str = "", image: str = "",
+             file: str = "", keep: bool = False) -> None:
+    _SEQ[0] += 1
+    doc = {"id": _SEQ[0], "title": title or "", "tag": tag or time.strftime("%H:%M"),
+           "text": text or "", "html": html or "", "keep": keep}
+    if image:
+        doc["image"], doc["file"] = image, file
+    _LAST["doc"] = doc
+    STATE.update(doc=doc)
+
+
+def close_doc() -> bool:
+    if STATE.get("doc"):
+        STATE.update(doc=None)
+        return True
+    return False
+
+
+def _clean_html(raw: str) -> str:
+    m = re.search(r"<body[^>]*>(.*)</body>", raw or "", re.S | re.I)
+    body = m.group(1) if m else (raw or "")
+    body = re.sub(r"<style.*?</style>", "", body, flags=re.S | re.I)
+    return _STYLE_RE.sub("", body)
+
+
+def _image(path: str, title: str) -> None:
+    from core.hud_mirror import mirror
+
+    name = Path(path).name
+    m = mirror()
+    ref = m.publish(path)
+    show_doc(title or name, tag="SLIKA", image=ref, file=f"http://127.0.0.1:{m.port}/img/{ref}?k={m.key}")
+
+
+class _Overlay(QObject):
+    """Keeps every panel inside the HUD: the content panel never opens below
+    it, and the quiz floats over the reactor instead of splitting the window."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win = win
+        self.host = win._hud_cam_stack
+        self.quiz = win._quiz_panel
+        win._content_panel.hide()
+        win._content_panel.installEventFilter(self)
+        self.quiz.hide()
+        self.quiz.setParent(self.host)
+        self.host.installEventFilter(self)
+        win._reveal_below_hud = self.reveal
 
     def eventFilter(self, obj, event):
-        if obj is self.panel and event.type() == QEvent.Type.Show:
-            QTimer.singleShot(0, self.resize)
+        if obj is self.win._content_panel and event.type() == QEvent.Type.Show:
+            QTimer.singleShot(0, obj.hide)
+        elif obj is self.host and event.type() == QEvent.Type.Resize:
+            self.place()
         return False
 
-    def resize(self) -> None:
-        sizes = self.split.sizes()
-        total = sum(sizes) or self.split.height()
-        new = [0] * len(sizes)
-        new[self.split.indexOf(self.panel)] = int(total * 0.3)
-        new[0] = total - int(total * 0.3)
-        self.split.setSizes(new)
+    def place(self) -> None:
+        r = self.host.rect()
+        w, h = min(760, int(r.width() * 0.62)), min(520, int(r.height() * 0.7))
+        self.quiz.setGeometry((r.width() - w) // 2, (r.height() - h) // 2, w, h)
+
+    def reveal(self, panel, _want: int = 0) -> None:
+        win = self.win
+        if panel is self.quiz:
+            self.place()
+            self.quiz.show()
+            self.quiz.raise_()
+            return
+        prev = _LAST.get("doc") or {}
+        title = win._content_title_lbl.text()
+        html = _clean_html(win._content_display.toHtml())
+        show_doc(title, html=html, keep=bool(STATE.get("doc")) and prev.get("title") == title)
 
 
 def attach(win) -> bool:
@@ -276,8 +337,19 @@ def attach(win) -> bool:
     STATE.on_action = lambda payload: win._web_action_sig.emit(payload)
     win._web_action_sig.connect(lambda p: on_action(win, p))
 
-    win._center_split.setStretchFactor(0, 5)
-    win._web_keeper = _KeepHudLarge(win._center_split, win._content_panel, win)
+    for w in (win.hud, win._topbar, win._cc_left, win._cc_right, win._dock):
+        for tmr in w.findChildren(QTimer):
+            tmr.stop()
+    body = getattr(win, "_body_layout", None)
+    if body is not None:
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+    win._center_split.setHandleWidth(0)
+    win._web_overlay = _Overlay(win)
+    win._content_sig.disconnect()
+    win._content_sig.connect(lambda title, text: show_doc(str(title or ""), text=str(text or "")))
+    win._image_open_sig.disconnect()
+    win._image_open_sig.connect(_image)
 
     feeder = Feeder(win)
     win._web_feeder = feeder
@@ -341,7 +413,14 @@ def on_action(win, payload: dict) -> None:
             win._toggle_mute()
         return
     if kind == "dismiss":
-        STATE.update(card=None)
+        STATE.update(card=None, doc=None)
+        return
+    if kind == "open":
+        url = str(payload.get("url") or "")
+        if url.startswith(("http://", "https://")):
+            import webbrowser
+
+            _bg(webbrowser.open, url)
         return
     if kind != "menu":
         return
@@ -365,7 +444,8 @@ def on_action(win, payload: dict) -> None:
     elif item == "HAKATONI":
         _bg(_hackathons)
     elif item == "GRAFIK":
-        win._content_panel.setVisible(not win._content_panel.isVisible())
+        if not close_doc() and _LAST.get("doc"):
+            STATE.update(doc=_LAST["doc"])
     elif item == "MEMORIJA":
         win._swap(win._right_panel, win._cc_right)
         win._cc_right.hide()

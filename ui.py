@@ -113,7 +113,7 @@ class JarvisUI:
 
         self.presence = Presence(self._win)
         if start_mode() != "background" or self.presence.tray is None:
-            self._win.show()
+            self._win.showMaximized()
 
     def present(self) -> None:
         self.presence.command.emit("show")
