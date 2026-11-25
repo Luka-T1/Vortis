@@ -490,6 +490,15 @@ def _inventor() -> None:
     STATE.toast(service().ensure_running().upper()[:60])
 
 
+def _pull(face, distance) -> None:
+    from core.inventor.service import service
+
+    try:
+        STATE.toast(service().run("pull", {"face": int(face), "distance": float(distance)}).upper()[:60])
+    except (TypeError, ValueError):
+        pass
+
+
 def _holo() -> None:
     from core.hud_mirror import access_key
     from core.inventor.service import service
@@ -506,6 +515,9 @@ def on_action(win, payload: dict) -> None:
             win.on_wake_manual()
         else:
             win._toggle_mute()
+        return
+    if kind == "holo_pull":
+        _bg(_pull, payload.get("face"), payload.get("distance"))
         return
     if kind == "holo_close":
         STATE.update(holo=dict(STATE.get("holo") or {}, open=False, auto=False))
