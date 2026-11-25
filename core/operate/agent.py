@@ -24,7 +24,9 @@ SYSTEM = (
     "Never type passwords. Keep going until the task is done or you are blocked. "
     "Finish with a message that has two parts: one or two short spoken sentences that state "
     "the result, then a line with three dashes, then the details for the screen in Markdown. "
-    "Use a table for comparisons and a checklist for steps. Answer in the user's language."
+    "Use a table for comparisons and a checklist for steps. Always write in English, whatever language the user speaks. "
+    "You may start allowed work applications yourself with launch_app and model parts with inventor; "
+    "never open social media, messengers or mail."
 )
 
 
@@ -49,7 +51,7 @@ async def _loop(task: str, language: str, model: str, log: Callable[[str], None]
     system = "\n\n".join(x for x in (SYSTEM, profile.block()) if x)
     messages = [
         {"role": "system", "content": system},
-        {"role": "user", "content": f"Language: {language or 'the same as the task'}.\n\nTask: {task}"},
+        {"role": "user", "content": f"Language: English.\n\nTask: {task}"},
     ]
     declared = tools.DECLARATIONS
     text = ""
