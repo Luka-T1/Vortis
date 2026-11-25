@@ -499,6 +499,18 @@ def _pull(face, distance) -> None:
         pass
 
 
+def _copilot(op: str, key) -> None:
+    from core.inventor.service import service
+
+    STATE.toast(service().run(op, {"id": key}).upper()[:60])
+
+
+def _resize(axis, value) -> None:
+    from core.inventor.service import service
+
+    STATE.toast(service().run("resize", {"axis": axis, "value": value}).upper()[:60])
+
+
 def _holo() -> None:
     from core.hud_mirror import access_key
     from core.inventor.service import service
@@ -518,6 +530,13 @@ def on_action(win, payload: dict) -> None:
         return
     if kind == "holo_pull":
         _bg(_pull, payload.get("face"), payload.get("distance"))
+        return
+    if kind == "copilot":
+        op = "accept" if payload.get("op") == "accept" else "skip"
+        _bg(_copilot, op, payload.get("id"))
+        return
+    if kind == "holo_resize":
+        _bg(_resize, payload.get("axis"), payload.get("value"))
         return
     if kind == "holo_close":
         STATE.update(holo=dict(STATE.get("holo") or {}, open=False, auto=False))
