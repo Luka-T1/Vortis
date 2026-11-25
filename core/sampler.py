@@ -31,6 +31,8 @@ def start(seconds=20, delay=45):
             time.sleep(0.01)
         with open(os.path.expanduser("~/.vortis/profile.txt"), "w", encoding="utf-8") as fh:
             fh.write(f"samples={total}\n")
+            for t in threading.enumerate():
+                fh.write(f"native {t.native_id} {t.name}\n")
             for (n, c), v in leaf.most_common(25):
                 fh.write(f"{v:5d} {n} {c}\n")
             fh.write("--\n")
