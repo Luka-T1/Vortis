@@ -19,7 +19,7 @@ from PyQt6.QtCore import QEvent, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 from core.hud_state import STATE
 
 PAGE = Path(__file__).resolve().parent / "web_hud" / "hud.html"
-MENU = ["INVENTOR", "TV", "PHONE", "HACKATHONS", "VIEW", "MEMORY"]
+MENU = ["INVENTOR", "HOLO", "TV", "PHONE", "HACKATHONS", "VIEW", "MEMORY"]
 
 
 def available() -> bool:
@@ -490,6 +490,15 @@ def _inventor() -> None:
     STATE.toast(service().ensure_running().upper()[:60])
 
 
+def _holo() -> None:
+    from core.hud_mirror import access_key
+    from core.inventor.service import service
+
+    held = STATE.get("holo") or {}
+    STATE.update(holo=dict(held, key=access_key(), open=True, auto=True))
+    STATE.toast(service().run("holo").upper()[:60])
+
+
 def on_action(win, payload: dict) -> None:
     kind = payload.get("type")
     if kind == "listen":
@@ -497,6 +506,9 @@ def on_action(win, payload: dict) -> None:
             win.on_wake_manual()
         else:
             win._toggle_mute()
+        return
+    if kind == "holo_close":
+        STATE.update(holo=dict(STATE.get("holo") or {}, open=False, auto=False))
         return
     if kind == "dismiss":
         STATE.update(card=None, doc=None)
@@ -515,9 +527,9 @@ def on_action(win, payload: dict) -> None:
         win._menu_global = item == "HUD"
         win._web_feeder.menu()
         return
-    if not getattr(win, "_menu_global", False):
-        from core import appmenu
+    from core import appmenu
 
+    if not getattr(win, "_menu_global", False) and item in {n for n, _ in appmenu.items(appmenu.current())}:
         _bg(appmenu.run, str(item))
         return
     win._menu_global = False
@@ -530,6 +542,8 @@ def on_action(win, payload: dict) -> None:
         except Exception:
             pass
         _bg(_inventor)
+    elif item == "HOLO":
+        _bg(_holo)
     elif item == "TV":
         _bg(_tv)
     elif item == "PHONE":
