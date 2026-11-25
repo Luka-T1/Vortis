@@ -97,7 +97,7 @@ const S={status:'CONNECTING',level:0,name:'VORTIS',mark:'',place:'',
  menu:['INVENTOR','TV','PHONE','HACKATHONS','VIEW','MEMORY']};
 let send=()=>{};
 let lastToast='',lastScroll='',docKey='',panelsDirty=true;
-const PANEL_KEYS=new Set(['sys','log','devices','models','tasks','name','mark','place','menu']);
+const PANEL_KEYS=new Set(['sys','log','devices','models','tasks','name','mark','place','menu','menu_app']);
 
 const docEl=document.getElementById('doc'),docBody=document.getElementById('docBody');
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
@@ -294,7 +294,7 @@ const R={
   this.card();
   const wy=862;let cap=S.caption||'';if(cap.length>130)cap=cap.slice(0,129)+'…';txt(cap,cx,842,{s:12,f:FB,w:500,a:'center',c:rgba(FG,.88)});
   g.beginPath();for(let i=0;i<96;i++){const x=cx-330+i*7,amp=(Math.sin(i*.31+t*7)*.5+.5)*Math.sin(i/95*Math.PI)*(.08+.92*speak)*18+1.5;g.rect(x,wy-amp/2+6,3,amp);}g.fillStyle=rgba(CY,.85);g.fill();
-  if(this.menu){const m=this.menu,kk=clamp((t-m.t)/.18,0,1),sel=this.menuSel(),n=S.menu.length;g.save();g.globalAlpha=kk;glow(m.x,m.y,150,CY,.18);S.menu.forEach((it,i)=>{const a0=i/n*TAU-Math.PI/2+.04,a1=(i+1)/n*TAU-Math.PI/2-.04;const on=it===sel;g.beginPath();g.arc(m.x,m.y,128*kk,a0,a1);g.arc(m.x,m.y,52,a1,a0,true);g.closePath();g.fillStyle=on?rgba(CR,.35):'rgba(4,10,26,.9)';g.fill();g.strokeStyle=rgba(on?CR:CY,on?1:.6);g.lineWidth=on?2:1;g.stroke();const am=(a0+a1)/2;txt(it,m.x+Math.cos(am)*92,m.y+Math.sin(am)*92+4,{s:10,w:700,f:FD,a:'center',c:on?'#ffffff':CY,ls:1});});arc(m.x,m.y,44,0,TAU,1,CY,.7);g.restore();}
+  if(this.menu){const m=this.menu,kk=clamp((t-m.t)/.18,0,1),sel=this.menuSel(),n=S.menu.length;g.save();g.globalAlpha=kk;glow(m.x,m.y,150,CY,.18);S.menu.forEach((it,i)=>{const a0=i/n*TAU-Math.PI/2+.04,a1=(i+1)/n*TAU-Math.PI/2-.04;const on=it===sel;g.beginPath();g.arc(m.x,m.y,128*kk,a0,a1);g.arc(m.x,m.y,52,a1,a0,true);g.closePath();g.fillStyle=on?rgba(CR,.35):'rgba(4,10,26,.9)';g.fill();g.strokeStyle=rgba(on?CR:CY,on?1:.6);g.lineWidth=on?2:1;g.stroke();const am=(a0+a1)/2;txt(it,m.x+Math.cos(am)*92,m.y+Math.sin(am)*92+4,{s:9,w:700,f:FD,a:'center',c:on?'#ffffff':CY,ls:1});});arc(m.x,m.y,44,0,TAU,1,CY,.7);txt(S.menu_app||'',m.x,m.y+3,{s:9,w:700,f:FD,a:'center',c:CY,ls:1});g.restore();}
   drawToast(CY);
   const h=S.hands||{};reticle(this.menu?CR:CY,P.src==='hand'?(P.down?'PINCH':`${MODE[h.mode]||''}`):(P.down?'HOLD':' '));
  }

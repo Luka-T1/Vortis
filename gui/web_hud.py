@@ -170,6 +170,7 @@ class Feeder:
         self._ollama = False
         self._cfg_t = 0.0
         self._cfg: dict = {}
+        self._menu_sig: tuple = ([], "")
         psutil.cpu_percent(percpu=True)
 
     def config(self) -> dict:
@@ -294,6 +295,19 @@ class Feeder:
             sys=self.system(), models=models, devices=self.devices(),
             tasks=self.tasks(), sats=self.sats(cfg, models),
         )
+        self.menu()
+
+    def menu(self) -> None:
+        from core import appmenu
+
+        kind = appmenu.track({os.getpid()})
+        if getattr(self.win, "_menu_global", False):
+            labels, title = MENU + ["APP"], "HUD"
+        else:
+            labels, title = [n for n, _ in appmenu.items(kind)] + ["HUD"], appmenu.TITLES[kind]
+        if (labels, title) != self._menu_sig:
+            self._menu_sig = (labels, title)
+            STATE.update(menu=labels, menu_app=title)
 
 
 _LAST: dict = {}
@@ -497,6 +511,17 @@ def on_action(win, payload: dict) -> None:
     if kind != "menu":
         return
     item = payload.get("item")
+    if item in ("HUD", "APP"):
+        win._menu_global = item == "HUD"
+        win._web_feeder.menu()
+        return
+    if not getattr(win, "_menu_global", False):
+        from core import appmenu
+
+        _bg(appmenu.run, str(item))
+        return
+    win._menu_global = False
+    win._web_feeder.menu()
     if item == "INVENTOR":
         try:
             from core.gesture_modes import set_mode
