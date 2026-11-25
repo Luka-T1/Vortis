@@ -50,7 +50,7 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 const H=900,TAU=Math.PI*2;let W=1600;
 const stg=document.getElementById('stage'),cv=document.getElementById('hud'),ui=document.getElementById('ui');
 const $=id=>document.getElementById(id);const scene=$('scene'),bgC=$('bg'),midC=$('mid'),panC=$('pan'),rainEl=$('rain'),under=$('under'),over=$('over'),glowR=$('glowR');
-const GFX=(()=>{const q=location.search;const m=q.match(/[?&]gfx=(gpu|warp|cpu)/);if(m)return m[1];try{const c=document.createElement('canvas');const x=c.getContext('webgl');if(!x)return'cpu';const e=x.getExtension('WEBGL_debug_renderer_info');const r=String(e?x.getParameter(e.UNMASKED_RENDERER_WEBGL):x.getParameter(x.RENDERER));const l=x.getExtension('WEBGL_lose_context');if(l)l.loseContext();return /Basic Render|SwiftShader|llvmpipe|Software|WARP/i.test(r)?'warp':'gpu';}catch(_){return'cpu';}})();
+const GFX=(()=>{const q=location.search;const m=q.match(/[?&]gfx=(gpu|warp|cpu)/);if(m)return m[1];try{const c=document.createElement('canvas');const x=c.getContext('webgl');if(!x)return'cpu';const e=x.getExtension('WEBGL_debug_renderer_info');const r=String(e?x.getParameter(e.UNMASKED_RENDERER_WEBGL):x.getParameter(x.RENDERER));const l=x.getExtension('WEBGL_lose_context');if(l)l.loseContext();return 'warp';}catch(_){return'cpu';}})();
 const LOW=GFX!=='gpu',VEC=GFX==='cpu';
 const g0=cv.getContext('2d',{alpha:!LOW});const gm=midC.getContext('2d');let g=g0;const CYR=440,MB=1000,TW=520;
 const FD="'Chakra Petch','Segoe UI',sans-serif",FM="'JetBrains Mono',Consolas,monospace",FB="'Barlow','Segoe UI',sans-serif";
