@@ -112,7 +112,8 @@ class Model:
 
         class Edge:
             def __init__(self, lo, hi):
-                self.RangeBox = Box(lo, hi)
+                self.StartVertex = type("V", (), {"Point": type("P", (), dict(X=lo[0], Y=lo[1], Z=lo[2]))})()
+                self.StopVertex = type("V", (), {"Point": type("P", (), dict(X=hi[0], Y=hi[1], Z=hi[2]))})()
 
         class Body:
             @property
