@@ -54,6 +54,7 @@ MODELS = (
     "eleven_multilingual_v2",   # best quality, slowest
 )
 DEFAULT_MODEL = MODELS[0]
+DEFAULT_VOICE = "onwK4e9ZLuTAKqWW03F9"
 
 # Asked for in this order. The first is free of any conversion; the second needs
 # decoding but is available on every account.
@@ -107,7 +108,7 @@ class ElevenLabsTTS:
     def __init__(self, cfg: dict):
         stored = _stored_keys()
         self.key = (cfg.get("api_key") or stored.get("ELEVENLABS_API_KEY") or "").strip()
-        self.voice_id = (cfg.get("voice_id") or stored.get("ELEVENLABS_VOICE_ID") or "").strip()
+        self.voice_id = (cfg.get("voice_id") or stored.get("ELEVENLABS_VOICE_ID") or DEFAULT_VOICE).strip()
         self.model = (cfg.get("model") or stored.get("ELEVENLABS_MODEL") or DEFAULT_MODEL).strip()
         self.stability = _num(cfg.get("stability"), 0.5)
         self.similarity = _num(cfg.get("similarity"), 0.75)
