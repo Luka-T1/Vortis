@@ -442,6 +442,87 @@ def summary(app) -> dict:
     return out
 
 
+def profile(app) -> dict:
+    doc, cd = part(app)
+    out = summary(app)
+    names, cuts = [], 0
+    feats = cd.Features
+    for i in range(1, feats.Count + 1):
+        f = feats.Item(i)
+        names.append(str(f.Name))
+        try:
+            if int(f.Operation) == 20482:
+                cuts += 1
+        except Exception:
+            pass
+    out["features"] = names
+    out["cuts"] = cuts
+    params = {}
+    for group in (cd.Parameters.UserParameters, cd.Parameters.ModelParameters):
+        for i in range(1, group.Count + 1):
+            prm = group.Item(i)
+            try:
+                if str(prm.Units) in ("mm", "cm", "m", "in"):
+                    params[str(prm.Name)] = round(float(prm.Value) * 10, 3)
+            except Exception:
+                pass
+    out["params"] = params
+    return out
+
+
+def _planar_extreme(cd, axis: int) -> int:
+    best, best_no, no = None, 0, 0
+    bodies = cd.SurfaceBodies
+    for b in range(1, bodies.Count + 1):
+        faces = bodies.Item(b).Faces
+        for f in range(1, faces.Count + 1):
+            no += 1
+            try:
+                g = faces.Item(f).Geometry
+                n, r = g.Normal, g.RootPoint
+                comp = (n.X, n.Y, n.Z)[axis]
+                at = (r.X, r.Y, r.Z)[axis]
+            except Exception:
+                continue
+            if abs(comp) > 0.99 and (best is None or at > best):
+                best, best_no = at, no
+    return best_no
+
+
+def resize_axis(app, p: dict) -> str:
+    doc, cd = part(app)
+    axis = {"x": 0, "y": 1, "z": 2}.get(str(p.get("axis") or "").lower())
+    if axis is None:
+        raise ModelError("axis must be x, y or z")
+    lo, hi = bounds(cd)
+    cur = (hi[axis] - lo[axis]) * 10
+    if p.get("value") is not None:
+        target = float(p["value"])
+    else:
+        target = cur + float(p.get("delta") or 0)
+    if target <= 0:
+        raise ModelError("size must stay above zero")
+    name = "xyz"[axis]
+    if abs(target - cur) < 0.005:
+        return f"{name.upper()} already {target:g} mm"
+    for group in (cd.Parameters.ModelParameters, cd.Parameters.UserParameters):
+        for i in range(1, group.Count + 1):
+            prm = group.Item(i)
+            try:
+                if str(prm.Units) not in ("mm", "cm") or abs(float(prm.Value) * 10 - cur) > 0.01:
+                    continue
+            except Exception:
+                continue
+            with Transaction(app, doc, f"resize {name}"):
+                prm.Expression = expr(round(target, 3))
+                doc.Update()
+            return f"{name.upper()} {cur:g} -> {target:g} mm through {prm.Name}"
+    face = _planar_extreme(cd, axis)
+    if not face:
+        raise ModelError("no dimension drives this direction")
+    return pull_face(app, {"face": face, "distance": target - cur})
+
+
 def describe(info: dict) -> str:
     parts = [f"{info.get('features', 0)} features"]
     if info.get("size_mm"):

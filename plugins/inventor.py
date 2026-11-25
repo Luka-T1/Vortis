@@ -9,7 +9,8 @@ PLUGIN = {
         "x, y, depth or through, from the top); revolve (diameter, inner_diameter, height, angle); "
         "fillet / chamfer (edges all|top|bottom|vertical|outer); shell (thickness, open top|bottom|none); "
         "pattern (kind circular|rectangular, count, spacing, axis); parameter (name, value); parameters; "
-        "undo; redo; view (iso|front|top|right|left|back|bottom|fit); status; save (path); export "
+        "suggest (list design improvements the copilot found); accept (do the suggestion, id or number); "
+        "skip; resize (axis x|y|z, value mm); undo; redo; view (iso|front|top|right|left|back|bottom|fit); status; save (path); export "
         "(format stl|step|pdf). Example 'kutija 60 puta 40 visine 20' -> extrude shape rectangle width 60 "
         "depth 40 distance 20. Break a bigger request into several calls in order."
     ),
@@ -18,7 +19,9 @@ PLUGIN = {
         "properties": {
             "action": {"type": "STRING", "enum": [
                 "new_part", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
-                "parameter", "parameters", "undo", "redo", "view", "status", "save", "export"]},
+                "parameter", "parameters", "suggest", "accept", "skip", "resize", "undo", "redo", "view", "status",
+                "save", "export"]},
+            "id": {"type": "STRING", "description": "suggestion id or its number"},
             "shape": {"type": "STRING", "enum": ["rectangle", "circle", "polygon", "slot"]},
             "plane": {"type": "STRING", "description": "xy, xz, yz, top, bottom, front, back, left, right"},
             "on": {"type": "STRING", "description": "top or bottom: sketch on that side of the body"},
@@ -68,6 +71,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         from core.gesture_modes import set_mode
 
         set_mode("inventor", sticky=False)
+    except Exception:
+        pass
+    try:
+        from core.copilot import copilot
+
+        speak = getattr(player, "request_say", None) if player else None
+        if speak:
+            copilot().speaker = speak
     except Exception:
         pass
     return service().run(action, params)

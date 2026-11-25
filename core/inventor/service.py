@@ -7,13 +7,14 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from core.copilot import copilot
 from core.inventor import mesh, ops
 from core.inventor.com import ComWorker, InventorUnavailable
 
 EXPORT_DIR = Path.home() / "Documents" / "Vortis" / "Inventor"
 SHAPES = {"box": "rectangle", "rectangle": "rectangle", "cylinder": "circle", "circle": "circle",
           "polygon": "polygon", "slot": "slot"}
-MODELING = {"new_part", "pull", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
+MODELING = {"new_part", "pull", "resize", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
             "parameter", "undo", "redo"}
 
 
@@ -75,6 +76,8 @@ class InventorService:
             return ops.extrude(app, SHAPES.get(p.get("shape") or "rectangle", p.get("shape")), p)
         if action == "pull":
             return ops.pull_face(app, p)
+        if action == "resize":
+            return ops.resize_axis(app, p)
         if action == "hole":
             q = dict(p, operation="cut", distance=p.get("depth") or "through")
             return ops.extrude(app, "circle", q)
@@ -113,11 +116,28 @@ class InventorService:
                 app.ActiveView.Update()
             except Exception:
                 pass
+            self._advise(app)
             return f"Done: {done}. Check: {ops.describe(info)}."
         if action == "holo":
             if not self._refresh_mesh(app):
                 raise ops.ModelError("open a part with a body first")
             return f"Hologram updated, version {self.mesh_version}."
+        if action == "suggest":
+            self._advise(app)
+            return copilot().describe()
+        if action == "accept":
+            s = copilot().find(p.get("id") or p.get("index"))
+            if not s:
+                return "There is no suggestion to accept."
+            if not s.steps:
+                return f"{s.title}: this one needs your decision, tell me what to change."
+            done = []
+            for step_action, step_params in s.steps:
+                done.append(self._run(app, step_action, dict(step_params)))
+            copilot().dismissed.add(s.id)
+            return " ".join(done)
+        if action == "skip":
+            return "Skipped." if copilot().dismiss(p.get("id") or p.get("index")) else "Nothing to skip."
         if action == "view":
             return ops.set_view(app, (p.get("view") or "iso").lower()).capitalize() + "."
         if action == "status":
@@ -154,6 +174,12 @@ class InventorService:
             return f"Inventor refused the command: {_com_message(e)}."
         self._publish(action)
         return text
+
+    def _advise(self, app) -> None:
+        try:
+            copilot().update(ops.profile(app))
+        except Exception:
+            pass
 
     def _refresh_mesh(self, app) -> bool:
         try:
