@@ -63,6 +63,14 @@ def make_view(parent=None):
     from PyQt6.QtWebEngineWidgets import QWebEngineView
 
     view = QWebEngineView(parent)
+    if os.environ.get("VORTIS_HUD_DEBUG"):
+        from PyQt6.QtWebEngineCore import QWebEnginePage
+
+        class _DebugPage(QWebEnginePage):
+            def javaScriptConsoleMessage(self, level, message, line, source):
+                print(f"[HUDJS] {message}", flush=True)
+
+        view.setPage(_DebugPage(view))
     page = view.page()
     page.setBackgroundColor(Qt_black())
     s = page.settings()
@@ -83,10 +91,7 @@ def make_view(parent=None):
     page.setWebChannel(channel)
     url = QUrl.fromLocalFile(str(PAGE))
     if os.environ.get("VORTIS_HUD_DEBUG"):
-        from PyQt6.QtWebEngineCore import QWebEnginePage
-
         url.setQuery("dbg=1")
-        QWebEnginePage.javaScriptConsoleMessage = lambda self, lvl, msg, line, src: print(f"[HUDJS] {msg}", flush=True)
         page.renderProcessTerminated.connect(lambda st, code: print(f"[HUDJS] render process terminated {st} {code}", flush=True))
     view.setUrl(url)
     view._bridge, view._channel = bridge, channel
