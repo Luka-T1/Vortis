@@ -1474,6 +1474,16 @@ class JarvisLive:
         except Exception:
             pass
 
+    def shutdown_now(self) -> None:
+        from core import killphrase
+
+        try:
+            self.interrupt()
+            self.ui.write_log("SYS: shutting down on voice command")
+        except Exception:
+            pass
+        killphrase.exit_now(0)
+
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
         self._interrupted = True
@@ -2176,6 +2186,10 @@ class JarvisLive:
                             if txt:
                                 in_buf.append(txt)
                                 self._last_user_speech = time.monotonic()
+                                from core import killphrase
+
+                                if killphrase.is_kill(txt) or killphrase.is_kill(" ".join(in_buf)):
+                                    self.shutdown_now()
 
                         if sc.turn_complete:
                             if self._turn_done_event:
