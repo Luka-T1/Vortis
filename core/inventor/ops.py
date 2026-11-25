@@ -219,6 +219,21 @@ def revolve(app, p: dict) -> str:
     return "revolved body"
 
 
+class _Box:
+    def __init__(self, x, y, z):
+        self.X, self.Y, self.Z = x, y, z
+
+
+def _extent(edge):
+    try:
+        p, q = edge.StartVertex.Point, edge.StopVertex.Point
+    except Exception:
+        p = q = edge.PointOnEdge
+    lo = _Box(min(p.X, q.X), min(p.Y, q.Y), min(p.Z, q.Z))
+    hi = _Box(max(p.X, q.X), max(p.Y, q.Y), max(p.Z, q.Z))
+    return lo, hi
+
+
 def _edges(app, cd, which: str):
     which = (which or "all").lower()
     body = cd.SurfaceBodies.Item(1)
@@ -227,8 +242,7 @@ def _edges(app, cd, which: str):
     tol = 1e-3
     for i in range(1, body.Edges.Count + 1):
         e = body.Edges.Item(i)
-        r = e.RangeBox
-        a, b = r.MinPoint, r.MaxPoint
+        a, b = _extent(e)
         dz, dxy = b.Z - a.Z, max(b.X - a.X, b.Y - a.Y)
         flat = dz < tol
         pick = (which == "all"
