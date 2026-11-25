@@ -38,7 +38,7 @@ class InventorService:
         except Exception as e:
             return f"Inventor se ne javlja: {e}"
         self.connected = True
-        return f"Inventor spreman{' · ' + name if name else ''}"
+        return f"Inventor ready{' · ' + name if name else ''}"
 
     def camera(self, op: str, dx: float, dy: float) -> None:
         if not self.connected:
@@ -91,7 +91,7 @@ class InventorService:
             return ops.undo(app, p.get("count") or 1)
         if action == "redo":
             return ops.redo(app, p.get("count") or 1)
-        raise ops.ModelError(f"nepoznata komanda '{action}'")
+        raise ops.ModelError(f"unknown command '{action}'")
 
     def _run(self, app, action: str, p: dict) -> str:
         if action in MODELING:
@@ -130,7 +130,7 @@ class InventorService:
                                                      f"-{time.strftime('%Y%m%d-%H%M%S')}"
                                                      f".{'stp' if fmt == 'step' else fmt}")
             return ops.export(app, path).capitalize() + "."
-        raise ops.ModelError(f"nepoznata komanda '{action}'")
+        raise ops.ModelError(f"unknown command '{action}'")
 
     def run(self, action: str, params: Optional[dict] = None) -> str:
         params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
@@ -143,7 +143,7 @@ class InventorService:
         except ops.ModelError as e:
             return f"Not done: {e}."
         except Exception as e:
-            return f"Inventor je odbio komandu: {_com_message(e)}."
+            return f"Inventor refused the command: {_com_message(e)}."
         self._publish(action)
         return text
 
