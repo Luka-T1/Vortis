@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from core import confirm
-from core.operate import connectors
+from core.operate import apps, connectors
 
 MAX_OUT = 8000
 HOME = Path.home()
@@ -136,6 +136,7 @@ DECLARATIONS = [
 ]
 
 DECLARATIONS += connectors.DECLARATIONS
+DECLARATIONS += apps.DECLARATIONS
 
 _view = {"last": None}
 
@@ -328,6 +329,8 @@ def write_file(args: dict) -> str:
 
 def open_target(args: dict) -> str:
     target = str(args.get("target", "")).strip()
+    if target.startswith(("http://", "https://")) and apps.blocked(target):
+        return "That is not opened automatically. Ask the user to open it."
     if target.startswith(("http://", "https://")):
         import webbrowser
 
@@ -417,6 +420,7 @@ HANDLERS = {
 
 
 HANDLERS.update(connectors.HANDLERS)
+HANDLERS.update(apps.HANDLERS)
 
 
 def call(name: str, args: dict) -> str:

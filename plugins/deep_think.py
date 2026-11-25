@@ -35,7 +35,7 @@ SESSION = "think"
 SYSTEM = (
     "You are the reasoning core of a voice assistant. Work the problem carefully "
     "and accurately, and keep earlier questions in this session in mind. Reply in "
-    "the user's language. Start with one or two short spoken sentences that give "
+    "English, whatever language the user speaks. Start with one or two short spoken sentences that give "
     "the answer, then a line with three dashes, then the full working, formulas "
     "and numbers for the screen, in Markdown. Whenever a graph makes the answer "
     "clearer, add it as a fenced block tagged chart holding JSON: "
@@ -77,7 +77,7 @@ def _say(player, instruction: str) -> None:
 
 
 def _work(question: str, language: str, depth: str, player) -> None:
-    lang = language or "the user's language"
+    lang = "English"
     deep = depth.lower().startswith("deep")
     try:
         llm = _llm()

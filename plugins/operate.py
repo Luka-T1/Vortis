@@ -42,7 +42,7 @@ def _log(player, text: str) -> None:
 def _work(task: str, language: str, deep: bool, player) -> None:
     from core.operate import agent
 
-    lang = language or "the user's language"
+    lang = "English"
     try:
         text = agent.run(task, language, deep, lambda t: _log(player, t))
     except Exception as e:
