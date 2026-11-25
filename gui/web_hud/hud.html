@@ -17,6 +17,13 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 #glowR{border-radius:50%;background:radial-gradient(closest-side,rgba(224,37,75,1),rgba(224,37,75,0));mix-blend-mode:plus-lighter;opacity:0;will-change:opacity}
 #hud{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 #ui{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+#holo{position:absolute;left:29%;top:13%;width:42%;height:68%;display:none;flex-direction:column;pointer-events:auto;cursor:grab;background:rgba(4,10,26,.3);border:1px solid rgba(89,225,255,.3);box-shadow:0 0 40px rgba(89,225,255,.1)}
+#holo.on{display:flex}
+#holo header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid rgba(89,225,255,.18)}
+#holo header b{font:600 13px 'Chakra Petch',sans-serif;letter-spacing:.22em;color:#59e1ff;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#holo header i{font:500 11px 'JetBrains Mono',monospace;font-style:normal;color:rgba(89,225,255,.6)}
+#holo header button{all:unset;cursor:pointer;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.2em;color:#c9d6e2;padding:4px 10px;border:1px solid rgba(224,37,75,.55)}
+#holo canvas{flex:1;min-height:0;width:100%;display:block}
 #doc{position:absolute;display:none;flex-direction:column;pointer-events:auto;cursor:default;
  background:linear-gradient(180deg,rgba(6,16,38,.94),rgba(3,8,22,.95));border:1px solid rgba(89,225,255,.35);
  clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
@@ -44,7 +51,7 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 </style>
 </head>
 <body>
-<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section></div></div>
+<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section></div></div>
 <script>
 (()=>{
 const H=900,TAU=Math.PI*2;let W=1600;
@@ -334,6 +341,73 @@ function connectQt(){new QWebChannel(qt.webChannelTransport,ch=>{const b=ch.obje
 function connectHttp(){const q=location.search;send=m=>fetch('action'+q,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)}).catch(()=>{});
  let es=null;const open=()=>{es=new EventSource('events'+q);es.onmessage=e=>{try{apply(JSON.parse(e.data));}catch(_){}};es.onerror=()=>{es.close();S.status='OFFLINE';setTimeout(open,3000);};};open();}
 if(window.qt&&qt.webChannelTransport&&window.QWebChannel)connectQt();else if(location.protocol.startsWith('http'))connectHttp();
+(function(){
+const HL={ver:0,key:'',three:null,loading:false,scene:null,cam:null,ren:null,group:null,rx:-.5,ry:.7,dist:150,r:60,drag:null,vis:false,last:0,idle:true};
+const el=document.getElementById('holo'),cv=document.getElementById('holoCv');
+const base=()=>location.protocol.startsWith('http')?location.origin:'http://127.0.0.1:8766';
+function loadThree(cb){
+ if(HL.three)return cb();
+ if(HL.loading)return;HL.loading=true;
+ const s=document.createElement('script');s.src=base()+'/vendor/three.min.js?k='+encodeURIComponent(HL.key);
+ s.onload=()=>{HL.three=window.THREE;HL.loading=false;cb();};s.onerror=()=>{HL.loading=false;};document.head.appendChild(s);
+}
+function build(){
+ const T=HL.three;
+ HL.ren=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});HL.ren.setClearColor(0,0);
+ HL.scene=new T.Scene();HL.cam=new T.PerspectiveCamera(38,1,1,5000);
+ HL.group=new T.Group();HL.scene.add(HL.group);
+ const grid=new T.GridHelper(400,20,0x59e1ff,0x1d4b5c);grid.material.transparent=true;grid.material.opacity=.35;HL.scene.add(grid);HL.grid=grid;
+}
+function size(){
+ const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
+ const d=Math.min(window.devicePixelRatio||1,1.5);
+ if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){HL.ren.setPixelRatio(d);HL.ren.setSize(w,h,false);HL.cam.aspect=w/h;HL.cam.updateProjectionMatrix();}
+}
+function setMesh(data){
+ const T=HL.three;
+ while(HL.group.children.length){const o=HL.group.children.pop();o.geometry&&o.geometry.dispose();}
+ document.getElementById('holoName').textContent=(data.name||'PART').toUpperCase();
+ if(!data.indices.length){document.getElementById('holoInfo').textContent='EMPTY';return;}
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));
+ g.setIndex(data.indices);g.computeVertexNormals();g.computeBoundingSphere();
+ const fill=new T.Mesh(g,new T.MeshBasicMaterial({color:0x59e1ff,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide}));
+ const edges=new T.LineSegments(new T.EdgesGeometry(g,28),new T.LineBasicMaterial({color:0xbff4ff,transparent:true,opacity:.95}));
+ HL.group.add(fill);HL.group.add(edges);
+ const c=g.boundingSphere.center;HL.group.position.set(-c.x,-c.y,-c.z);
+ HL.r=g.boundingSphere.radius||50;HL.dist=HL.r*4.4;
+ HL.grid.position.y=-HL.r*1.05;
+ document.getElementById('holoInfo').textContent=(data.indices.length/3|0)+' TRI';
+}
+function fetchMesh(){
+ fetch(base()+'/holo/mesh?k='+encodeURIComponent(HL.key)+'&v='+HL.ver).then(r=>r.json()).then(d=>{loadThree(()=>{if(!HL.ren)build();setMesh(d);});}).catch(()=>{});
+}
+function frame(t){
+ requestAnimationFrame(frame);
+ if(!HL.vis||!HL.ren||t-HL.last<30)return;HL.last=t;
+ size();
+ if(!HL.drag&&HL.idle)HL.ry+=.004;
+ HL.group.rotation.set(HL.rx,HL.ry,0);
+ HL.cam.position.set(0,HL.r*.4,HL.dist);HL.cam.lookAt(0,0,0);
+ HL.ren.render(HL.scene,HL.cam);
+}
+requestAnimationFrame(frame);
+function show(on){HL.vis=on;el.classList.toggle('on',on);}
+el.addEventListener('pointerdown',e=>{if(e.target.tagName==='BUTTON')return;HL.drag={x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId);el.style.cursor='grabbing';});
+el.addEventListener('pointermove',e=>{if(!HL.drag)return;HL.ry+=(e.clientX-HL.drag.x)*.01;HL.rx=Math.max(-1.5,Math.min(1.5,HL.rx+(e.clientY-HL.drag.y)*.01));HL.drag={x:e.clientX,y:e.clientY};});
+el.addEventListener('pointerup',()=>{HL.drag=null;el.style.cursor='grab';});
+el.addEventListener('wheel',e=>{e.preventDefault();HL.dist=Math.max(HL.r*1.2,Math.min(HL.r*8,HL.dist*(1+e.deltaY*.001)));},{passive:false});
+document.getElementById('holoClose').addEventListener('click',()=>{show(false);send({type:'holo_close'});});
+const prev=apply;
+apply=function(s){
+ prev(s);
+ const h=s&&s.holo;if(!h)return;
+ if(h.key)HL.key=h.key;
+ if(h.ver&&h.ver!==HL.ver){HL.ver=h.ver;fetchMesh();}
+ if(h.open!==undefined&&h.open!==HL.vis)show(!!h.open);
+};
+})();
+
 })();
 </script>
 </body>
