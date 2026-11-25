@@ -64,10 +64,20 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 #doc table{border-collapse:collapse;margin:8px 0;font-size:14px}#doc td,#doc th{border:1px solid rgba(89,225,255,.2);padding:4px 10px}
 #doc th{color:#59e1ff;font-family:'Chakra Petch',sans-serif;letter-spacing:.06em}
 #doc img{display:block;max-width:100%;max-height:640px;margin:6px auto;border:1px solid rgba(89,225,255,.25)}
+#holo header,#doc header{cursor:move}
+#dock{position:absolute;left:0;top:60px;width:100%;display:none;justify-content:center;gap:10px;pointer-events:none}
+#dock.on{display:flex}
+#dock .k{min-width:120px;padding:12px 18px;text-align:center;background:rgba(4,10,26,.9);border:1px solid #59e1ff;font:600 14px "Chakra Petch",sans-serif;letter-spacing:.2em;color:#59e1ff}
+#dock .k small{display:block;margin-top:3px;font:500 9px "JetBrains Mono",monospace;letter-spacing:.16em;color:rgba(89,225,255,.7)}
+#dock .k.no{opacity:.35}
+#dock .k.hot{opacity:1;border-color:#e0254b;background:rgba(224,37,75,.35);color:#fff}
+#dock .k.hot small{color:#fff}
+#holo.drag,#doc.drag{opacity:.62}
+#holo.droptgt,#doc.droptgt{border-color:#e0254b;outline:2px solid #e0254b;outline-offset:-1px}
 </style>
 </head>
 <body>
-<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div><div id="holoSend"><button data-t="stl">STL</button><button data-t="step">STEP</button><button data-t="tv">TV</button></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section></div></div>
+<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div><div id="holoSend"><button data-t="stl">STL</button><button data-t="step">STEP</button><button data-t="tv">TV</button></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section><div id="dock"></div></div></div>
 <script>
 (()=>{
 const H=900,TAU=Math.PI*2;let W=1600;
@@ -119,6 +129,7 @@ const S={status:'CONNECTING',level:0,name:'VORTIS',mark:'',place:'',
  hands:{count:0,gesture:'',score:0,points:null,pinch:0,mode:'hud'},pointer:null,card:null,toast:null,doc:null,scroll:null,
  menu:['INVENTOR','TV','PHONE','CAMERA','HACKATHONS','VIEW','MEMORY']};
 let send=()=>{};
+const DRAG={kind:'',el:null,ox:0,oy:0,sx:0,sy:0,cx:0,cy:0,hot:null,moved:false,px:0,py:0,keys:null,l0:'',t0:''};
 const CAM={on:false,img:null,stream:null,video:null,cv:null,timer:0,busy:false},CAM_OK=!location.protocol.startsWith('http');
 let lastToast='',lastScroll='',docKey='',panelsDirty=true;
 const PANEL_KEYS=new Set(['sys','log','devices','models','tasks','name','mark','place','menu','menu_app']);
@@ -201,7 +212,7 @@ const R={
   this.deb=Array.from({length:40},()=>this.spawn(true));
   const z=()=>({d:Array(60).fill(0)});
   this.s={cpu:z(),ram:z(),net:z(),up:z()};this.netMax=1;
-  this.menu=null;this.rainO=0;this.boost=0;this.spin=0;this.pace=1;this.lvl=0;this.panelsT=0;this.camT=0;this.camNew=false;
+  this.menu=null;this.rainO=0;this.boost=0;this.spin=0;this.pace=1;this.lvl=0;this.panelsT=0;this.camT=0;this.camNew=false;this.cardOld=null;
  },
  build(){
   const cx=W/2,cy=440;
@@ -307,11 +318,15 @@ const R={
   if(LOW){onto(this.base,()=>{g.clearRect(0,0,W,H);this.backdrop();g.drawImage(this.ring,W/2-400,CYR-400,800,800);g.drawImage(this.panels,0,0,W,H);});this.base.onfrozen=()=>{this.dirtyCols=true;};freeze(this.base);this.dirtyCols=true;}
   else onto(bgC,()=>{g.clearRect(0,0,W,H);this.backdrop();});
  },
- card(){const c=S.card;if(!c||S.doc)return;const rows=(c.rows||[]).slice(0,6);const w=740,x=W/2-w/2,hh=78+rows.length*34,y=830-hh;
+ cardRect(){const c=S.card;if(!c||S.doc)return null;const w=740,hh=78+Math.min(6,(c.rows||[]).length)*34;let x=W/2-w/2+DRAG.cx,y=830-hh+DRAG.cy;if(DRAG.kind==='list'){x=P.x-DRAG.ox;y=P.y-DRAG.oy;}return[x,y,w,hh];},
+ card(){const c=S.card,cr=this.cardRect();if(!cr)return;const rows=(c.rows||[]).slice(0,6);const [x,y,w,hh]=cr;
   panel(x,y,w,hh,CR,c.title||'',{tag:c.tag||'',fill:'rgba(3,8,22,.93)'});
+  if(DRAG.hot==='card:list'){g.lineWidth=2;g.strokeStyle=CR;g.strokeRect(x,y,w,hh);}
   rows.forEach((r,i)=>{const yy=y+68+i*34;txt(String(r[0]||''),x+22,yy,{s:13,w:600,f:FD,ls:1,c:FG});txt(String(r[1]||''),x+w-22,yy,{s:11,w:700,a:'right',c:i===0?CR:CY});if(r[2])txt(String(r[2]),x+22,yy+14,{s:9,c:rgba(SIL,.6)});if(typeof r[3]==='number')bar(x+w-180,yy+9,158,2,r[3],i===0?CR:CY,.1);});
  },
  regions(){const cx=W/2,R0=[[cx-545,0,1090,H],[W-262,0,262,54],[16,2,56,50],[W-318,328,296,272]];
+  const cr=this.cardRect(),nr=cr&&(DRAG.kind==='list'||DRAG.cx||DRAG.cy)?[Math.floor(cr[0])-3,Math.floor(cr[1])-3,Math.ceil(cr[2])+6,Math.ceil(cr[3])+6]:null;
+  if(this.cardOld&&(!nr||nr.join()!==this.cardOld.join()))R0.push(this.cardOld);if(nr)R0.push(nr);this.cardOld=nr;
   if(this.full){this.full=false;this.dirtyCols=false;return[[0,0,W,H]];}
   if(this.dirtyCols){this.dirtyCols=false;R0.push([0,0,W,58],[0,58,cx-545,H],[cx+545,58,W-cx-545,H]);}
   const pr=P.inside?[P.x-175,P.y-175,350,350]:null;if(this.prevP)R0.push(this.prevP);if(pr)R0.push(pr);this.prevP=pr;return R0;},
@@ -553,6 +568,59 @@ apply=function(s){
  if(h.ver&&h.ver!==HL.ver){HL.ver=h.ver;fetchMesh();}
  if(h.open!==undefined&&h.open!==HL.vis)show(!!h.open);
 };
+})();
+(function(){
+const DOCK=[{id:'tv',label:'TV',sub:'SHOW',ok:k=>true},{id:'stl',label:'STL',sub:'EXPORT',ok:k=>k==='holo'},{id:'step',label:'STEP',sub:'EXPORT',ok:k=>k==='holo'},{id:'phone',label:'PHONE',sub:'MIRROR',ok:k=>true}];
+const dock=$('dock'),holoEl=$('holo');
+const keys=DOCK.map(d=>{const b=document.createElement('div');b.className='k';b.innerHTML=d.label+'<small>'+d.sub+'</small>';dock.append(b);return b;});
+function inR(r,x,y){return x>=r[0]&&x<=r[0]+r[2]&&y>=r[1]&&y<=r[1]+r[3];}
+function elR(e){return[e.offsetLeft,e.offsetTop,e.offsetWidth,e.offsetHeight];}
+function under(){const r=stg.getBoundingClientRect();return document.elementFromPoint(P.x*view.c+view.ox+r.left,P.y*view.c+r.top);}
+function nameOf(k){if(k==='holo')return'PART';if(k==='doc')return(($('docTitle').textContent||'DOCUMENT').toUpperCase()).slice(0,28);return((S.card&&S.card.title)||'LIST').toUpperCase().slice(0,28);}
+function paint(){const m=DRAG.hot||'';keys.forEach((b,i)=>b.classList.toggle('hot',m==='dock:'+DOCK[i].id));holoEl.classList.toggle('droptgt',m==='card:holo');docEl.classList.toggle('droptgt',m==='card:doc');}
+function hit(){let h=null;
+ for(let i=0;i<DOCK.length&&!h;i++)if(inR(DRAG.keys[i],P.x,P.y))h='dock:'+DOCK[i].id;
+ if(!h)for(const k of['holo','doc','list']){if(k===DRAG.kind)continue;const r=k==='holo'?(holoEl.classList.contains('on')?elR(holoEl):null):k==='doc'?(S.doc&&docEl.classList.contains('on')?elR(docEl):null):R.cardRect();if(r&&inR(r,P.x,P.y)){h='card:'+k;break;}}
+ if(h!==DRAG.hot){DRAG.hot=h;paint();}}
+function lift(){DRAG.moved=true;if(DRAG.el)DRAG.el.classList.add('drag');keys.forEach((b,i)=>b.classList.toggle('no',!DOCK[i].ok(DRAG.kind)));dock.classList.add('on');DRAG.keys=keys.map(b=>[dock.offsetLeft+b.offsetLeft,dock.offsetTop+b.offsetTop,b.offsetWidth,b.offsetHeight]);}
+function loop(){
+ if(!DRAG.kind)return;
+ if(!DRAG.moved&&Math.hypot(P.x-DRAG.px,P.y-DRAG.py)>=4)lift();
+ if(DRAG.moved){if(DRAG.el){DRAG.el.style.left=(P.x-DRAG.ox)+'px';DRAG.el.style.top=(P.y-DRAG.oy)+'px';}hit();}
+ requestAnimationFrame(loop);}
+function begin(kind){
+ DRAG.kind=kind;DRAG.moved=false;DRAG.px=P.x;DRAG.py=P.y;DRAG.hot=null;DRAG.keys=null;
+ if(kind==='list'){const r=R.cardRect();DRAG.el=null;DRAG.ox=P.x-r[0];DRAG.oy=P.y-r[1];}
+ else{const el=kind==='holo'?holoEl:docEl;DRAG.el=el;DRAG.l0=el.style.left;DRAG.t0=el.style.top;DRAG.ox=P.x-el.offsetLeft;DRAG.oy=P.y-el.offsetTop;}
+ requestAnimationFrame(loop);}
+function finish(){
+ const k=DRAG.kind,el=DRAG.el,h=DRAG.hot,moved=DRAG.moved;let snap=!moved;
+ if(moved&&h){
+  if(h.startsWith('dock:')){const d=DOCK.find(x=>'dock:'+x.id===h);
+   if(!d.ok(k))toast('ONLY A PART CAN BE EXPORTED');
+   else{send({type:'card_drop',card:k,target:d.id});toast(nameOf(k)+' → '+d.label);}}
+  else{send({type:'card_drop',card:k,target:h});toast(nameOf(k)+' → '+nameOf(h.slice(5)));}
+  snap=true;}
+ if(k==='list'&&moved&&!snap){const r=R.cardRect();DRAG.cx=r[0]-(W/2-r[2]/2);DRAG.cy=r[1]-(830-r[3]);}
+ if(el){if(snap){el.style.left=DRAG.l0;el.style.top=DRAG.t0;}el.classList.remove('drag','droptgt');}
+ holoEl.classList.remove('droptgt');docEl.classList.remove('droptgt');
+ keys.forEach(b=>b.classList.remove('hot','no'));dock.classList.remove('on');
+ DRAG.kind='';DRAG.el=null;DRAG.hot=null;}
+function headerDrag(el,kind){el.querySelector('header').addEventListener('pointerdown',e=>{
+ if(e.target.closest('button')||P.src==='hand'||DRAG.kind)return;
+ e.stopPropagation();setP(e);P.inside=true;P.down=true;try{e.currentTarget.setPointerCapture(e.pointerId);}catch(_){}begin(kind);});}
+headerDrag(holoEl,'holo');headerDrag(docEl,'doc');
+const d1=R.down.bind(R),u1=R.up.bind(R);
+R.down=function(){
+ if(DRAG.kind)return;
+ const u=under(),skip=u&&u.closest('button,a');
+ if(u&&!skip){
+  if(u.closest('#holo header')){begin('holo');return;}
+  if(P.src==='hand'&&u.closest('#doc')){begin('doc');return;}
+  const cr=R.cardRect();
+  if(cr&&!u.closest('#holo,#doc')&&inR(cr,P.x,P.y)){begin('list');return;}}
+ d1();};
+R.up=function(){if(DRAG.kind){finish();return;}u1();};
 })();
 })();
 </script>

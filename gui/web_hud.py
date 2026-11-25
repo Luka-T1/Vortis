@@ -649,6 +649,51 @@ def _resize(axis, value) -> None:
     STATE.toast(service().run("resize", {"axis": axis, "value": value}).upper()[:60])
 
 
+DROP_HANDLERS: dict = {}
+
+
+def _phone_open(win) -> None:
+    from core.hud_mirror import mirror
+
+    STATE.update(card={"title": "PHONE / TV", "tag": "",
+                       "rows": [[mirror().url(), "", ""]]})
+    win._open_remote()
+
+
+def _phone(win, card: str) -> None:
+    from core import confirm
+    from core.hud_mirror import mirror
+
+    name = {"holo": "part", "doc": "document"}.get(card, "list")
+
+    def run() -> str:
+        if card == "doc" and _LAST.get("doc"):
+            STATE.update(doc=_LAST["doc"])
+        win._web_action_sig.emit({"type": "phone_open"})
+        return "Mirrored to the phone."
+
+    confirm.request("hud_phone", "MIRROR TO PHONE",
+                    f"Show the {name} on the phone at {mirror().url()}", run)
+    STATE.toast("CONFIRM ON SCREEN")
+
+
+def _drop(win, card: str, target: str) -> None:
+    handler = DROP_HANDLERS.get((card, target)) or DROP_HANDLERS.get(("*", target))
+    try:
+        if handler:
+            handler(win, card)
+        elif card == "holo" and target in ("tv", "stl", "step"):
+            _send(target)
+        elif target == "tv":
+            _tv()
+        elif target == "phone":
+            _phone(win, card)
+        else:
+            STATE.toast("NO ACTION FOR THIS DROP")
+    except Exception as e:
+        STATE.toast(f"DROP: {e}"[:60])
+
+
 def _holo() -> None:
     from core.hud_mirror import access_key
     from core.inventor.service import service
@@ -665,6 +710,12 @@ def on_action(win, payload: dict) -> None:
         return
     if kind == "camera_local":
         BACKDROP.page_cam = bool(payload.get("on"))
+        return
+    if kind == "card_drop":
+        _bg(_drop, win, str(payload.get("card") or ""), str(payload.get("target") or ""))
+        return
+    if kind == "phone_open":
+        _phone_open(win)
         return
     if kind == "listen":
         if win.on_wake_manual and win.wake_get_state and (win.wake_get_state() or {}).get("enabled"):
@@ -725,11 +776,7 @@ def on_action(win, payload: dict) -> None:
     elif item == "TV":
         _bg(_tv)
     elif item == "PHONE":
-        from core.hud_mirror import mirror
-
-        STATE.update(card={"title": "PHONE / TV", "tag": "",
-                           "rows": [[mirror().url(), "", ""]]})
-        win._open_remote()
+        _phone_open(win)
     elif item == "CAMERA":
         camera_backdrop()
     elif item == "HACKATHONS":
