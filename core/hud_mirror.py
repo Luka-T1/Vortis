@@ -56,9 +56,11 @@ class _Handler(BaseHTTPRequestHandler):
         q = parse_qs(urlparse(self.path).query)
         return secrets.compare_digest((q.get("k") or [""])[0], self.key)
 
-    def _send(self, code: int, body: bytes, ctype: str) -> None:
+    def _send(self, code: int, body: bytes, ctype: str, cors: bool = False) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        if cors:
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -73,6 +75,17 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         elif path in ("/events", "/hud/events"):
             self._events()
+        elif path == "/holo/mesh":
+            from core.inventor import mesh
+
+            body = mesh.current()
+            if body:
+                self._send(200, body, "application/json", True)
+            else:
+                self._send(404, b"", "text/plain")
+        elif path == "/vendor/three.min.js":
+            self._send(200, (PAGE.parent / "vendor" / "three.min.js").read_bytes(),
+                       "application/javascript", True)
         elif path.startswith("/img/"):
             f = IMAGES.get(path[5:])
             if f and f.is_file():
