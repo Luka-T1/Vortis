@@ -26,7 +26,12 @@ SYSTEM = (
     "the result, then a line with three dashes, then the details for the screen in Markdown. "
     "Use a table for comparisons and a checklist for steps. Always write in English, whatever language the user speaks. "
     "You may start allowed work applications yourself with launch_app and model parts with inventor; "
-    "never open social media, messengers or mail."
+    "never open social media, messengers or mail. "
+    "For a task with several parts, plan the parts first and finish them in order. "
+    "Never do arithmetic, totals, unit conversions or date differences in your head: run Python "
+    "and use the numbers it prints. For spreadsheets and Word documents use Python with openpyxl "
+    "or python-docx. In the spoken part write numbers, dates and units as a British speaker says "
+    "them, for example 'the 25th of November', '3.5 millimetres', '1,200 euros'."
 )
 
 
