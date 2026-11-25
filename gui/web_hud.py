@@ -505,6 +505,18 @@ def _copilot(op: str, key) -> None:
     STATE.toast(service().run(op, {"id": key}).upper()[:60])
 
 
+def _send(target: str) -> None:
+    if target == "tv":
+        from core import tv
+
+        STATE.toast(tv.show_hud().upper()[:60])
+        return
+    if target in ("stl", "step"):
+        from core.inventor.service import service
+
+        STATE.toast(service().run("export", {"format": target}).upper()[:60])
+
+
 def _resize(axis, value) -> None:
     from core.inventor.service import service
 
@@ -534,6 +546,9 @@ def on_action(win, payload: dict) -> None:
     if kind == "copilot":
         op = "accept" if payload.get("op") == "accept" else "skip"
         _bg(_copilot, op, payload.get("id"))
+        return
+    if kind == "holo_send":
+        _bg(_send, str(payload.get("target") or ""))
         return
     if kind == "holo_resize":
         _bg(_resize, payload.get("axis"), payload.get("value"))
