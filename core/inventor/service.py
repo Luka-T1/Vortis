@@ -135,6 +135,22 @@ class InventorService:
                 pass
             self._advise(app)
             return f"Done: {done}. Check: {ops.describe(info)}."
+        if action == "air_draw":
+            from core import airshape
+
+            shape = p.get("shape") or {}
+            act, q = airshape.to_params(shape, float(p.get("thickness") or 20))
+            if not act:
+                return f"Drawn {airshape.describe(shape)} cannot be modelled as a solid."
+            try:
+                info = ops.summary(app)
+            except Exception:
+                info = None
+            if info is None:
+                self._run(app, "new_part", {})
+            elif info.get("bodies"):
+                q.update(operation="join", on="top")
+            return self._run(app, act, q)
         if action == "holo":
             if not self._refresh_mesh(app):
                 raise ops.ModelError("open a part with a body first")
@@ -179,7 +195,7 @@ class InventorService:
 
     def run(self, action: str, params: Optional[dict] = None) -> str:
         params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
-        launch = action == "new_part"
+        launch = action in ("new_part", "air_draw")
         self._active += 1
         try:
             text = self.worker.call(lambda app: self._run(app, action, params), launch=launch, timeout=120)

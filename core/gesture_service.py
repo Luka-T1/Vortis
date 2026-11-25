@@ -176,6 +176,8 @@ class GestureService:
             side = result.handedness[i][0].category_name if result.handedness and result.handedness[i] else ""
             hands.append((points, top.category_name if top else "None", top.score if top else 0.0, side))
         self._report(hands)
+        if self.router.shape is None:
+            self.router.shape = self._on_shape
         try:
             self.router.feed(hands)
         except Exception as e:
@@ -206,6 +208,20 @@ class GestureService:
                 self.on_action(action, event.gesture)
             except Exception as e:
                 self.log(f"SYS: gesture action {action} failed: {e}")
+
+    def _on_shape(self, shape: dict) -> None:
+        import threading
+
+        from core import airshape
+
+        self.log(f"SYS: air shape {airshape.describe(shape)}")
+
+        def work():
+            from core.inventor.service import service
+
+            self.log(f"SYS: {service().run('air_draw', {'shape': shape})}")
+
+        threading.Thread(target=work, daemon=True, name="air-shape").start()
 
     def _report(self, hands: list) -> None:
         if not self.on_status:
