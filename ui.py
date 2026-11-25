@@ -22,12 +22,8 @@ import psutil
 
 # Before any Qt import: Qt's video backend prints signed stream URLs otherwise.
 os.environ.setdefault("QT_LOGGING_RULES", "qt.multimedia.*=false")
-if sys.platform == "win32":
-    _flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-    for _f in ("--ignore-gpu-blocklist", "--disable-gpu-compositing"):
-        if _f not in _flags:
-            _flags += " " + _f
-    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = _flags.strip()
+if sys.platform == "win32" and "--ignore-gpu-blocklist" not in os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", ""):
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " --ignore-gpu-blocklist").strip()
 
 from PyQt6.QtWidgets import QApplication
 
