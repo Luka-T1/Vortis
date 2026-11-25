@@ -68,7 +68,23 @@ def _prompt(language: str, drafts: bool) -> str:
         parts.append("User profile:\n" + profile.load())
     if priorities:
         parts.append("Priorities list:\n" + priorities[:3000])
+    extras = _extras()
+    if extras:
+        parts.append("Add a short heading Personal with these facts, as given:\n" + extras)
     return "\n\n".join(parts)
+
+
+def _extras() -> str:
+    lines = []
+    for name in ("srs", "shopping", "health"):
+        try:
+            mod = __import__(f"core.{name}", fromlist=["brief_line"])
+            line = mod.brief_line()
+        except Exception:
+            line = ""
+        if line:
+            lines.append("- " + line)
+    return "\n".join(lines)
 
 
 def _claude() -> str | None:
