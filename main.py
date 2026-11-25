@@ -1526,7 +1526,8 @@ class JarvisLive:
             f"[IDENTITY]\n"
             f"Your name is {self._asst_name}. "
             f"Always refer to yourself as {self._asst_name}.\n"
-            f"{_addr}\n\n"
+            f"{_addr}\n"
+            f"VOICE: Speak only English, in a calm, dry, refined British accent (Received Pronunciation), like the film J.A.R.V.I.S. Keep replies short and composed. If the user speaks another language, understand it and still answer in English.\n\n"
         )
 
         # Everything the model is told about *itself* is derived here, not
