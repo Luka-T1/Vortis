@@ -88,7 +88,12 @@ async function rpc(message) {
     const result = new Promise((resolve) => waiting.set(callId, resolve));
     emit({ id: turn, event: "call", call_id: callId, name: message.params?.name, args: message.params?.arguments ?? {} });
     const outcome = await result;
-    return { content: [{ type: "text", text: outcome.content ?? "" }], isError: Boolean(outcome.error) };
+    const raw = String(outcome.content ?? "");
+    const shot = /^@@image:([\w/+.-]+);([A-Za-z0-9+/=]+)\n?/.exec(raw);
+    const content = shot
+      ? [{ type: "image", data: shot[2], mimeType: shot[1] }, { type: "text", text: raw.slice(shot[0].length) || "Screenshot" }]
+      : [{ type: "text", text: raw }];
+    return { content, isError: Boolean(outcome.error) };
   }
   if (message.method === "ping") return {};
   return null;
