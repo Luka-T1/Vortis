@@ -64,7 +64,7 @@ class RadarTest(unittest.TestCase):
     def test_describe(self):
         text = hk.describe([{"title": "A", "source": "Devpost", "score": 90, "deadline": time.time() + 86400,
                              "prize_usd": 1000, "reasons": ["agents"], "url": "u"}])
-        self.assertIn("ocena 90", text)
+        self.assertIn("score 90", text)
 
 
 if __name__ == "__main__":

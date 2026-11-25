@@ -33,7 +33,7 @@ def expr(value: Any, unit: str = "mm") -> str:
         return f"{float(value):g} {unit}"
     text = str(value or "").strip()
     if not text:
-        raise ModelError("nedostaje mera")
+        raise ModelError("missing dimension")
     try:
         return f"{float(text.replace(',', '.')):g} {unit}"
     except ValueError:
@@ -44,13 +44,13 @@ def cm(mm: Any) -> float:
     try:
         return float(str(mm).replace(",", ".")) / 10.0
     except ValueError as e:
-        raise ModelError(f"mera '{mm}' nije broj") from e
+        raise ModelError(f"dimension '{mm}' is not a number") from e
 
 
 def part(app):
     doc = app.ActiveDocument
     if doc is None or doc.DocumentType != PART_DOCUMENT:
-        raise ModelError("nema otvorenog dela (.ipt); reci 'novi deo'")
+        raise ModelError("no open part (.ipt); say 'new part'")
     return doc, doc.ComponentDefinition
 
 
@@ -91,7 +91,7 @@ def new_part(app, name: str = "") -> str:
             doc.DisplayName = name
         except Exception:
             pass
-    return "novi deo"
+    return "new part"
 
 
 def bounds(cd) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
@@ -113,7 +113,7 @@ def sketch_plane(cd, plane: str = "xy", offset_mm: Any = 0, on: str = ""):
         on, plane = plane, {"top": "xy", "bottom": "xy", "front": "xz", "back": "xz",
                             "left": "yz", "right": "yz"}[plane]
     if plane not in PLANES:
-        raise ModelError(f"ravan '{plane}' ne postoji; koristi xy, xz, yz, top, bottom")
+        raise ModelError(f"plane '{plane}' does not exist; use xy, xz, yz, top, bottom")
     base = cd.WorkPlanes.Item(PLANES[plane])
     offset = cm(offset_mm or 0)
     if on and has_body(cd):
@@ -143,7 +143,7 @@ def draw(app, sk, shape: str, p: dict) -> None:
     elif shape == "polygon":
         sides = int(p.get("sides") or 6)
         if not 3 <= sides <= 64:
-            raise ModelError("mnogougao ima od 3 do 64 stranice")
+            raise ModelError("a polygon has 3 to 64 sides")
         r = cm(p["diameter"]) / 2
         tg = app.TransientGeometry
         c = _point(app, cx, cy)
@@ -155,7 +155,7 @@ def draw(app, sk, shape: str, p: dict) -> None:
         x, y = cm(cx), cm(cy)
         a, b = x - length / 2 + r, x + length / 2 - r
         if b <= a:
-            raise ModelError("žleb mora biti duži nego što je širok")
+            raise ModelError("a slot must be longer than it is wide")
         lines = sk.SketchLines
         top = lines.AddByTwoPoints(tg.CreatePoint2d(a, y + r), tg.CreatePoint2d(b, y + r))
         bot = lines.AddByTwoPoints(tg.CreatePoint2d(b, y - r), tg.CreatePoint2d(a, y - r))
@@ -163,7 +163,7 @@ def draw(app, sk, shape: str, p: dict) -> None:
         arcs.AddByCenterStartEndPoint(tg.CreatePoint2d(b, y), top.EndSketchPoint, bot.StartSketchPoint, False)
         arcs.AddByCenterStartEndPoint(tg.CreatePoint2d(a, y), bot.EndSketchPoint, top.StartSketchPoint, False)
     else:
-        raise ModelError(f"oblik '{shape}' ne postoji")
+        raise ModelError(f"shape '{shape}' does not exist")
 
 
 def extrude(app, shape: str, p: dict) -> str:
@@ -171,10 +171,10 @@ def extrude(app, shape: str, p: dict) -> str:
     body = has_body(cd)
     op_name = str(p.get("operation") or ("join" if body else "new_body")).lower()
     if op_name not in OPERATIONS:
-        raise ModelError(f"operacija '{op_name}' ne postoji")
+        raise ModelError(f"operation '{op_name}' does not exist")
     if not body:
         if op_name in ("cut", "intersect"):
-            raise ModelError("nema tela za sečenje")
+            raise ModelError("no body to cut")
         op_name = "new_body"
     through = str(p.get("distance", "")).lower() in ("through", "kroz", "all", "through_all")
     on = str(p.get("on") or "").lower()
@@ -194,8 +194,8 @@ def extrude(app, shape: str, p: dict) -> str:
         else:
             definition.SetDistanceExtent(expr(p.get("distance")), direction)
         feats.Add(definition)
-    what = {"join": "dodato", "cut": "isečeno", "new_body": "novo telo", "intersect": "presek"}[op_name]
-    size = "kroz ceo deo" if through else expr(p.get("distance"))
+    what = {"join": "joined", "cut": "cut", "new_body": "new body", "intersect": "intersected"}[op_name]
+    size = "through all" if through else expr(p.get("distance"))
     return f"{shape} {what}, {size}"
 
 
@@ -216,7 +216,7 @@ def revolve(app, p: dict) -> str:
             feats.AddFull(profile, axis, op)
         else:
             feats.AddByAngle(profile, axis, expr(angle, "deg"), POSITIVE, op)
-    return "rotaciono telo"
+    return "revolved body"
 
 
 def _edges(app, cd, which: str):
@@ -239,34 +239,34 @@ def _edges(app, cd, which: str):
         if pick:
             coll.Add(e)
     if coll.Count == 0:
-        raise ModelError(f"nema ivica '{which}'")
+        raise ModelError(f"no '{which}' edges")
     return coll
 
 
 def fillet(app, p: dict) -> str:
     doc, cd = part(app)
     if not has_body(cd):
-        raise ModelError("nema tela")
+        raise ModelError("no body")
     with Transaction(app, doc, "fillet"):
         edges = _edges(app, cd, p.get("edges"))
         cd.Features.FilletFeatures.AddSimple(edges, expr(p["radius"]))
-    return f"zaobljeno {expr(p['radius'])}, {edges.Count} ivica"
+    return f"fillet {expr(p['radius'])}, {edges.Count} edges"
 
 
 def chamfer(app, p: dict) -> str:
     doc, cd = part(app)
     if not has_body(cd):
-        raise ModelError("nema tela")
+        raise ModelError("no body")
     with Transaction(app, doc, "chamfer"):
         edges = _edges(app, cd, p.get("edges"))
         cd.Features.ChamferFeatures.AddUsingDistance(edges, expr(p["distance"]))
-    return f"oboreno {expr(p['distance'])}, {edges.Count} ivica"
+    return f"chamfer {expr(p['distance'])}, {edges.Count} edges"
 
 
 def shell(app, p: dict) -> str:
     doc, cd = part(app)
     if not has_body(cd):
-        raise ModelError("nema tela")
+        raise ModelError("no body")
     open_face = (p.get("open") or "top").lower()
     with Transaction(app, doc, "shell"):
         body = cd.SurfaceBodies.Item(1)
@@ -282,13 +282,13 @@ def shell(app, p: dict) -> str:
         feats = cd.Features.ShellFeatures
         definition = feats.CreateShellDefinition(faces, expr(p["thickness"]), SHELL_INSIDE)
         feats.Add(definition)
-    return f"ljuska {expr(p['thickness'])}"
+    return f"shell {expr(p['thickness'])}"
 
 
 def _last_feature(cd):
     feats = cd.Features
     if feats.Count == 0:
-        raise ModelError("nema karakteristike za ponavljanje")
+        raise ModelError("no feature to pattern")
     return feats.Item(feats.Count)
 
 
@@ -296,7 +296,7 @@ def pattern(app, p: dict) -> str:
     doc, cd = part(app)
     count = int(p.get("count") or 0)
     if count < 2:
-        raise ModelError("broj ponavljanja mora biti bar 2")
+        raise ModelError("count must be at least 2")
     with Transaction(app, doc, "pattern"):
         parents = app.TransientObjects.CreateObjectCollection()
         parents.Add(_last_feature(cd))
@@ -304,28 +304,28 @@ def pattern(app, p: dict) -> str:
             axis = cd.WorkAxes.Item(3)
             cd.Features.CircularPatternFeatures.Add(parents, axis, True, count,
                                                     expr(p.get("angle", 360), "deg"), True)
-            return f"kružni niz, {count} kom"
+            return f"circular pattern, {count} pcs"
         axis = cd.WorkAxes.Item(1 if (p.get("axis") or "x") == "x" else 2)
         cd.Features.RectangularPatternFeatures.Add(parents, axis, True, count, expr(p["spacing"]))
-    return f"pravolinijski niz, {count} kom"
+    return f"rectangular pattern, {count} pcs"
 
 
 def set_parameter(app, p: dict) -> str:
     doc, cd = part(app)
     name = str(p.get("name") or "").strip()
     if not _NAME.match(name):
-        raise ModelError("ime parametra: slova, brojevi i _")
+        raise ModelError("parameter name: letters, digits and _")
     value = expr(p.get("value"))
     params = cd.Parameters
     with Transaction(app, doc, f"param {name}"):
         try:
             params.Item(name).Expression = value
-            verb = "promenjen"
+            verb = "changed"
         except Exception:
             params.UserParameters.AddByExpression(name, value, "mm")
-            verb = "dodat"
+            verb = "added"
         doc.Update()
-    return f"parametar {name} = {value} {verb}"
+    return f"parameter {name} = {value} {verb}"
 
 
 def list_parameters(app) -> list[tuple[str, str]]:
@@ -344,7 +344,7 @@ def undo(app, steps: int = 1) -> str:
             app.TransactionManager.UndoTransaction()
         except Exception:
             app.CommandManager.ControlDefinitions.Item("AppUndoCmd").Execute()
-    return "vraćeno"
+    return "undone"
 
 
 def redo(app, steps: int = 1) -> str:
@@ -353,28 +353,28 @@ def redo(app, steps: int = 1) -> str:
             app.TransactionManager.RedoTransaction()
         except Exception:
             app.CommandManager.ControlDefinitions.Item("AppRedoCmd").Execute()
-    return "ponovljeno"
+    return "redone"
 
 
 def save(app, path: str = "") -> str:
     doc = app.ActiveDocument
     if doc is None:
-        raise ModelError("nema otvorenog dokumenta")
+        raise ModelError("no open document")
     if path:
         doc.SaveAs(path, False)
     elif doc.FullFileName:
         doc.Save()
     else:
-        raise ModelError("deo još nema ime; reci gde da ga sačuvam")
-    return f"sačuvano {doc.FullFileName}"
+        raise ModelError("the part has no name yet; say where to save it")
+    return f"saved {doc.FullFileName}"
 
 
 def export(app, path: str) -> str:
     doc = app.ActiveDocument
     if doc is None:
-        raise ModelError("nema otvorenog dokumenta")
+        raise ModelError("no open document")
     doc.SaveAs(path, True)
-    return f"izvezeno {path}"
+    return f"exported {path}"
 
 
 def summary(app) -> dict:
@@ -393,13 +393,13 @@ def summary(app) -> dict:
 
 
 def describe(info: dict) -> str:
-    parts = [f"{info.get('features', 0)} karakteristika"]
+    parts = [f"{info.get('features', 0)} features"]
     if info.get("size_mm"):
-        parts.insert(0, "telo " + " × ".join(f"{v:g}" for v in info["size_mm"]) + " mm")
+        parts.insert(0, "body " + " × ".join(f"{v:g}" for v in info["size_mm"]) + " mm")
     if "volume_cm3" in info:
-        parts.append(f"zapremina {info['volume_cm3']:g} cm³")
+        parts.append(f"volume {info['volume_cm3']:g} cm³")
     if "mass_kg" in info:
-        parts.append(f"masa {info['mass_kg']:g} kg")
+        parts.append(f"mass {info['mass_kg']:g} kg")
     return ", ".join(parts)
 
 
@@ -437,7 +437,7 @@ VIEWS = {
 def _cam(app):
     view = app.ActiveView
     if view is None:
-        raise ModelError("nema aktivnog pogleda")
+        raise ModelError("no active view")
     return view, view.Camera
 
 
@@ -449,9 +449,9 @@ def set_view(app, name: str) -> str:
     view, cam = _cam(app)
     if name == "fit":
         view.Fit()
-        return "ceo model u kadru"
+        return "whole model in view"
     if name not in VIEWS:
-        raise ModelError(f"pogled '{name}' ne postoji")
+        raise ModelError(f"view '{name}' does not exist")
     direction, up = VIEWS[name]
     target = _p(cam.Target)
     dist = math.dist(_p(cam.Eye), target) or 50.0
@@ -461,7 +461,7 @@ def set_view(app, name: str) -> str:
     cam.UpVector = tg.CreateUnitVector(*up)
     cam.Apply()
     view.Fit()
-    return f"pogled {name}"
+    return f"view {name}"
 
 
 def move_camera(app, orbit=(0.0, 0.0), pan=(0.0, 0.0), zoom: float = 0.0) -> None:

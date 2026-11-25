@@ -43,7 +43,7 @@ class Presence(QObject):
         tray = QSystemTrayIcon(QIcon(str(ICON)) if ICON.exists() else self.window.windowIcon(), self)
         tray.setToolTip("Vortis")
         menu = QMenu()
-        for label, cmd in (("Prikaži", "show"), ("Spavaj", "sleep"), ("Izađi", "quit")):
+        for label, cmd in (("Show", "show"), ("Sleep", "sleep"), ("Quit", "quit")):
             act = QAction(label, menu)
             act.triggered.connect(lambda _=False, c=cmd: self._handle(c))
             menu.addAction(act)

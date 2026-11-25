@@ -18,7 +18,7 @@ from PyQt6.QtCore import QEvent, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 from core.hud_state import STATE
 
 PAGE = Path(__file__).resolve().parent / "web_hud" / "hud.html"
-MENU = ["INVENTOR", "TV EKRAN", "TELEFON", "HAKATONI", "GRAFIK", "MEMORIJA"]
+MENU = ["INVENTOR", "TV", "PHONE", "HACKATHONS", "VIEW", "MEMORY"]
 
 
 def available() -> bool:
@@ -150,10 +150,10 @@ class Feeder:
 
         whisper = find_spec("faster_whisper") is not None
         return [
-            ["GEMINI LIVE", "razgovor", 1 if live else 0, "AKTIVAN" if live else "ISKLJUČEN", live],
-            ["CLAUDE", "duboko razmišljanje", .85 if claude else 0, "SPREMAN" if claude else "NEMA", pipeline],
-            ["OLLAMA", "brzo, lokalno", .6 if self._ollama else 0, "LOKALNO" if self._ollama else "UGAŠEN", False],
-            ["WHISPER", "bez interneta", .3 if whisper else 0, "REZERVA" if whisper else "NEMA", False],
+            ["GEMINI LIVE", "", 1 if live else 0, "ACTIVE" if live else "OFF", live],
+            ["CLAUDE", "", .85 if claude else 0, "READY" if claude else "NONE", pipeline],
+            ["OLLAMA", "", .6 if self._ollama else 0, "LOCAL" if self._ollama else "OFF", False],
+            ["WHISPER", "", .3 if whisper else 0, "STANDBY" if whisper else "NONE", False],
         ]
 
     def devices(self) -> list:
@@ -163,9 +163,9 @@ class Feeder:
         tv_text, tv_ok = tv.status()
         viewers = _MIRROR.viewers if _MIRROR else 0
         return [
-            [f"PC · {platform.node().upper()}", "LOKALNO", True],
+            [f"PC · {platform.node().upper()}", "LOCAL", True],
             ["TV · FOX ANDROID", tv_text, tv_ok],
-            ["TELEFON / EKRANI", f"{viewers} GLEDA" if viewers else "QR U MENIJU", viewers > 0],
+            ["PHONE / SCREENS", f"{viewers} VIEWING" if viewers else "", viewers > 0],
         ]
 
     def tasks(self) -> list:
@@ -195,9 +195,9 @@ class Feeder:
                 if st in ("running", "queued", "scheduled"):
                     b, u = x.get("budget") or {}, x.get("used") or {}
                     prog = min(0.95, (u.get("rounds") or 0) / max(1, b.get("rounds") or 12))
-                    out.append([x.get("title") or "zadatak", "radi" if st == "running" else "čeka", prog])
+                    out.append([x.get("title") or "task", "running" if st == "running" else "queued", prog])
                 elif st == "done" and len(out) < 4:
-                    out.append([x.get("title") or "zadatak", "gotovo", 1])
+                    out.append([x.get("title") or "task", "done", 1])
         except Exception:
             pass
         return out[:4]
@@ -206,10 +206,10 @@ class Feeder:
         hands = STATE.get("hands") or {}
         voice = "GEMINI LIVE" if models[0][4] else "PIPELINE"
         return [
-            ["GLAS", f"{voice} · ELEVENLABS" if cfg.get("tts_engine") == "elevenlabs" else voice],
-            ["MISAO", f"CLAUDE · {models[1][3]}"],
-            ["VID", f"KAMERA · {'RUKA' if hands.get('count') else 'ČEKA'}"],
-            ["MEMORIJA", "PROFIL · LOKALNO"],
+            ["VOICE", f"{voice} · ELEVENLABS" if cfg.get("tts_engine") == "elevenlabs" else voice],
+            ["MIND", f"CLAUDE · {models[1][3]}"],
+            ["VISION", f"CAMERA · {'HAND' if hands.get('count') else 'IDLE'}"],
+            ["MEMORY", "PROFILE · LOCAL"],
         ]
 
     def tick(self) -> None:
@@ -260,7 +260,7 @@ def _image(path: str, title: str) -> None:
     name = Path(path).name
     m = mirror()
     ref = m.publish(path)
-    show_doc(title or name, tag="SLIKA", image=ref, file=f"http://127.0.0.1:{m.port}/img/{ref}?k={m.key}")
+    show_doc(title or name, tag="IMAGE", image=ref, file=f"http://127.0.0.1:{m.port}/img/{ref}?k={m.key}")
 
 
 class _Overlay(QObject):
@@ -330,7 +330,7 @@ def attach(win) -> bool:
         footer.hide()
 
     STATE.update(name=win._assistant_name.upper(), menu=MENU,
-                 hint="ŠTIPNI ILI DRŽI KLIK: RADIJALNI MENI · DVOKLIK: SLUŠAJ")
+                 hint="")
     win._log_sig.connect(STATE.log)
     win._state_sig.connect(lambda s: STATE.update(status=str(s)))
     win._hands_sig.connect(lambda n, g, sc, lk: STATE.merge("hands", count=n, gesture=g, score=round(sc, 2)))
@@ -388,7 +388,7 @@ def _tv() -> None:
 def _hackathons() -> None:
     from core import hackathons
 
-    STATE.toast("SKENIRAM HAKATONE")
+    STATE.toast("SCANNING HACKATHONS")
     try:
         hackathons.scan()
     except Exception as e:
@@ -400,7 +400,7 @@ def _hackathons() -> None:
 def _inventor() -> None:
     from core.inventor.service import service
 
-    STATE.toast("INVENTOR · POVEZUJEM")
+    STATE.toast("INVENTOR · CONNECTING")
     STATE.toast(service().ensure_running().upper()[:60])
 
 
@@ -433,19 +433,19 @@ def on_action(win, payload: dict) -> None:
         except Exception:
             pass
         _bg(_inventor)
-    elif item == "TV EKRAN":
+    elif item == "TV":
         _bg(_tv)
-    elif item == "TELEFON":
+    elif item == "PHONE":
         from core.hud_mirror import mirror
 
-        STATE.update(card={"title": "HUD NA TELEFONU", "tag": "ISTA MREŽA",
-                           "rows": [["Otvori na telefonu ili TV-u", "", mirror().url()]]})
+        STATE.update(card={"title": "PHONE / TV", "tag": "",
+                           "rows": [[mirror().url(), "", ""]]})
         win._open_remote()
-    elif item == "HAKATONI":
+    elif item == "HACKATHONS":
         _bg(_hackathons)
-    elif item == "GRAFIK":
+    elif item == "VIEW":
         if not close_doc() and _LAST.get("doc"):
             STATE.update(doc=_LAST["doc"])
-    elif item == "MEMORIJA":
+    elif item == "MEMORY":
         win._swap(win._right_panel, win._cc_right)
         win._cc_right.hide()

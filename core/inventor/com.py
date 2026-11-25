@@ -33,7 +33,7 @@ def _connect(launch: bool):
         app.Visible = True
         return app
     except Exception as e:
-        raise InventorUnavailable(f"Inventor ne može da se pokrene: {e}") from e
+        raise InventorUnavailable(f"Inventor cannot start: {e}") from e
 
 
 class ComWorker:
