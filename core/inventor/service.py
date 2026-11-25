@@ -197,7 +197,8 @@ class InventorService:
 
                 held = STATE.get("holo") or {}
                 STATE.update(holo=dict(held, ver=self.mesh_version, key=access_key(),
-                                       open=held.get("auto", True)))
+                                       open=held.get("auto", True),
+                                       size=self.last.get("size_mm") or held.get("size")))
             STATE.toast(f"INVENTOR · {action.upper().replace('_', ' ')}")
         except Exception:
             pass

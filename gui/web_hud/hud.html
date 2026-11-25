@@ -25,6 +25,10 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 #holo header i{font:500 11px 'JetBrains Mono',monospace;font-style:normal;color:rgba(89,225,255,.6)}
 #holo header button{all:unset;cursor:pointer;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.2em;color:#c9d6e2;padding:4px 10px;border:1px solid rgba(224,37,75,.55)}
 #holo canvas{flex:1;min-height:0;width:100%;display:block}
+#holoDim{position:absolute;left:12px;bottom:12px;display:flex;gap:8px}
+#holoDim .d{cursor:ew-resize;touch-action:none;user-select:none;padding:6px 12px;background:rgba(4,10,26,.82);border:1px solid rgba(89,225,255,.4);font:600 12px "JetBrains Mono",monospace;color:#e6f6ff;min-width:92px}
+#holoDim .d i{font-style:normal;color:#59e1ff;margin-right:6px}
+#holoDim .d small{display:block;font:500 9px "JetBrains Mono",monospace;color:rgba(89,225,255,.7);height:11px}
 #holoCo{position:absolute;right:12px;top:54px;width:250px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 #holoCo .c{pointer-events:auto;background:rgba(4,10,26,.82);border:1px solid rgba(89,225,255,.3);border-left:3px solid #e0254b;padding:9px 11px}
 #holoCo b{display:block;font:600 12px "Chakra Petch",sans-serif;letter-spacing:.08em;color:#e6f6ff}
@@ -60,7 +64,7 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 </style>
 </head>
 <body>
-<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section></div></div>
+<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section></div></div>
 <script>
 (()=>{
 const H=900,TAU=Math.PI*2;let W=1600;
@@ -469,6 +473,16 @@ function frame(t){
 }
 requestAnimationFrame(frame);
 function show(on){HL.vis=on;el.classList.toggle('on',on);}
+const dimBox=document.getElementById('holoDim');let dimSig='',dimDrag=null;
+function stdSize(v){const st=v<10?.5:v<50?1:v<200?5:10;return Math.round(v/st)*st;}
+function renderDim(size){const j=JSON.stringify(size||[]);if(dimDrag||j===dimSig)return;dimSig=j;dimBox.textContent='';
+ if(!size||size.length!==3)return;['x','y','z'].forEach((ax,i)=>{const d=document.createElement('div');d.className='d';
+  d.innerHTML='<i>'+ax.toUpperCase()+'</i><span></span><small></small>';d.children[1].textContent=size[i]+' mm';
+  d.addEventListener('pointerdown',e=>{e.stopPropagation();dimDrag={ax,i,x:e.clientX,v0:size[i],v:size[i],d};d.setPointerCapture(e.pointerId);});
+  d.addEventListener('pointermove',e=>{if(!dimDrag||dimDrag.d!==d)return;let v=Math.max(1,dimDrag.v0*(1+(e.clientX-dimDrag.x)/220));const s=stdSize(v);
+   const snap=Math.abs(s-v)<=.03*v;dimDrag.v=snap?s:Math.round(v*10)/10;d.children[1].textContent=dimDrag.v+' mm';d.children[2].textContent=snap?'STANDARD SIZE':'';});
+  const end=()=>{const g=dimDrag;dimDrag=null;if(g&&Math.abs(g.v-g.v0)>=.1){send({type:'holo_resize',axis:g.ax,value:g.v});info.textContent='WORKING';}dimSig='';};
+  d.addEventListener('pointerup',end);d.addEventListener('pointercancel',end);dimBox.append(d);});}
 const coBox=document.getElementById('holoCo');let coSig='';
 function renderCo(list){const j=JSON.stringify(list||[]);if(j===coSig)return;coSig=j;coBox.textContent='';
  for(const s of list||[]){const c=document.createElement('div');c.className='c';
@@ -478,7 +492,7 @@ function renderCo(list){const j=JSON.stringify(list||[]);if(j===coSig)return;coS
   if(s.can){const y=document.createElement('button');y.textContent='ACCEPT';y.onclick=()=>send({type:'copilot',op:'accept',id:s.id});a.append(y);}
   const n=document.createElement('button');n.className='s';n.textContent='SKIP';n.onclick=()=>send({type:'copilot',op:'skip',id:s.id});a.append(n);
   c.append(a);coBox.append(c);}}
-function overHolo(){if(!HL.vis||P.src!=='hand'||!P.inside)return false;const r=el.getBoundingClientRect(),sr=stg.getBoundingClientRect();const cx=P.x*view.c+view.ox+sr.left,cy=P.y*view.c+sr.top;const under=document.elementFromPoint(cx,cy);if(under&&under.closest('#holoCo,button'))return false;return cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom;}
+function overHolo(){if(!HL.vis||P.src!=='hand'||!P.inside)return false;const r=el.getBoundingClientRect(),sr=stg.getBoundingClientRect();const cx=P.x*view.c+view.ox+sr.left,cy=P.y*view.c+sr.top;const under=document.elementFromPoint(cx,cy);if(under&&under.closest('#holoCo,#holoDim,button'))return false;return cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom;}
 const d0=R.down.bind(R),u0=R.up.bind(R);
 R.down=function(){if(overHolo()){HL.hand=true;const n=pointerNdc();if(n&&HL.hoverFace)startPull(n.cx,n.cy);return;}d0();};
 R.up=function(){if(HL.hand){HL.hand=false;endPull();return;}u0();};
@@ -491,7 +505,7 @@ document.getElementById('holoClose').addEventListener('click',()=>{show(false);s
 const prev=apply;
 apply=function(s){
  prev(s);
- if(s&&s.copilot)renderCo(s.copilot);const h=s&&s.holo;if(!h)return;
+ if(s&&s.copilot)renderCo(s.copilot);const h=s&&s.holo;if(!h)return;if(h.size)renderDim(h.size);
  if(h.key)HL.key=h.key;
  if(h.ver&&h.ver!==HL.ver){HL.ver=h.ver;fetchMesh();}
  if(h.open!==undefined&&h.open!==HL.vis)show(!!h.open);
