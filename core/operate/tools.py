@@ -88,6 +88,15 @@ DECLARATIONS = [
                          "required": ["target"]},
     },
     {
+        "name": "recall",
+        "description": (
+            "Search earlier conversations between the user and the assistant by key words, "
+            "optionally limited to the last N days."),
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string"}, "days": {"type": "integer"},
+        }, "required": ["query"]},
+    },
+    {
         "name": "screen_look",
         "description": (
             "Read what is on the user's screen: the active app, window title and the list of "
@@ -323,6 +332,12 @@ def open_target(args: dict) -> str:
     return f"Opened {path}"
 
 
+def recall_tool(args: dict) -> str:
+    from core import recall
+
+    return recall.format_rows(recall.search(str(args.get("query", "")), int(args.get("days") or 0)))
+
+
 def screen_look(args: dict) -> str:
     from core import screenview
 
@@ -369,7 +384,7 @@ HANDLERS = {
     "find_files": find_files, "read_file": read_file, "list_dir": list_dir,
     "run_command": run_command, "write_file": write_file, "open_target": open_target,
     "screen_look": screen_look, "screen_click": screen_click, "screen_type": screen_type,
-    "screen_key": screen_key,
+    "screen_key": screen_key, "recall": recall_tool,
 }
 
 
