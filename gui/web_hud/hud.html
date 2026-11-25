@@ -26,6 +26,9 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 #holo header button{all:unset;cursor:pointer;font:600 12px 'Chakra Petch',sans-serif;letter-spacing:.2em;color:#c9d6e2;padding:4px 10px;border:1px solid rgba(224,37,75,.55)}
 #holo canvas{flex:1;min-height:0;width:100%;display:block}
 #holoDim{position:absolute;left:12px;bottom:12px;display:flex;gap:8px}
+#holoSend{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
+#holoSend button{all:unset;cursor:pointer;font:600 11px "Chakra Petch",sans-serif;letter-spacing:.18em;padding:7px 14px;background:rgba(4,10,26,.82);border:1px solid rgba(89,225,255,.5);color:#59e1ff}
+#holoSend button:hover{background:rgba(89,225,255,.18)}
 #holoDim .d{cursor:ew-resize;touch-action:none;user-select:none;padding:6px 12px;background:rgba(4,10,26,.82);border:1px solid rgba(89,225,255,.4);font:600 12px "JetBrains Mono",monospace;color:#e6f6ff;min-width:92px}
 #holoDim .d i{font-style:normal;color:#59e1ff;margin-right:6px}
 #holoDim .d small{display:block;font:500 9px "JetBrains Mono",monospace;color:rgba(89,225,255,.7);height:11px}
@@ -64,7 +67,7 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 </style>
 </head>
 <body>
-<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section></div></div>
+<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div><div id="holoSend"><button data-t="stl">STL</button><button data-t="step">STEP</button><button data-t="tv">TV</button></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section></div></div>
 <script>
 (()=>{
 const H=900,TAU=Math.PI*2;let W=1600;
@@ -501,6 +504,7 @@ el.addEventListener('pointermove',e=>{HL.mx=e.clientX;HL.my=e.clientY;HL.mIn=tru
 el.addEventListener('pointerleave',()=>{HL.mIn=false;});
 el.addEventListener('pointerup',()=>{HL.drag=null;HL.shift=false;el.style.cursor='grab';endPull();});
 el.addEventListener('wheel',e=>{e.preventDefault();HL.dist=Math.max(HL.r*1.2,Math.min(HL.r*8,HL.dist*(1+e.deltaY*.001)));},{passive:false});
+document.getElementById('holoSend').addEventListener('click',e=>{const t=e.target.dataset&&e.target.dataset.t;if(t){send({type:'holo_send',target:t});info.textContent='SENDING';}});
 document.getElementById('holoClose').addEventListener('click',()=>{show(false);send({type:'holo_close'});});
 const prev=apply;
 apply=function(s){
