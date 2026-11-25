@@ -753,6 +753,7 @@ class JarvisLive:
         self._gestures = None
         self._start_gestures()
         self._hackathon_catch_up()
+        self._brief_catch_up()
 
         # ── Wake word ────────────────────────────────────────────────────────
         # _awake gates the mic (see _listen_audio) and the background speakers.
@@ -864,6 +865,18 @@ class JarvisLive:
             save_wake_word_enabled(False)
             self.wake(reason="wake word disabled")
             return "disabled"
+
+    def _brief_catch_up(self) -> None:
+        """Missed the 08:00 brief because the PC was off: give it on the first start before noon."""
+        try:
+            from plugins import morning_brief
+
+            hour = time.localtime().tm_hour
+            today = morning_brief.BRIEFS / f"{time.strftime('%Y-%m-%d')}.md"
+            if 8 <= hour < 12 and not today.exists():
+                threading.Timer(45, self._routine_morning_brief).start()
+        except Exception as e:
+            print(f"[Brief] catch-up skipped: {e}")
 
     def _hackathon_catch_up(self) -> None:
         """The 07:00 scan was missed while the laptop was off: run it now, quietly."""
@@ -1103,9 +1116,21 @@ class JarvisLive:
                             "their language, which new ones fit best and why: "
                             + hackathons.describe(fresh, 3))
 
+    def _routine_morning_brief(self, options: dict | None = None) -> None:
+        from plugins import morning_brief
+
+        options = options or {}
+        threading.Thread(target=morning_brief._work,
+                         args=(options.get("language") or "Serbian",
+                               options.get("drafts", True) is not False, self.ui),
+                         daemon=True, name="morning-brief").start()
+
     def _routine_builtin(self, name: str, options: dict) -> None:
         if name == "hackathon_radar":
             threading.Thread(target=self._routine_hackathons, daemon=True, name="hackathons").start()
+            return
+        if name == "morning_brief":
+            self._routine_morning_brief(options)
             return
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
