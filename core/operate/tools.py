@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from core import confirm
-from core.operate import apps, connectors
+from core.operate import apps, connectors, linked
 
 MAX_OUT = 8000
 HOME = Path.home()
@@ -137,6 +137,7 @@ DECLARATIONS = [
 
 DECLARATIONS += connectors.DECLARATIONS
 DECLARATIONS += apps.DECLARATIONS
+DECLARATIONS += linked.DECLARATIONS
 
 _view = {"last": None}
 
@@ -421,6 +422,7 @@ HANDLERS = {
 
 HANDLERS.update(connectors.HANDLERS)
 HANDLERS.update(apps.HANDLERS)
+HANDLERS.update(linked.HANDLERS)
 
 
 def call(name: str, args: dict) -> str:
