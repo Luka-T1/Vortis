@@ -68,7 +68,8 @@ def make_view(parent=None):
 
         class _DebugPage(QWebEnginePage):
             def javaScriptConsoleMessage(self, level, message, line, source):
-                print(f"[HUDJS] {message}", flush=True)
+                with open(os.path.expanduser("~/.vortis/hudjs.log"), "a", encoding="utf-8") as fh:
+                    fh.write(f"{message}\n")
 
         view.setPage(_DebugPage(view))
     page = view.page()
@@ -92,7 +93,7 @@ def make_view(parent=None):
     url = QUrl.fromLocalFile(str(PAGE))
     if os.environ.get("VORTIS_HUD_DEBUG"):
         url.setQuery("dbg=1")
-        page.renderProcessTerminated.connect(lambda st, code: print(f"[HUDJS] render process terminated {st} {code}", flush=True))
+        page.renderProcessTerminated.connect(lambda st, code: open(os.path.expanduser("~/.vortis/hudjs.log"), "a").write(f"render process terminated {st} {code}\n"))
     view.setUrl(url)
     view._bridge, view._channel = bridge, channel
     return view, bridge
