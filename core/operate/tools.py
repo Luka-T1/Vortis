@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from core import confirm
+from core.operate import connectors
 
 MAX_OUT = 8000
 HOME = Path.home()
@@ -113,6 +114,8 @@ DECLARATIONS = [
                          "required": ["keys"]},
     },
 ]
+
+DECLARATIONS += connectors.DECLARATIONS
 
 _view = {"last": None}
 
@@ -368,6 +371,9 @@ HANDLERS = {
     "screen_look": screen_look, "screen_click": screen_click, "screen_type": screen_type,
     "screen_key": screen_key,
 }
+
+
+HANDLERS.update(connectors.HANDLERS)
 
 
 def call(name: str, args: dict) -> str:
