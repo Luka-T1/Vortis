@@ -19,7 +19,9 @@ from PyQt6.QtCore import QEvent, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 from core.hud_state import STATE
 
 PAGE = Path(__file__).resolve().parent / "web_hud" / "hud.html"
-MENU = ["INVENTOR", "HOLO", "TV", "PHONE", "HACKATHONS", "VIEW", "MEMORY"]
+MENU = ["INVENTOR", "HOLO", "TV", "PHONE", "CAMERA", "HACKATHONS", "VIEW", "MEMORY"]
+CAM_FPS = 10
+CAM_SIZE = (480, 270)
 
 
 def available() -> bool:
@@ -33,6 +35,7 @@ def available() -> bool:
 
 class Bridge(QObject):
     state = pyqtSignal(str)
+    camera = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -77,6 +80,17 @@ def make_view(parent=None):
     s = page.settings()
     s.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
     s.setAttribute(QWebEngineSettings.WebAttribute.ShowScrollBars, False)
+    try:
+        from PyQt6.QtWebEngineCore import QWebEnginePermission
+
+        def _permission(perm):
+            if (perm.permissionType() == QWebEnginePermission.PermissionType.MediaVideoCapture
+                    and perm.origin().scheme() == "file"):
+                perm.grant()
+
+        page.permissionRequested.connect(_permission)
+    except Exception as e:
+        print(f"[HUD] camera permission: {e}")
     f = QFile(":/qtwebchannel/qwebchannel.js")
     if f.open(QIODevice.OpenModeFlag.ReadOnly):
         script = QWebEngineScript()
@@ -161,6 +175,117 @@ def Qt_black():
     from PyQt6.QtGui import QColor
 
     return QColor("#010309")
+
+
+class _TeeCam:
+    def __init__(self, cam, sink):
+        self._cam = cam
+        self._sink = sink
+
+    def read(self):
+        ok, frame = self._cam.read()
+        if ok and self._sink.on:
+            self._sink.frame = frame
+            self._sink.at = time.monotonic()
+        return ok, frame
+
+    def __getattr__(self, name):
+        return getattr(self._cam, name)
+
+
+class Backdrop:
+    def __init__(self):
+        self.on = False
+        self.frame = None
+        self.at = 0.0
+        self.page_cam = False
+        self.emit = None
+        self._started = False
+
+    def install(self, emit) -> None:
+        self.emit = emit
+        if self._started:
+            return
+        self._started = True
+        try:
+            from core.gesture_service import GestureService
+
+            if not getattr(GestureService, "_hud_tee", False):
+                original = GestureService._open_camera
+                sink = self
+
+                def _open_camera(svc):
+                    sink.release_page()
+                    cam = original(svc)
+                    return _TeeCam(cam, sink) if cam is not None else None
+
+                GestureService._open_camera = _open_camera
+                GestureService._hud_tee = True
+        except Exception as e:
+            print(f"[HUD] camera tee: {e}")
+        threading.Thread(target=self._pump, daemon=True, name="hud-cam").start()
+
+    def release_page(self) -> None:
+        if self.page_cam:
+            self.page_cam = False
+            if self.emit:
+                self.emit("release")
+            time.sleep(0.8)
+
+    def _encode(self, frame) -> str:
+        try:
+            import base64
+
+            import cv2
+
+            small = cv2.flip(cv2.resize(frame, CAM_SIZE, interpolation=cv2.INTER_AREA), 1)
+            ok, buf = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 55])
+            if not ok:
+                return ""
+            return "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
+        except Exception:
+            return ""
+
+    def _pump(self) -> None:
+        was = False
+        seen = 0.0
+        last = 0.0
+        idled = False
+        while True:
+            on = bool(STATE.get("camera_backdrop"))
+            if on != was:
+                was = on
+                self.on = on
+                self.frame = None
+                self.at = 0.0
+                seen = 0.0
+                idled = False
+                last = time.monotonic()
+            if not on:
+                time.sleep(0.25)
+                continue
+            now = time.monotonic()
+            frame, at = self.frame, self.at
+            if frame is not None and at != seen:
+                seen, last, idled = at, now, False
+                data = self._encode(frame)
+                if data and self.emit:
+                    self.emit(data)
+            elif not idled and now - last > 1.5:
+                idled = True
+                if self.emit:
+                    self.emit("idle")
+            time.sleep(1.0 / CAM_FPS)
+
+
+BACKDROP = Backdrop()
+
+
+def camera_backdrop(on: bool | None = None) -> str:
+    new = (not bool(STATE.get("camera_backdrop"))) if on is None else bool(on)
+    STATE.update(camera_backdrop=new)
+    STATE.toast("CAMERA BACKDROP " + ("ON" if new else "OFF"))
+    return "Camera backdrop on." if new else "Camera backdrop off."
 
 
 class Feeder:
@@ -409,6 +534,7 @@ def attach(win) -> bool:
     win.hud.setParent(win)
     win.hud.hide()
     win.web_hud = view
+    BACKDROP.install(bridge.camera.emit)
     for w in (win._topbar, win._cc_left, win._cc_right, win._dock):
         w.hide()
     footer = getattr(win, "_footer", None)
@@ -534,6 +660,12 @@ def _holo() -> None:
 
 def on_action(win, payload: dict) -> None:
     kind = payload.get("type")
+    if kind == "camera":
+        camera_backdrop(payload.get("on"))
+        return
+    if kind == "camera_local":
+        BACKDROP.page_cam = bool(payload.get("on"))
+        return
     if kind == "listen":
         if win.on_wake_manual and win.wake_get_state and (win.wake_get_state() or {}).get("enabled"):
             win.on_wake_manual()
@@ -598,6 +730,8 @@ def on_action(win, payload: dict) -> None:
         STATE.update(card={"title": "PHONE / TV", "tag": "",
                            "rows": [[mirror().url(), "", ""]]})
         win._open_remote()
+    elif item == "CAMERA":
+        camera_backdrop()
     elif item == "HACKATHONS":
         _bg(_hackathons)
     elif item == "VIEW":
