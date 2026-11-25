@@ -15,7 +15,8 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 .add{mix-blend-mode:plus-lighter}
 #rain{will-change:transform;background-repeat:repeat;pointer-events:none}
 #glowR{border-radius:50%;background:radial-gradient(closest-side,rgba(224,37,75,1),rgba(224,37,75,0));mix-blend-mode:plus-lighter;opacity:0;will-change:opacity}
-#ui{pointer-events:none}
+#hud{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#ui{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 #doc{position:absolute;display:none;flex-direction:column;pointer-events:auto;cursor:default;
  background:linear-gradient(180deg,rgba(6,16,38,.94),rgba(3,8,22,.95));border:1px solid rgba(89,225,255,.35);
  clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
@@ -43,7 +44,7 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 </style>
 </head>
 <body>
-<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas><canvas id="hud"></canvas><div id="ui"><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">ZATVORI</button></header><div class="body" id="docBody"></div></section></div></div></div>
+<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">ZATVORI</button></header><div class="body" id="docBody"></div></section></div></div>
 <script>
 (()=>{
 const H=900,TAU=Math.PI*2;let W=1600;
@@ -288,11 +289,12 @@ const R={
  }
 };
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let view={c:1,ox:0};
+let view={c:1,ox:0},K=1,OX=0;
 function resize(){const r=stg.getBoundingClientRect();const dpr=window.devicePixelRatio||1;const c=Math.max(1,r.height)/H;
- W=clamp(H*r.width/Math.max(1,r.height),1280,2880);view={c,ox:(r.width-W*c)/2};PX=LOW?c*dpr:Math.min(1.25,c*dpr);
+ W=clamp(H*r.width/Math.max(1,r.height),1280,2880);view={c,ox:(r.width-W*c)/2};PX=LOW?Math.max(1,Math.round(r.height*dpr))/H:Math.min(1.25,c*dpr);
  Object.assign(scene.style,{width:W+'px',height:H+'px',transform:`translate(${view.ox}px,0) scale(${c})`});
- fit(cv,W,H);ui.style.width=W+'px';ui.style.height=H+'px';
+ cv.width=Math.max(1,Math.round(r.width*dpr));cv.height=Math.max(1,Math.round(r.height*dpr));K=cv.height/H;OX=Math.round(view.ox*dpr);
+ Object.assign(ui.style,{width:W+'px',height:H+'px',transform:`translate(${view.ox}px,0) scale(${c})`});
  docEl.style.left=(W/2-470)+'px';docEl.style.top='70px';docEl.style.width='940px';docEl.style.height='760px';
  R.build();}
 let rz=0;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(resize,120);});
@@ -305,9 +307,9 @@ stg.addEventListener('dblclick',()=>send({type:'listen'}));
 R.init();resize();
 let lastTick=0,prev=performance.now();const t0=prev;
 function frame(now){const dt=Math.min(.1,(now-prev)/1000);prev=now;const t=(now-t0)/1000*(reduce?.25:1);if(now-lastTick>1000){lastTick=now;R.tick();}
- if(LOW){g0.setTransform(1,0,0,1,0,0);g0.save();g0.beginPath();const rs=R.regions().map(([x,y,w,h])=>{const x0=Math.max(0,Math.floor(x*PX)),y0=Math.max(0,Math.floor(y*PX)),x1=Math.min(cv.width,Math.ceil((x+w)*PX)),y1=Math.min(cv.height,Math.ceil((y+h)*PX));return[x0,y0,x1-x0,y1-y0];}).filter(r=>r[2]>0&&r[3]>0);
-  for(const r of rs)g0.rect(r[0],r[1],r[2],r[3]);g0.clip();for(const r of rs)g0.drawImage(R.base,r[0],r[1],r[2],r[3],r[0],r[1],r[2],r[3]);g0.setTransform(PX,0,0,PX,0,0);g=g0;R.draw(t,dt);g0.restore();}
- else{gm.setTransform(PX,0,0,PX,-(W/2-MB/2)*PX,-(CYR-MB/2)*PX);gm.clearRect(W/2-MB/2,CYR-MB/2,MB,MB);g0.setTransform(PX,0,0,PX,0,0);g0.clearRect(0,0,W,H);g=g0;R.draw(t,dt);}
+ if(LOW){g0.setTransform(1,0,0,1,0,0);g0.save();g0.beginPath();const rs=R.regions().map(([x,y,w,h])=>{const x0=Math.max(0,Math.floor(x*K)+OX),y0=Math.max(0,Math.floor(y*K)),x1=Math.min(cv.width,Math.ceil((x+w)*K)+OX),y1=Math.min(cv.height,Math.ceil((y+h)*K));return[x0,y0,x1-x0,y1-y0];}).filter(r=>r[2]>0&&r[3]>0);
+  for(const r of rs)g0.rect(r[0],r[1],r[2],r[3]);g0.clip();g0.fillStyle='#010309';for(const r of rs){g0.fillRect(r[0],r[1],r[2],r[3]);g0.drawImage(R.base,r[0]-OX,r[1],r[2],r[3],r[0],r[1],r[2],r[3]);}g0.setTransform(K,0,0,K,OX,0);g=g0;R.draw(t,dt);g0.restore();}
+ else{gm.setTransform(PX,0,0,PX,-(W/2-MB/2)*PX,-(CYR-MB/2)*PX);gm.clearRect(W/2-MB/2,CYR-MB/2,MB,MB);g0.setTransform(1,0,0,1,0,0);g0.clearRect(0,0,cv.width,cv.height);g0.setTransform(K,0,0,K,OX,0);g=g0;R.draw(t,dt);}
  requestAnimationFrame(frame);}
 requestAnimationFrame(frame);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{panelsDirty=true;});
