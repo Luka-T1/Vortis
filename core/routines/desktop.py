@@ -82,6 +82,12 @@ def attach(host, log=print):
                         system=True, quiet=True, options={"language": "Serbian", "drafts": True})
             eng.start()
             _engine = eng
+            try:
+                from core import away
+                away.start(ready=lambda: bool(_engine.host.ready()),
+                           prompt=lambda text: _engine.host.prompt(text), log=log)
+            except Exception as e:
+                log(f"[Away] not started: {e}")
         else:
             _engine.host = host
         return _engine

@@ -51,6 +51,7 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
+from core import hold
 from core.routines import rules as R
 
 KINDS = ("say", "prompt", "task", "builtin")
@@ -319,6 +320,7 @@ class RoutineEngine:
         dt = self.local_dt(now)
         ready = bool(self._host("ready", default=False))
         idle = float(self._host("idle_seconds", default=0.0) or 0.0)
+        held = hold.active()
         for r in self.list():
             if not r["enabled"]:
                 continue
@@ -335,7 +337,7 @@ class RoutineEngine:
                     self._startup_done.add(r["id"])
                     self._log(f"[Routines] '{r['name']}' skipped: the assistant was not ready after start")
             elif t == "idle":
-                if not ready or (r["quiet"] and self.in_quiet(dt)):
+                if not ready or held or (r["quiet"] and self.in_quiet(dt)):
                     continue
                 trig = r["trigger"]
                 if idle < trig["minutes"] * 60:
@@ -361,6 +363,11 @@ class RoutineEngine:
             return
         if late > self.grace(r):
             self._advance(r["id"], dt, note=f"missed by {late / 60:.0f} min")
+            return
+        if r["kind"] in ("say", "prompt") and hold.active():
+            hold.add(r["text"], r["name"])
+            self._log(f"[Routines] '{r['name']}' held for the catch-up")
+            self._advance(r["id"], dt)
             return
         if r["kind"] != "task" and not ready:
             return                                   # wait for the assistant, within grace
