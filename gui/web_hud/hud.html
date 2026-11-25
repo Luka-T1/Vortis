@@ -117,8 +117,9 @@ const S={status:'CONNECTING',level:0,name:'VORTIS',mark:'',place:'',
  sys:{cpu:0,ram:0,cores:[],down:0,up:0,temp:null,battery:null,plugged:true,processes:0,uptime:''},
  log:[],devices:[],models:[],tasks:[],sats:[],caption:'',hint:'',
  hands:{count:0,gesture:'',score:0,points:null,pinch:0,mode:'hud'},pointer:null,card:null,toast:null,doc:null,scroll:null,
- menu:['INVENTOR','TV','PHONE','HACKATHONS','VIEW','MEMORY']};
+ menu:['INVENTOR','TV','PHONE','CAMERA','HACKATHONS','VIEW','MEMORY']};
 let send=()=>{};
+const CAM={on:false,img:null,stream:null,video:null,cv:null,timer:0,busy:false},CAM_OK=!location.protocol.startsWith('http');
 let lastToast='',lastScroll='',docKey='',panelsDirty=true;
 const PANEL_KEYS=new Set(['sys','log','devices','models','tasks','name','mark','place','menu','menu_app']);
 
@@ -152,12 +153,38 @@ docBody.addEventListener('click',e=>{const a=e.target.closest('a');if(a){e.preve
 
 const panelSig={};
 function apply(s){if(!s)return;for(const k in s){if(PANEL_KEYS.has(k)){const j=JSON.stringify(s[k]);if(j!==panelSig[k]){panelSig[k]=j;panelsDirty=true;}}}if(s.hands&&s.hands.mode!==panelSig.mode){panelSig.mode=s.hands.mode;panelsDirty=true;}Object.assign(S,s);
+ if('camera_backdrop' in s&&CAM_OK)camSet(!!s.camera_backdrop);
  if(S.toast&&S.toast.id!==lastToast){lastToast=S.toast.id;toast(S.toast.text);}
  showDoc(S.doc);
  if(S.scroll&&S.scroll.id!==lastScroll){lastScroll=S.scroll.id;docBody.scrollBy({top:S.scroll.dy*docBody.clientHeight*.8,behavior:'smooth'});}
  const p=S.pointer;if(p&&p.on){P.src='hand';P.inside=true;const x=p.x*W,y=p.y*H;P.vx=x-P.x;P.vy=y-P.y;P.x=x;P.y=y;if(p.down&&!P.down){P.down=true;R.down();}else if(!p.down&&P.down){P.down=false;R.up();}}
  else if(P.src==='hand'){P.src='mouse';P.inside=false;if(P.down){P.down=false;R.up();}}}
-window.VORTIS={apply,send:m=>send(m)};
+const CAM_BAD=/tv|android|fox|droidcam|virtual|obs|scrcpy/i;
+function camStop(){if(CAM.timer){clearInterval(CAM.timer);CAM.timer=0;}if(CAM.stream){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;if(CAM.video)CAM.video.srcObject=null;send({type:'camera_local',on:false});}}
+function camSet(on){if(on===CAM.on)return;CAM.on=on;if(!on){camStop();CAM.img=null;R.camNew=true;}}
+function camGet(id){return navigator.mediaDevices.getUserMedia({video:Object.assign({width:{ideal:480},height:{ideal:270},frameRate:{max:10}},id?{deviceId:{exact:id}}:{}),audio:false});}
+function camStart(st){CAM.stream=st;
+ if(!CAM.video){const v=document.createElement('video');v.muted=true;v.playsInline=true;CAM.video=v;CAM.cv=document.createElement('canvas');CAM.cv.width=480;CAM.cv.height=270;}
+ const v=CAM.video,x=CAM.cv.getContext('2d');v.srcObject=st;v.play().catch(()=>{});
+ CAM.timer=setInterval(()=>{if(v.readyState<2||!v.videoWidth)return;const s=Math.max(480/v.videoWidth,270/v.videoHeight),dw=v.videoWidth*s,dh=v.videoHeight*s;x.setTransform(-1,0,0,1,480,0);x.drawImage(v,(480-dw)/2,(270-dh)/2,dw,dh);CAM.img=CAM.cv;R.camNew=true;},100);
+ send({type:'camera_local',on:true});}
+async function camLocal(){
+ if(CAM.stream||CAM.busy||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;CAM.busy=true;
+ try{let st=await camGet();
+  if(CAM_BAD.test(st.getVideoTracks()[0].label||'')){st.getTracks().forEach(t=>t.stop());st=null;
+   const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!CAM_BAD.test(d.label||''));
+   if(ds.length)st=await camGet(ds[0].deviceId);}
+  if(!st){toast('NO PC CAMERA');return;}
+  if(!CAM.on){st.getTracks().forEach(t=>t.stop());return;}
+  camStart(st);
+ }catch(e){toast('CAMERA BUSY');}finally{CAM.busy=false;}}
+function camFrame(d){
+ if(d==='release'){camStop();return;}
+ if(d==='idle'){if(CAM.on&&window.qt&&!CAM.stream)camLocal();return;}
+ if(!CAM.on)return;
+ if(CAM.stream)camStop();
+ const im=new Image();im.src=d;im.decode().then(()=>{if(CAM.on){CAM.img=im;R.camNew=true;}}).catch(()=>{});}
+window.VORTIS={apply,send:m=>send(m),camFrame};
 function wordStatus(){return STATUS[S.status]||S.status||'';}
 
 let PX=1;
@@ -174,15 +201,16 @@ const R={
   this.deb=Array.from({length:40},()=>this.spawn(true));
   const z=()=>({d:Array(60).fill(0)});
   this.s={cpu:z(),ram:z(),net:z(),up:z()};this.netMax=1;
-  this.menu=null;this.rainO=0;this.boost=0;this.spin=0;this.pace=1;this.lvl=0;this.panelsT=0;
+  this.menu=null;this.rainO=0;this.boost=0;this.spin=0;this.pace=1;this.lvl=0;this.panelsT=0;this.camT=0;this.camNew=false;
  },
  build(){
   const cx=W/2,cy=440;
-  this.bgL=onto(LOW?layer(W,H):fit(bgC,W,H),()=>{const gr=g.createRadialGradient(cx,cy,40,cx,cy,Math.max(980,W*.62));gr.addColorStop(0,'#0d2147');gr.addColorStop(.45,'#06112a');gr.addColorStop(1,'#010309');g.fillStyle=gr;g.fillRect(0,0,W,H);
+  this.bgL=onto(layer(W,H),()=>{const gr=g.createRadialGradient(cx,cy,40,cx,cy,Math.max(980,W*.62));gr.addColorStop(0,'#0d2147');gr.addColorStop(.45,'#06112a');gr.addColorStop(1,'#010309');g.fillStyle=gr;g.fillRect(0,0,W,H);
    g.strokeStyle='rgba(89,225,255,.035)';g.lineWidth=1;const s=26,hh=s*Math.sqrt(3);g.beginPath();for(let y=-hh;y<H+hh;y+=hh){for(let x=-s*3;x<W+s*3;x+=s*3){for(const [ox,oy] of [[0,0],[s*1.5,hh/2]]){for(let k=0;k<=6;k++){const a=k/6*TAU;const px=x+ox+Math.cos(a)*s,py=y+oy+Math.sin(a)*s;k?g.lineTo(px,py):g.moveTo(px,py);}}}}g.stroke();
    const n=Math.ceil(W/110)+2;for(let i=0;i<n;i++){const x0=200+i*110;const lg=g.createLinearGradient(x0,0,x0-380,H);lg.addColorStop(0,'rgba(89,225,255,0)');lg.addColorStop(.5,`rgba(89,225,255,${.02+hash(i)*.04})`);lg.addColorStop(1,'rgba(89,225,255,0)');g.strokeStyle=lg;g.lineWidth=1+hash(i+7)*10;g.beginPath();g.moveTo(x0,0);g.lineTo(x0-380,H);g.stroke();}
    g.fillStyle='rgba(0,0,0,.07)';for(let y=0;y<H;y+=3)g.fillRect(0,y,W,1);
    glow(cx,cy,400,VIO,.13);glow(cx,cy,320,CY,.1);});
+  if(!LOW)onto(fit(bgC,W,H),()=>this.backdrop());
   const RS=800;
   this.ring=onto(layer(RS,RS),()=>{const c=RS/2;tickRing(c,c,372,240,3,SIL,.28,20,10,0);});
   onto(this.ring,()=>{const c=RS/2;for(let i=0;i<18;i++){const a0=i/18*TAU,a1=a0+TAU/18-.05;g.beginPath();g.arc(c,c,352,a0,a1);g.arc(c,c,342,a1-.012,a0+.012,true);g.closePath();g.fillStyle=i%6===0?rgba(CR,.55):'rgba(32,48,74,.85)';g.fill();g.strokeStyle=rgba(SIL,.5);g.lineWidth=.8;g.stroke();}});
@@ -268,6 +296,17 @@ const R={
   const lab=h.gesture||'';const sc=+h.score||0;
   [['PINCH',+h.pinch||0],['FIST',lab==='Closed_Fist'?sc:0],['POINT',lab==='Pointing_Up'?sc:0],['PALM',lab==='Open_Palm'?sc:0]].forEach((r,i)=>{const y=544+i*12;txt(r[0],x0+4,y+6,{s:8,c:rgba(SIL,.75),ls:1});bar(x0+90,y,140,5,r[1],i===0?CR:CY);txt(r[1].toFixed(2),x0+268,y+6,{s:8,a:'right',c:FG});});
  },
+ backdrop(){const im=CAM.on&&CAM.img;
+  if(!im){g.drawImage(this.bgL,0,0,W,H);return;}
+  const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height;
+  if(iw&&ih){const s=Math.max(W/iw,H/ih),dw=iw*s,dh=ih*s;g.drawImage(im,(W-dw)/2,(H-dh)/2,dw,dh);}
+  g.fillStyle='rgba(1,3,9,.6)';g.fillRect(0,0,W,H);
+  const gr=g.createRadialGradient(W/2,CYR,60,W/2,CYR,430);gr.addColorStop(0,'rgba(1,3,9,.6)');gr.addColorStop(1,'rgba(1,3,9,0)');g.fillStyle=gr;g.fillRect(W/2-430,CYR-430,860,860);
+ },
+ compose(){this.camNew=false;
+  if(LOW){onto(this.base,()=>{g.clearRect(0,0,W,H);this.backdrop();g.drawImage(this.ring,W/2-400,CYR-400,800,800);g.drawImage(this.panels,0,0,W,H);});this.base.onfrozen=()=>{this.dirtyCols=true;};freeze(this.base);this.dirtyCols=true;}
+  else onto(bgC,()=>{g.clearRect(0,0,W,H);this.backdrop();});
+ },
  card(){const c=S.card;if(!c||S.doc)return;const rows=(c.rows||[]).slice(0,6);const w=740,x=W/2-w/2,hh=78+rows.length*34,y=830-hh;
   panel(x,y,w,hh,CR,c.title||'',{tag:c.tag||'',fill:'rgba(3,8,22,.93)'});
   rows.forEach((r,i)=>{const yy=y+68+i*34;txt(String(r[0]||''),x+22,yy,{s:13,w:600,f:FD,ls:1,c:FG});txt(String(r[1]||''),x+w-22,yy,{s:11,w:700,a:'right',c:i===0?CR:CY});if(r[2])txt(String(r[2]),x+22,yy+14,{s:9,c:rgba(SIL,.6)});if(typeof r[3]==='number')bar(x+w-180,yy+9,158,2,r[3],i===0?CR:CY,.1);});
@@ -284,7 +323,7 @@ const R={
   this.pace=lerp(this.pace,sleeping?.25:1,Math.min(1,dt*2));
   const k=dt*60;
   this.boost=lerp(this.boost,P.down&&!docOpen?1:0,Math.min(1,dt*3));this.spin+=.016*(1+this.boost*2.2+speak*.6)*this.pace*k;const sp=this.spin;
-  if(panelsDirty&&t-this.panelsT>.2){panelsDirty=false;this.panelsT=t;onto(this.panels,()=>this.drawPanels());if(LOW){onto(this.base,()=>{g.clearRect(0,0,W,H);g.drawImage(this.bgL,0,0,W,H);g.drawImage(this.ring,W/2-400,CYR-400,800,800);g.drawImage(this.panels,0,0,W,H);});this.base.onfrozen=()=>{this.dirtyCols=true;};freeze(this.base);this.dirtyCols=true;}}
+  if(panelsDirty&&t-this.panelsT>.2){panelsDirty=false;this.panelsT=t;onto(this.panels,()=>this.drawPanels());if(LOW)this.compose();}else if(this.camNew&&t-this.camT>.08){this.camT=t;this.compose();}
   const rot=this.spin*.18+t*.03*this.pace;const sc=1+.015*speak;const red=st==='SPEAKING';const hA=sleeping?.55:.85+.15*speak;
   if(!LOW){this.rainO=(this.rainO+11*this.pace*k)%(TW*H);rainEl.style.transform=`translate(${-((this.rainO*.38)%TW)}px,${this.rainO%H-H}px)`;
    const E=this.el;E.ring.style.transform=`rotate(${t*.01}rad)`;E.swA.style.transform=`rotate(${sp*.93}rad)`;E.swB.style.transform=`rotate(${sp*2.2}rad)`;
@@ -353,7 +392,7 @@ function frame(now){const dt=Math.min(.1,(now-prev)/1000);prev=now;const t=(now-
  requestAnimationFrame(frame);}
 requestAnimationFrame(frame);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{panelsDirty=true;});
-function connectQt(){new QWebChannel(qt.webChannelTransport,ch=>{const b=ch.objects.vortis;send=m=>b.action(JSON.stringify(m));b.state.connect(s=>{try{apply(JSON.parse(s));}catch(e){}});b.ready();});}
+function connectQt(){new QWebChannel(qt.webChannelTransport,ch=>{const b=ch.objects.vortis;send=m=>b.action(JSON.stringify(m));b.state.connect(s=>{try{apply(JSON.parse(s));}catch(e){}});if(b.camera)b.camera.connect(d=>window.VORTIS.camFrame(d));b.ready();});}
 function connectHttp(){const q=location.search;send=m=>fetch('action'+q,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)}).catch(()=>{});
  let es=null;const open=()=>{es=new EventSource('events'+q);es.onmessage=e=>{try{apply(JSON.parse(e.data));}catch(_){}};es.onerror=()=>{es.close();S.status='OFFLINE';setTimeout(open,3000);};};open();}
 if(window.qt&&qt.webChannelTransport&&window.QWebChannel)connectQt();else if(location.protocol.startsWith('http'))connectHttp();

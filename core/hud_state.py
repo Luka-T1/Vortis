@@ -18,7 +18,7 @@ _PREFIX_SYS = ("SYS:", "ERR:")
 class HudState:
     def __init__(self):
         self._lock = threading.Lock()
-        self._data: dict[str, Any] = {"status": "CONNECTING", "level": 0.0}
+        self._data: dict[str, Any] = {"status": "CONNECTING", "level": 0.0, "camera_backdrop": False}
         self._log: deque = deque(maxlen=12)
         self._version = 0
         self._changed = threading.Condition(self._lock)
