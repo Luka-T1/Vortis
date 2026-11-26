@@ -289,7 +289,9 @@ def _claude():
     from memory.config_manager import get_provider_config
     from providers import registry
 
-    return registry.build("claude_account", get_provider_config("claude_account"))
+    llm = registry.build("claude_account", get_provider_config("claude_account"))
+    llm.label = "specialist"
+    return llm
 
 
 def _offline(system: str, question: str) -> str:

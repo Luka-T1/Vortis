@@ -7,7 +7,8 @@ from typing import Callable
 from core import profile
 from core.operate import tools
 
-MAX_STEPS = 30
+MAX_STEPS = 14
+DEEP_STEPS = 24
 LIMIT_HINTS = ("limit", "usage", "quota", "rate", "overloaded", "capacity")
 
 SYSTEM = (
@@ -41,8 +42,11 @@ def _llm(model: str):
 
     cfg = dict(get_provider_config("claude_account"))
     cfg["model"] = model
-    cfg["max_turns"] = MAX_STEPS
-    return registry.build("claude_account", cfg)
+    cfg["max_turns"] = DEEP_STEPS if model == "opus" else MAX_STEPS
+    cfg["effort"] = cfg["fast_effort"] = "medium" if model == "opus" else "low"
+    llm = registry.build("claude_account", cfg)
+    llm.label = "operate"
+    return llm
 
 
 def _is_limit(error: Exception) -> bool:
@@ -61,7 +65,7 @@ async def _loop(task: str, language: str, model: str, log: Callable[[str], None]
     declared = tools.DECLARATIONS
     text = ""
     try:
-        for _ in range(MAX_STEPS):
+        for _ in range(DEEP_STEPS if model == "opus" else MAX_STEPS):
             text = ""
             calls = []
             async for ev in llm.chat(messages, declared):
