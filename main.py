@@ -2227,6 +2227,12 @@ class JarvisLive:
 
                                 if killphrase.is_kill(txt) or killphrase.is_kill(" ".join(in_buf)):
                                     self.shutdown_now()
+                                from core import confirm as _confirm, usage as _usage
+
+                                if _confirm.pending_key() == "claude-tokens":
+                                    _ok = _usage.verdict(txt)
+                                    if _ok is not None:
+                                        _confirm.resolve(_ok)
 
                         if sc.turn_complete:
                             if self._turn_done_event:

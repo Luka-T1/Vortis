@@ -76,9 +76,19 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return "I need the task first."
     language = str(parameters.get("language") or "").strip()
     deep = bool(parameters.get("deep"))
-    _log(player, f"SYS: operator started: {task[:120]}")
-    threading.Thread(target=_work, args=(task, language, deep, player),
-                     daemon=True, name="operator").start()
-    return ("Started. The Operator is working on it in the background and the result will "
-            "be shown on screen and handed to you to say. Tell the user in a few words that "
-            "you are on it.")
+    from core import usage
+
+    if not deep and usage.banal(task, 7):
+        return ("This is a single quick action. Do it yourself with your own tools now, "
+                "and do not hand it to the Operator.")
+
+    def start() -> str:
+        _log(player, f"SYS: operator started: {task[:120]}")
+        threading.Thread(target=_work, args=(task, language, deep, player),
+                         daemon=True, name="operator").start()
+        return ("Started. The Operator is working on it in the background and the result will "
+                "be shown on screen and handed to you to say. Tell the user in a few words that "
+                "you are on it.")
+
+    model = "opus" if deep else "sonnet"
+    return usage.gate("operate", model, usage.estimate("operate", model), task, start)

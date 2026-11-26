@@ -124,8 +124,19 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             player.write_log(f"SYS: thinking about: {question[:120]}")
         except Exception:
             pass
-    threading.Thread(target=_work, args=(question, language, depth, player),
-                     daemon=True, name="deep-think").start()
-    return ("Started. The answer is being worked out in the background and will be "
-            "shown on screen and handed to you to say when it is ready. Tell the user "
-            "in a few words that you are on it.")
+    deep = depth.lower().startswith("deep")
+    from core import usage
+
+    if not deep and usage.banal(question):
+        return ("This is a simple question. Answer it yourself now without deep_think, "
+                "briefly, and do not call deep_think for it again.")
+
+    def start() -> str:
+        threading.Thread(target=_work, args=(question, language, depth, player),
+                         daemon=True, name="deep-think").start()
+        return ("Started. The answer is being worked out in the background and will be "
+                "shown on screen and handed to you to say when it is ready. Tell the user "
+                "in a few words that you are on it.")
+
+    model = "opus" if deep else "sonnet"
+    return usage.gate("think", model, usage.estimate("think", model), question, start)
