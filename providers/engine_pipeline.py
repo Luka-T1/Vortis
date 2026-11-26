@@ -509,9 +509,7 @@ class PipelineEngine:
                     for c in repeats:
                         self._history.append({
                             "role": "assistant", "content": None,
-                            "tool_calls": [{"id": c.id, "type": "function",
-                                            "function": {"name": c.name,
-                                                         "arguments": json.dumps(c.args)}}]})
+                            "tool_calls": [_tool_entry(c)]})
                         self._history.append({
                             "role": "tool", "tool_call_id": c.id, "name": c.name,
                             "content": self._done_calls[_signature(c)]})
@@ -540,11 +538,7 @@ class PipelineEngine:
                     self._done_calls.setdefault(_signature(c), "")
 
                 entry: dict[str, Any] = {"role": "assistant", "content": text or None,
-                                         "tool_calls": [
-                                             {"id": c.id, "type": "function",
-                                              "function": {"name": c.name,
-                                                           "arguments": json.dumps(c.args)}}
-                                             for c in calls]}
+                                         "tool_calls": [_tool_entry(c) for c in calls]}
                 self._history.append(entry)
                 self._awaiting = {c.id: c.name for c in calls}
                 self._pending_sigs = {c.id: _signature(c) for c in calls}
@@ -927,6 +921,15 @@ _UNSPEAKABLE = re.compile(
     "™ℹ⁉‼"   # tm, info, !?, !!
     "]+", flags=re.UNICODE)
 
+
+
+def _tool_entry(c) -> dict:
+    e = {"id": c.id, "type": "function",
+         "function": {"name": c.name, "arguments": json.dumps(c.args)}}
+    extra = getattr(c, "extra", None)
+    if extra:
+        e["extra_content"] = extra
+    return e
 
 def _signature(call) -> str:
     """What makes two tool calls the same request.

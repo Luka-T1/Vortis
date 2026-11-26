@@ -48,7 +48,7 @@ from .base import DEFAULT_CAPS, Field, FunctionCall
 # order it the other way, which is exactly why it gets shipped broken — it works
 # on the developer's machine.
 # Spare Gemini models, fastest first, for when the chosen one is out of quota.
-_GEMINI_SPARES = ("gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3-flash-preview",
+_GEMINI_SPARES = ("gemini-3.1-flash-lite", "gemini-3.5-flash",
                   "gemini-flash-lite-latest")
 _gemini_rest: dict[str, float] = {}     # model -> monotonic time it may be tried again
 
@@ -310,9 +310,11 @@ class _ToolCallBuffer:
     def feed(self, deltas: list) -> None:
         for d in deltas or []:
             idx = d.get("index", 0)
-            slot = self._slots.setdefault(idx, {"id": "", "name": "", "args": ""})
+            slot = self._slots.setdefault(idx, {"id": "", "name": "", "args": "", "extra": None})
             if d.get("id"):
                 slot["id"] = d["id"]
+            if d.get("extra_content"):
+                slot["extra"] = d["extra_content"]
             fn = d.get("function") or {}
             if fn.get("name"):
                 slot["name"] += fn["name"]
@@ -342,7 +344,8 @@ class _ToolCallBuffer:
             if not isinstance(args, dict):
                 args = {"value": args}
             calls.append(FunctionCall(id=slot["id"] or f"call_{idx}",
-                                      name=slot["name"], args=args))
+                                      name=slot["name"], args=args,
+                                      extra=slot["extra"]))
         self._slots.clear()
         return calls
 
@@ -423,6 +426,8 @@ class OpenAICompatLLM:
 
     def _body(self, messages: list[dict], tools: list[dict] | None,
               stream: bool, temperature: float | None) -> dict:
+        if "generativelanguage.googleapis.com" in self.base:
+            messages = _gemini_signatures(messages)
         body: dict[str, Any] = {"model": self.model, "messages": messages,
                                 "stream": stream}
         if tools and self.caps["tools"]:
@@ -673,6 +678,26 @@ class OpenAICompatLLM:
             seen = self.ensure_vision_known()
             note = "  |  can see images" if seen else "  |  text only"
         return True, f"Answered in {took:.2f}s{note}"
+
+
+_SKIP_SIG = "skip_thought_signature_validator"
+
+
+def _gemini_signatures(messages: list[dict]) -> list[dict]:
+    out = []
+    for m in messages:
+        calls = m.get("tool_calls") if isinstance(m, dict) else None
+        if not calls:
+            out.append(m)
+            continue
+        fixed = []
+        for i, tc in enumerate(calls):
+            tc = dict(tc)
+            if not tc.get("extra_content") and i == 0:
+                tc["extra_content"] = {"google": {"thought_signature": _SKIP_SIG}}
+            fixed.append(tc)
+        out.append(dict(m, tool_calls=fixed))
+    return out
 
 
 def _with_address(exc: Exception, base: str) -> Exception:
