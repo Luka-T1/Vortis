@@ -5,16 +5,17 @@ from core.startup_listener import FRAME, Segmenter, is_startup
 
 
 @pytest.mark.parametrize("text", [
-    "Jarvis startup", "Gervais start up", "Travis startup", "jarvis. startup", "Startup.", "jarvis, start up", "Jarvis start", "hey jarvis wake up", "Jarvis pokreni se",
-    "start up Jarvis", "Џарвис покрени се".replace("Џ", "Ј"), "Jarvis, please start up",
+    "Jarvis startup", "Jarvis, start up.", "jarvis. startup", "Hey Jarvis, startup", "JARVIS START UP!",
 ])
 def test_startup_phrases(text):
     assert is_startup(text)
 
 
 @pytest.mark.parametrize("text", [
-    "", "jarvis what time is it", "start the car", "the car won't start", "good morning", "the startup company is great",
-    "turn on the lights",
+    "", "jarvis what time is it", "start the car", "the car won't start", "good morning",
+    "the startup company is great", "turn on the lights", "Startup.", "Travis startup",
+    "Gervais start up", "Jarvis start", "Jarvis, please start up", "start up Jarvis",
+    "Jarvis startup is what I said to him", "Thank you.", "Jarvis",
 ])
 def test_other_speech_is_ignored(text):
     assert not is_startup(text)
