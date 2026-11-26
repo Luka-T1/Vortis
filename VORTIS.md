@@ -50,3 +50,17 @@ Glasom, bez dodira Inventora (Inventor 2023, COM preko pywin32). Primeri: „nov
 ## Radar hakatona za AID
 
 Svako jutro u 07:00 (ili pri prvom pokretanju posle toga ako je računar bio ugašen) Vortis skenira Devpost i Devfolio, oceni svaki hakaton prema profilu AID-a i pokaže najbolje na HUD-u. Profil je `~/.vortis/aid_profile.md`: ključne reči sa težinama, lokacije i izuzeci, slobodno ga menjaj. Glasom: „koji hakaton odgovara AID-u“, „skeniraj hakatone“.
+
+## Specijalisti
+
+U `specialists/*.md` je po jedan specijalista (mehanika i CAD, strukture i FEA, aero, termika, elektro, embedded, upravljanje i robotika, materijali, neuro, softver, matematika, fizika, biznis, tutor, berza). Svoje dodaješ kao `.md` u `~/.vortis/specialists/`, isti oblik zaglavlja; isto ime zamenjuje ugrađenog. Glasom: „pitaj aero specijalistu ...“, ili samo pitanje pa Vortis bira; „pitaj panel ...“ šalje pitanje dvojici do četvorici odjednom i spaja odgovore. Svaki broj se računa u Python-u (`core/pycalc.py`), odgovor ide na ekran i izgovara se. Bez Claude naloga odgovara lokalni model, uz napomenu.
+
+## Berza
+
+Specijalista za berzu koristi alate iz [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill) (MIT, licenca u `core/market/tools/LICENSE`): skener, vesti, ulaz, izlaz, simulacija od 10.000 ponavljanja, budžet, rizik, upozorenja, izveštaji o zaradi. Podaci su javni i besplatni, radni folder je `~/.vortis/trader/`.
+
+- Samo Alpaca **paper** nalog. Ključeve upiši u `~/.vortis/trader.env` kao `APCA_API_KEY_ID=...` i `APCA_API_SECRET_KEY=...`.
+- Granice u `~/.vortis/trader/config.json` (podrazumevano budžet 500 USD, najviše 10 USD gubitka po trgovini, 25 USD dnevno, 2 trgovine dnevno). Proverava ih kod, ne model.
+- Nalog ide tek posle provere rizika i tvog CONFIRM na HUD-u. „Stop trading“ odmah gasi trgovanje i otkazuje otvorene naloge.
+- Pravi novac je isključen u kodu.
+- Nije finansijski savet; simulacija nije predviđanje.
