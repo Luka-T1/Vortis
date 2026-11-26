@@ -307,11 +307,51 @@ def _profile() -> str:
         return ""
 
 
+def say(player, instruction: str) -> None:
+    fn = getattr(player, "request_say", None) if player else None
+    if callable(fn):
+        fn(instruction)
+
+
+def present(player, title: str, question: str, text: str) -> None:
+    from core.charts import extract, render
+
+    body, charts = extract(text)
+    spoken, _, detail = body.partition("\n---")
+    spoken, detail = spoken.strip(), detail.strip()
+    if player:
+        try:
+            player.show_content(title, detail or body)
+        except Exception:
+            pass
+        for spec in charts[:2]:
+            try:
+                player.show_image(str(render(spec)), str(spec.get("title") or "Chart"))
+            except Exception as e:
+                try:
+                    player.write_log(f"SYS: chart failed: {e}")
+                except Exception:
+                    pass
+    say(player, (
+        f"The {title} answer to \"{question[:200]}\" is on the screen. Say this to the user now, "
+        f"naturally, without adding to it: {spoken or detail[:600]}"))
+
+
+def _extend() -> None:
+    try:
+        from core.market import kit
+
+        kit.register()
+    except Exception as e:
+        print(f"[Specialists] market tools not loaded: {e}")
+
+
 _DESK: Desk | None = None
 
 
 def desk() -> Desk:
     global _DESK
     if _DESK is None:
+        _extend()
         _DESK = Desk()
     return _DESK

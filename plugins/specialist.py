@@ -41,33 +41,6 @@ def _log(player, text: str) -> None:
             pass
 
 
-def _say(player, instruction: str) -> None:
-    say = getattr(player, "request_say", None) if player else None
-    if callable(say):
-        say(instruction)
-
-
-def present(player, title: str, question: str, text: str) -> None:
-    from core.charts import extract, render
-
-    body, charts = extract(text)
-    spoken, _, detail = body.partition("\n---")
-    spoken, detail = spoken.strip(), detail.strip()
-    if player:
-        try:
-            player.show_content(title, detail or body)
-        except Exception:
-            pass
-        for spec in charts[:2]:
-            try:
-                player.show_image(str(render(spec)), str(spec.get("title") or "Chart"))
-            except Exception as e:
-                _log(player, f"SYS: chart failed: {e}")
-    _say(player, (
-        f"The {title} answer to \"{question[:200]}\" is on the screen. Say this to the user now, "
-        f"naturally, without adding to it: {spoken or detail[:600]}"))
-
-
 def _work(mode: str, names: list[str], question: str, deep: bool, player) -> None:
     desk = specialists.desk()
     log = lambda m: _log(player, f"SYS: {m}")
@@ -80,9 +53,9 @@ def _work(mode: str, names: list[str], question: str, deep: bool, player) -> Non
             title = desk.roster[names[0]].title
     except Exception as e:
         _log(player, f"SYS: specialist failed: {e}")
-        _say(player, f"The specialist could not finish ({e}). Tell the user briefly.")
+        specialists.say(player, f"The specialist could not finish ({e}). Tell the user briefly.")
         return
-    present(player, title, question, text)
+    specialists.present(player, title, question, text)
 
 
 def _names(raw: str, roster) -> list[str]:
