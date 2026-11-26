@@ -738,8 +738,7 @@ def call(contents, tier: str = FAST, config=None,
     # install with no provider this is an empty tuple and nothing changes.
     rungs = _provider_rungs(tier)
     if rungs:
-        ladder = (rungs + tuple(ladder)) if (_provider_first() and tier == SMART) \
-            else (tuple(ladder) + rungs)
+        ladder = tuple(ladder) + rungs
 
     # A service the caller chose for THIS job — dev_agent's coding model — goes
     # in front of everything, because somebody picked it on purpose. The rest

@@ -12,13 +12,13 @@ ASK_ABOVE = 30000
 CONTEXT_CAP = 22000
 WEIGHT = {"opus": 5.0, "sonnet": 1.0, "haiku": 0.3}
 GUESS = {
-    ("think", "sonnet"): 9000,
+    ("think", "sonnet"): 500,
     ("think", "opus"): 60000,
-    ("operate", "sonnet"): 25000,
-    ("operate", "opus"): 120000,
-    ("specialist", "sonnet"): 9000,
+    ("operate", "sonnet"): 4000,
+    ("operate", "opus"): 12000,
+    ("specialist", "sonnet"): 1500,
     ("specialist", "opus"): 60000,
-    ("side", "sonnet"): 2500,
+    ("side", "sonnet"): 1500,
     ("side", "opus"): 12000,
 }
 CONTEXT: dict[str, int] = {}

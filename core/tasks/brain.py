@@ -55,10 +55,12 @@ def to_gemini(turns: list, signatures: bool = True) -> list:
             out.append(types.Content(role="user", parts=[types.Part(text=t.get("text") or "")]))
         elif t["role"] == "model":
             parts = [types.Part(text=t["text"])] if t.get("text") else []
-            for c in t.get("calls") or []:
+            for n, c in enumerate(t.get("calls") or []):
                 kw = {"function_call": types.FunctionCall(name=c["name"], args=c.get("args") or {})}
                 if signatures and c.get("sig"):
                     kw["thought_signature"] = base64.b64decode(c["sig"])
+                elif n == 0:
+                    kw["thought_signature"] = b"skip_thought_signature_validator"
                 parts.append(types.Part(**kw))
             if parts:
                 out.append(types.Content(role="model", parts=parts))
@@ -137,7 +139,7 @@ def _ask_provider(model: str, system: str, turns: list, decls) -> dict:
                       for i, c in enumerate(calls or [])]}
 
 
-def ask(system: str, turns: list, decls: list | None) -> dict:
+def ask(system: str, turns: list, decls: list | None, providers: bool = True) -> dict:
     """One model turn: {"text": str, "calls": [...]}. Raises NoModel."""
     from core import gemini
     from core.action_loader import strip_meta
@@ -148,8 +150,8 @@ def ask(system: str, turns: list, decls: list | None) -> dict:
         ladder = [m for m in gemini._LADDERS[gemini.SMART]
                   if m != gemini.LIVE and not m.startswith(gemini.PROVIDER_PREFIX)]
         rungs = gemini.usable_rungs(ladder)
-    provider = list(gemini._provider_rungs(gemini.SMART))
-    rungs = (provider + rungs) if (provider and gemini._provider_first()) else (rungs + provider)
+    provider = list(gemini._provider_rungs(gemini.SMART)) if providers else []
+    rungs = rungs + provider
     if not rungs:
         raise NoModel("no Gemini key and no provider configured", transient=False)
 
