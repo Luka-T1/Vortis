@@ -96,9 +96,17 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if not names:
             return ("No specialist clearly fits this question. Ask the user which field it belongs to, "
                     "or use deep_think.")
-    _log(player, f"SYS: {mode} {', '.join(names)}: {question[:120]}")
-    threading.Thread(target=_work, args=(mode, names[:specialists.PANEL_MAX], question, deep, player),
-                     daemon=True, name="specialist").start()
+    from core import usage
+
     who = ", ".join(roster[n].title for n in names[:specialists.PANEL_MAX])
-    return (f"Started with {who}. The answer is worked out in the background, shown on screen and "
-            f"handed to you to say when ready. Tell the user in a few words who is on it.")
+
+    def start() -> str:
+        _log(player, f"SYS: {mode} {', '.join(names)}: {question[:120]}")
+        threading.Thread(target=_work, args=(mode, names[:specialists.PANEL_MAX], question, deep, player),
+                         daemon=True, name="specialist").start()
+        return (f"Started with {who}. The answer is worked out in the background, shown on screen and "
+                f"handed to you to say when ready. Tell the user in a few words who is on it.")
+
+    model = "opus" if deep else "sonnet"
+    count = len(names[:specialists.PANEL_MAX]) + (1 if mode == "panel" else 0)
+    return usage.gate("specialist", model, usage.estimate("specialist", model, count), question, start)
