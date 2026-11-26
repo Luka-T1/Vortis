@@ -14,8 +14,9 @@ import numpy as np
 
 RATE = 16000
 FRAME = 480
-MIN_LEVEL = 350.0
-START_FRAMES = 3
+MIN_LEVEL = 200.0
+START_FRAMES = 2
+PRE_ROLL = 10
 END_SILENCE = 0.7
 MAX_CLIP = 4.0
 MIN_CLIP = 0.5
@@ -27,8 +28,28 @@ _START = r"(?:start ?up|startup|start|boot(?: up)?|wake up|power on|turn on|onli
 _PHRASE = re.compile(rf"{_NAME}\W+(?:\w+\W+){{0,2}}{_START}|{_START}\W+(?:\w+\W+){{0,1}}{_NAME}", re.IGNORECASE)
 
 
+_STARTERS = {"startup", "start", "boot", "wake", "online", "pokreni", "startuj", "upali", "покрени", "стартуј", "упали"}
+
+
+def _name_like(token: str) -> bool:
+    import difflib
+
+    token = re.sub(r"\W", "", token)
+    return len(token) >= 4 and difflib.SequenceMatcher(None, token, "jarvis").ratio() >= 0.6
+
+
 def is_startup(text: str) -> bool:
-    return bool(_PHRASE.search(" ".join(str(text or "").lower().split())))
+    low = " ".join(str(text or "").lower().split())
+    if _PHRASE.search(low):
+        return True
+    words = [re.sub(r"\W", "", w) for w in low.split()]
+    words = [w for w in words if w]
+    if not words or len(words) > 6:
+        return False
+    starter = any(w in _STARTERS for w in words) or "start up" in low
+    if starter and any(_name_like(w) for w in words):
+        return True
+    return len(words) <= 3 and starter and ("startup" in words or "start up" in low)
 
 
 class Segmenter:
@@ -48,7 +69,7 @@ class Segmenter:
             if not loud:
                 self.floor = 0.97 * self.floor + 0.03 * level
                 self.hot = 0
-                self.frames = (self.frames + [frame])[-START_FRAMES:]
+                self.frames = (self.frames + [frame])[-PRE_ROLL:]
                 return None
             self.hot += 1
             self.frames.append(frame)
@@ -106,7 +127,8 @@ class Recognizer:
     def text(self, clip: np.ndarray) -> str:
         self.load()
         audio = clip.astype(np.float32) / 32768.0
-        segments, _ = self.model.transcribe(audio, beam_size=1, language=None, condition_on_previous_text=False)
+        segments, _ = self.model.transcribe(audio, beam_size=1, language="en", condition_on_previous_text=False,
+                                            initial_prompt="Jarvis startup. Jarvis, start up.")
         return " ".join(s.text for s in segments).strip()
 
     def idle(self) -> None:
@@ -134,10 +156,14 @@ def run(root: Path) -> None:
                 rec.idle()
                 continue
             try:
+                began = time.monotonic()
                 heard = rec.text(clip)
             except Exception as e:
                 print(f"[Listener] {e}")
                 continue
+            level = float(np.sqrt(np.mean(np.square(clip.astype(np.float32)))))
+            print(f"[Listener] {time.strftime('%H:%M:%S')} {len(clip) / RATE:.1f}s level {level:.0f} "
+                  f"stt {time.monotonic() - began:.1f}s heard {heard!r} match {is_startup(heard)}")
             if is_startup(heard) and time.monotonic() - state["launched"] > 20 and not app_running():
                 state["launched"] = time.monotonic()
                 acknowledge()

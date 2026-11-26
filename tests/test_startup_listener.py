@@ -5,7 +5,7 @@ from core.startup_listener import FRAME, Segmenter, is_startup
 
 
 @pytest.mark.parametrize("text", [
-    "Jarvis startup", "jarvis, start up", "Jarvis start", "hey jarvis wake up", "Jarvis pokreni se",
+    "Jarvis startup", "Gervais start up", "Travis startup", "jarvis. startup", "Startup.", "jarvis, start up", "Jarvis start", "hey jarvis wake up", "Jarvis pokreni se",
     "start up Jarvis", "Џарвис покрени се".replace("Џ", "Ј"), "Jarvis, please start up",
 ])
 def test_startup_phrases(text):
@@ -13,7 +13,7 @@ def test_startup_phrases(text):
 
 
 @pytest.mark.parametrize("text", [
-    "", "jarvis what time is it", "start the car", "good morning", "the startup company is great",
+    "", "jarvis what time is it", "start the car", "the car won't start", "good morning", "the startup company is great",
     "turn on the lights",
 ])
 def test_other_speech_is_ignored(text):
