@@ -619,6 +619,9 @@ class JarvisLive:
         self._vision_last_time     = 0.0     # monotonic time of last screen_process call (cooldown guard)
         self._vision_busy          = False   # True while a vision capture/inject cycle is in flight
         self._interrupted          = False   # True while draining audio after user interrupt
+        self._interrupted_until    = float('inf')
+        self._barge_run            = 0
+        self._barge_pre            = []
         # Which engine is holding the conversation, and what it can do.
         # None means Gemini Live — the default and, unless somebody has gone to
         # the providers settings and chosen otherwise, always the case. Every
@@ -1484,9 +1487,20 @@ class JarvisLive:
             pass
         killphrase.exit_now(0)
 
+    def _bargein(self) -> None:
+        pre, self._barge_pre = self._barge_pre, []
+        self.interrupt()
+        self._interrupted_until = time.monotonic() + 2.5
+        for blk in pre:
+            try:
+                self.out_queue.put_nowait({"data": blk, "mime_type": "audio/pcm"})
+            except Exception:
+                break
+
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
         self._interrupted = True
+        self._interrupted_until = float('inf')
         q = self.audio_in_queue
         if q:
             drained = 0
@@ -1997,7 +2011,19 @@ class JarvisLive:
                 # block here and call interrupt() after `required_blocks` of
                 # agreement — but it depends on the listener's room, so it stays
                 # out until it can be tried on real hardware.
+                blk = indata.tobytes()
+                self._barge_pre = (self._barge_pre + [blk])[-8:]
+                try:
+                    voice = (not self.ui.muted and self._echo.is_user_speech(
+                        indata, SEND_SAMPLE_RATE, _pcm_level(indata)))
+                except Exception:
+                    voice = False
+                self._barge_run = self._barge_run + 1 if voice else 0
+                if self._barge_run >= max(2, self._echo.required_blocks):
+                    self._barge_run = 0
+                    loop.call_soon_threadsafe(self._bargein)
                 return
+            self._barge_run = 0
 
             # ── Echo tail ────────────────────────────────────────────────────
             # The speaking flag has dropped but the speakers have not finished.
@@ -2149,7 +2175,7 @@ class JarvisLive:
                             self._resume_handle = _sru.new_handle
 
                     if response.data:
-                        if self._interrupted:
+                        if self._interrupted and time.monotonic() < self._interrupted_until:
                             pass  # discard: interrupted
                         else:
                             if self._turn_done_event and self._turn_done_event.is_set():
@@ -2163,6 +2189,17 @@ class JarvisLive:
 
                     if response.server_content:
                         sc = response.server_content
+
+                        if getattr(sc, "interrupted", False):
+                            q = self.audio_in_queue
+                            while q is not None:
+                                try:
+                                    q.get_nowait()
+                                except Exception:
+                                    break
+                            self._interrupted = False
+                            self._visemes.reset()
+                            self._play_cursor = 0.0
 
                         if sc.output_transcription and sc.output_transcription.text:
                             txt = _clean_transcript(sc.output_transcription.text)
