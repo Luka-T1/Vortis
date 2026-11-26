@@ -286,12 +286,9 @@ class Desk:
 
 
 def _claude():
-    from memory.config_manager import get_provider_config
-    from providers import registry
+    from core.router import Router
 
-    llm = registry.build("claude_account", get_provider_config("claude_account"))
-    llm.label = "specialist"
-    return llm
+    return Router("specialist")
 
 
 def _offline(system: str, question: str) -> str:

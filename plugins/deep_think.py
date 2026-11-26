@@ -80,14 +80,16 @@ def _work(question: str, language: str, depth: str, player) -> None:
     lang = "English"
     deep = depth.lower().startswith("deep")
     try:
-        llm = _llm()
-        text, _ = llm.complete(
-            [{"role": "system", "content": _system()},
-             {"role": "user", "content": f"Language: {lang}.\n\n{question}"}],
-            timeout=600 if deep else 300,
-            model=llm.model if deep else llm.fast_model,
-            effort="high" if deep else "medium",
-            session=SESSION)
+        if deep:
+            llm = _llm()
+            text, _ = llm.complete(
+                [{"role": "system", "content": _system()},
+                 {"role": "user", "content": f"Language: {lang}.\n\n{question}"}],
+                timeout=600, model=llm.model, effort="high", session=SESSION)
+        else:
+            from core.router import Router
+
+            text = Router("think").think(_system(), f"Language: {lang}.\n\n{question}")
     except Exception as e:
         if player:
             player.write_log(f"SYS: deep_think failed: {e}")
