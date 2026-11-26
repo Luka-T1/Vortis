@@ -213,7 +213,15 @@ async function runTurn(request) {
         const detail = message.subtype === "success" ? message.result : (message.errors ?? []).join("\n");
         throw new Error(detail || message.subtype || "request failed");
       }
-      emit({ id, event: "done", content: parts.join("\n\n") || message.result || "", streamed });
+      emit({
+        id,
+        event: "done",
+        content: parts.join("\n\n") || message.result || "",
+        streamed,
+        usage: message.usage ?? null,
+        turns: message.num_turns ?? 0,
+        model: current.model || "",
+      });
       return;
     }
   }

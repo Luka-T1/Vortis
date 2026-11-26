@@ -219,6 +219,17 @@ class ClaudeAccountLLM:
         self._side_lock = threading.Lock()
         self._side_count = 0
         self._named: dict[str, Runner] = {}
+        self._epoch: dict[str, int] = {}
+        self.label = "chat"
+
+    def _note(self, ev: dict, session: str = "") -> None:
+        try:
+            from core import usage
+
+            usage.record(self.label, ev.get("model") or self.model, ev.get("usage"),
+                         ev.get("turns") or 0, session)
+        except Exception:
+            pass
 
     def choose(self, text: str) -> tuple[str, str]:
         if len(text) > 160 or HEAVY.search(text) or text.startswith("Think this through"):
@@ -329,6 +340,7 @@ class ClaudeAccountLLM:
                                                        args=ev.get("args") or {})]}
                     return
                 elif kind == "done":
+                    self._note(ev)
                     self._turn = ""
                     self._pending = {}
                     return
@@ -390,7 +402,13 @@ class ClaudeAccountLLM:
             model, effort = model or chosen_model, effort or chosen_effort
             turn = runner.next_id()
             if session:
-                key = session
+                from core import usage
+
+                epoch = self._epoch.get(session, 0)
+                if usage.stale(f"{session}.{epoch}" if epoch else session):
+                    epoch += 1
+                    self._epoch[session] = epoch
+                key = f"{session}.{epoch}" if epoch else session
             else:
                 self._side_count += 1
                 key = f"side{self._side_count}"
@@ -402,7 +420,17 @@ class ClaudeAccountLLM:
                 "effort": effort,
                 "prompt": prompt,
             })
-            return self._collect(runner, turn, timeout or TURN_TIMEOUT, keep=bool(session))
+            out = self._collect(runner, turn, timeout or TURN_TIMEOUT, keep=bool(session))
+            done = getattr(runner, "last_done", None)
+            if done:
+                runner.last_done = None
+                label = self.label if self.label != "chat" else (session or "side")
+                prior, self.label = self.label, label
+                try:
+                    self._note(done, key if session else "")
+                finally:
+                    self.label = prior
+            return out
 
     def _runner_for(self, session: str | None) -> Runner:
         if session:
@@ -450,6 +478,7 @@ class ClaudeAccountLLM:
                 runner.send({"type": "close"})
                 return "".join(text).strip(), [call]
             elif kind == "done":
+                runner.last_done = ev
                 return ("".join(text) or ev.get("content") or "").strip(), []
             elif kind == "error":
                 raise RunnerError(str(ev.get("content") or "request failed"),
