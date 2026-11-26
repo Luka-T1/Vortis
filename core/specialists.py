@@ -113,7 +113,7 @@ def parse(text: str, file: str = "") -> Specialist:
                       instructions=body, file=file)
 
 
-def load(dirs=(REPO_DIR, USER_DIR), log=print) -> dict[str, Specialist]:
+def load(dirs=(REPO_DIR, REPO_DIR / "agency", USER_DIR), log=print) -> dict[str, Specialist]:
     out: dict[str, Specialist] = {}
     for d in dirs:
         d = Path(d)

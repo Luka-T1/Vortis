@@ -55,6 +55,8 @@ Svako jutro u 07:00 (ili pri prvom pokretanju posle toga ako je računar bio uga
 
 U `specialists/*.md` je po jedan specijalista (mehanika i CAD, strukture i FEA, aero, termika, elektro, embedded, upravljanje i robotika, materijali, neuro, softver, matematika, fizika, biznis, tutor, berza). Svoje dodaješ kao `.md` u `~/.vortis/specialists/`, isti oblik zaglavlja; isto ime zamenjuje ugrađenog. Glasom: „pitaj aero specijalistu ...“, ili samo pitanje pa Vortis bira; „pitaj panel ...“ šalje pitanje dvojici do četvorici odjednom i spaja odgovore. Svaki broj se računa u Python-u (`core/pycalc.py`), odgovor ide na ekran i izgovara se. Bez Claude naloga odgovara lokalni model, uz napomenu.
 
+U `specialists/agency/` su još 22 specijaliste prilagođena iz [agency-agents](https://github.com/msitarzewski/agency-agents) (MIT, licenca u istom folderu): višeagentski sistemi, AI inženjer, softverski arhitekta, pregled koda, brzi prototip, promptovi, RAG, treniranje sopstvenog modela, IoT, tehnička dokumentacija, DevOps, bezbednost, provera realnosti, statističar, pregled literature, finansijski analitičar, investicije, građevina, poslovna strategija, grantovi, MCP serveri, vođenje projekta.
+
 ## Berza
 
 Specijalista za berzu koristi alate iz [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill) (MIT, licenca u `core/market/tools/LICENSE`): skener, vesti, ulaz, izlaz, simulacija od 10.000 ponavljanja, budžet, rizik, upozorenja, izveštaji o zaradi. Podaci su javni i besplatni, radni folder je `~/.vortis/trader/`.
