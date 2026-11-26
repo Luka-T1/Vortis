@@ -14,7 +14,7 @@ import numpy as np
 
 RATE = 16000
 FRAME = 480
-MIN_LEVEL = 200.0
+MIN_LEVEL = 350.0
 START_FRAMES = 2
 PRE_ROLL = 10
 END_SILENCE = 0.7
@@ -23,33 +23,12 @@ MIN_CLIP = 0.5
 UNLOAD_AFTER = 86400.0
 PORT = 47653
 
-_NAME = r"(?:jarvis|jarvi[sz]e?|jarves|garvis|jarwis|јарвис|гарвис|džarvis|dzarvis)"
-_START = r"(?:start ?up|startup|start|boot(?: up)?|wake up|power on|turn on|online|pokreni(?: se)?|startuj|upali(?: se)?|покрени|стартуј|упали)"
-_PHRASE = re.compile(rf"{_NAME}\W+(?:\w+\W+){{0,2}}{_START}|{_START}\W+(?:\w+\W+){{0,1}}{_NAME}", re.IGNORECASE)
-
-
-_STARTERS = {"startup", "start", "boot", "wake", "online", "pokreni", "startuj", "upali", "покрени", "стартуј", "упали"}
-
-
-def _name_like(token: str) -> bool:
-    import difflib
-
-    token = re.sub(r"\W", "", token)
-    return len(token) >= 4 and difflib.SequenceMatcher(None, token, "jarvis").ratio() >= 0.6
+_PHRASE = re.compile(r"^(?:(?:hey|ok|okay) )?jarvis (?:startup|start up)$")
 
 
 def is_startup(text: str) -> bool:
-    low = " ".join(str(text or "").lower().split())
-    if _PHRASE.search(low):
-        return True
-    words = [re.sub(r"\W", "", w) for w in low.split()]
-    words = [w for w in words if w]
-    if not words or len(words) > 6:
-        return False
-    starter = any(w in _STARTERS for w in words) or "start up" in low
-    if starter and any(_name_like(w) for w in words):
-        return True
-    return len(words) <= 3 and starter and ("startup" in words or "start up" in low)
+    low = re.sub(r"[^a-z ]", " ", str(text or "").lower())
+    return bool(_PHRASE.match(" ".join(low.split())))
 
 
 class Segmenter:
@@ -128,8 +107,9 @@ class Recognizer:
         self.load()
         audio = clip.astype(np.float32) / 32768.0
         segments, _ = self.model.transcribe(audio, beam_size=1, language="en", condition_on_previous_text=False,
-                                            initial_prompt="Jarvis startup. Jarvis, start up.")
-        return " ".join(s.text for s in segments).strip()
+                                            vad_filter=True, temperature=0.0)
+        kept = [s.text for s in segments if s.no_speech_prob < 0.5 and s.avg_logprob > -1.0]
+        return " ".join(kept).strip()
 
     def idle(self) -> None:
         if self.model is not None and time.monotonic() - self.used > UNLOAD_AFTER:
