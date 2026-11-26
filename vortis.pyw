@@ -26,6 +26,20 @@ def _log_to_file() -> None:
         sys.stdout = sys.stderr = stream
 
 
+def _prewarm() -> None:
+    import importlib
+    import threading
+
+    def load(name: str) -> None:
+        try:
+            importlib.import_module(name)
+        except Exception:
+            pass
+
+    for name in ("google.genai", "sounddevice", "numpy", "PyQt6.QtWebEngineWidgets"):
+        threading.Thread(target=load, args=(name,), daemon=True).start()
+
+
 def run() -> None:
     from core.instance import signal_running
 
@@ -35,6 +49,7 @@ def run() -> None:
     if command == "quit":
         return
     _log_to_file()
+    _prewarm()
     os.environ["VORTIS_START"] = "background" if background else "show"
     if os.environ.get("VORTIS_PROFILE"):
         from core import sampler
