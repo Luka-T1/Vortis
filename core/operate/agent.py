@@ -91,8 +91,48 @@ async def _loop(task: str, language: str, model: str, log: Callable[[str], None]
             pass
 
 
+NO_CHEAP = {"screen_image"}
+
+
+def _cheap(task: str, plan: str, log: Callable[[str], None]) -> str:
+    from core import router
+    from core.tasks import brain
+
+    system = "\n\n".join(x for x in (
+        SYSTEM, profile.block(), f"Plan from the planner:\n{plan}" if plan else "") if x)
+    decls = router.declarations([t for t in tools.DECLARATIONS if t["name"] not in NO_CHEAP])
+    turns = [{"role": "user", "text": f"Language: English.\n\nTask: {task}"}]
+    for _ in range(MAX_STEPS):
+        reply = brain.ask(system, turns, decls, providers=False)
+        if not reply["calls"]:
+            if reply["text"]:
+                return reply["text"]
+            raise RuntimeError("empty answer")
+        turns.append({"role": "model", "text": reply["text"], "calls": reply["calls"]})
+        results = []
+        for c in reply["calls"]:
+            log(f"SYS: operator: {c['name']} {json.dumps(c['args'], ensure_ascii=False)[:90]}")
+            out = tools.call(c["name"], c["args"])
+            if str(out).startswith("@@image:"):
+                out = "(a screenshot cannot be shown to this model; use screen_look)"
+            results.append({"id": c["id"], "name": c["name"], "result": str(out)})
+        turns.append({"role": "tool", "results": results})
+    raise RuntimeError("ran out of steps")
+
+
 def run(task: str, language: str = "", deep: bool = False,
         log: Callable[[str], None] = print) -> str:
+    from core import router
+
+    plan = ""
+    if router.is_complex(task, deep):
+        plan = router.Router("operate", claude=lambda: _llm("sonnet"), log=log).plan(task)
+        if plan:
+            log("SYS: operator: Claude wrote the plan, a faster model does the work")
+    try:
+        return _cheap(task, plan, log)
+    except Exception as e:
+        log(f"SYS: operator: the faster model could not finish ({str(e)[:80]}), using Claude")
     ladder = ["opus", "sonnet"] if deep else ["sonnet"]
     last = None
     for model in ladder:
