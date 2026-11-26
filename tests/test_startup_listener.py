@@ -46,3 +46,9 @@ def test_long_speech_is_capped():
     seg = Segmenter()
     got = [seg.feed(f) for f in frames(3000, 300)]
     assert any(g is not None for g in got)
+
+
+def test_looping_transcript_is_dropped():
+    from core.startup_listener import looping
+    assert looping('I will just say ' * 12) == ''
+    assert looping('hey jarvis start up') == 'hey jarvis start up'

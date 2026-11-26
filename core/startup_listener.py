@@ -109,11 +109,18 @@ class Recognizer:
         segments, _ = self.model.transcribe(audio, beam_size=1, language="en", condition_on_previous_text=False,
                                             vad_filter=True, temperature=0.0)
         kept = [s.text for s in segments if s.no_speech_prob < 0.5 and s.avg_logprob > -1.0]
-        return " ".join(kept).strip()
+        return looping(" ".join(kept).strip())
 
     def idle(self) -> None:
         if self.model is not None and time.monotonic() - self.used > UNLOAD_AFTER:
             self.model = None
+
+
+def looping(text: str) -> str:
+    words = text.lower().split()
+    if len(words) >= 12 and len(set(words)) / len(words) < 0.35:
+        return ""
+    return text
 
 
 def run(root: Path) -> None:
