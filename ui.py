@@ -288,6 +288,12 @@ class JarvisUI:
 
     def show_content(self, title: str, text: str):
         """Thread-safe: display content in the panel below the HUD."""
+        if title != "Morning brief":
+            try:
+                from core import reports
+                reports.remember(title, text)
+            except Exception:
+                pass
         self._win._content_sig.emit(title[:48], text[:4000])
 
     def show_code_job(self, job: dict) -> None:
