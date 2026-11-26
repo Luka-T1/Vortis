@@ -700,10 +700,14 @@ def _provider_call(model: str, contents, config, timeout_ms: int):
 
     llm = registry.build(pid, cfg)
     messages, temperature = _to_openai_messages(contents, config)
+    extra = {}
+    if hasattr(llm, "fast_model"):
+        extra = {"model": llm.fast_model, "effort": llm.fast_effort}
+        llm.label = "side"
     text_out, _calls = llm.complete(
         messages, tools=None,
         timeout=max(MIN_TIMEOUT_MS, int(timeout_ms)) / 1000.0,
-        temperature=temperature)
+        temperature=temperature, **extra)
     if not (text_out or "").strip():
         raise RuntimeError("the provider returned an empty answer")
     return _Reply(text_out)
@@ -734,7 +738,7 @@ def call(contents, tier: str = FAST, config=None,
     # install with no provider this is an empty tuple and nothing changes.
     rungs = _provider_rungs(tier)
     if rungs:
-        ladder = (rungs + tuple(ladder)) if _provider_first() \
+        ladder = (rungs + tuple(ladder)) if (_provider_first() and tier == SMART) \
             else (tuple(ladder) + rungs)
 
     # A service the caller chose for THIS job — dev_agent's coding model — goes
