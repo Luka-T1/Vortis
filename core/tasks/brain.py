@@ -98,7 +98,7 @@ def _ask_gemini(model: str, system: str, turns: list, decls) -> dict:
            "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True)}
     if decls:
         cfg["tools"] = [{"function_declarations": decls}]
-    client = gemini.client(timeout_ms=120_000)
+    client = gemini.client(timeout_ms=40_000)
     try:
         resp = client.models.generate_content(model=model, contents=to_gemini(turns),
                                               config=types.GenerateContentConfig(**cfg))
