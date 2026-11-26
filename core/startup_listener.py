@@ -19,7 +19,7 @@ START_FRAMES = 3
 END_SILENCE = 0.7
 MAX_CLIP = 4.0
 MIN_CLIP = 0.5
-UNLOAD_AFTER = 120.0
+UNLOAD_AFTER = 86400.0
 PORT = 47653
 
 _NAME = r"(?:jarvis|jarvi[sz]e?|jarves|garvis|jarwis|јарвис|гарвис|džarvis|dzarvis)"
@@ -75,6 +75,16 @@ def app_running() -> bool:
         return False
 
 
+def acknowledge() -> None:
+    try:
+        import winsound
+
+        winsound.Beep(784, 90)
+        winsound.Beep(1175, 140)
+    except Exception:
+        pass
+
+
 def launch_app(root: Path) -> None:
     flags = 0x00000008 | 0x00000200
     subprocess.Popen([sys.executable, str(root / "vortis.pyw"), "show"], cwd=str(root),
@@ -86,12 +96,15 @@ class Recognizer:
         self.model = None
         self.used = 0.0
 
-    def text(self, clip: np.ndarray) -> str:
+    def load(self) -> None:
         if self.model is None:
             from faster_whisper import WhisperModel
 
             self.model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=2)
         self.used = time.monotonic()
+
+    def text(self, clip: np.ndarray) -> str:
+        self.load()
         audio = clip.astype(np.float32) / 32768.0
         segments, _ = self.model.transcribe(audio, beam_size=1, language=None, condition_on_previous_text=False)
         return " ".join(s.text for s in segments).strip()
@@ -110,6 +123,10 @@ def run(root: Path) -> None:
     state = {"launched": 0.0}
 
     def worker():
+        try:
+            rec.load()
+        except Exception as e:
+            print(f"[Listener] model: {e}")
         while True:
             try:
                 clip = clips.get(timeout=5)
@@ -123,6 +140,7 @@ def run(root: Path) -> None:
                 continue
             if is_startup(heard) and time.monotonic() - state["launched"] > 20 and not app_running():
                 state["launched"] = time.monotonic()
+                acknowledge()
                 launch_app(root)
 
     threading.Thread(target=worker, daemon=True, name="listener-stt").start()
