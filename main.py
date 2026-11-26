@@ -958,6 +958,13 @@ class JarvisLive:
                 pyautogui.click()
         elif action == "toggle_pointer":
             state = "on" if self._gestures and self._gestures.pointer else "off"
+            if state == "on":
+                try:
+                    from core import gesture_help
+
+                    gesture_help.show(once=True)
+                except Exception as e:
+                    print(f"[Gestures] menu: {e}")
             self.ui.write_log(f"SYS: air mouse {state}.")
             self.ui.gesture_action(f"pointer_{state}")
         else:

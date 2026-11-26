@@ -285,6 +285,7 @@ class Router:
     _stroke_t: float = 0.0
     _pair: Optional[tuple] = None
     _rclick: bool = False
+    _anchor: Optional[tuple] = None
     _fg_t: float = 0.0
     bindings: dict = field(default_factory=lambda: {m: dict(b) for m, b in MODE_BINDINGS.items()})
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -373,7 +374,17 @@ class Router:
             self._scroll = y
             return
         self._scroll = None
-        self.mouse.move(ux, uy)
+        closing = pinch_amount(points) > 0.28
+        fresh = closing and self._anchor is None
+        if fresh:
+            self._anchor = (ux, uy)
+        elif not closing:
+            self._anchor = None
+        held = self._anchor is not None and math.hypot(ux - self._anchor[0], uy - self._anchor[1]) < 0.03
+        if self._anchor is not None and not held:
+            self._anchor = (-9.0, -9.0)
+        if fresh or not held:
+            self.mouse.move(ux, uy)
         self.mouse.press(self._pinched)
         side = right_pinch(points)
         if side and not self._rclick:
