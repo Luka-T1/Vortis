@@ -6,7 +6,8 @@ _NAMES = ", ".join(f"{s.name} ({s.title})" for s in _ROSTER.values()) or "none"
 PLUGIN = {
     "name": "specialist",
     "description": (
-        "Ask a specialist agent on the user's Claude account. Specialists: " + _NAMES + ". "
+        "Ask a specialist agent. Specialists run on the cheapest model that answers well and reach "
+        "Claude only for hard questions. Specialists: " + _NAMES + ". "
         "Use it for engineering, science, math, software, business and study questions that need "
         "a field expert and exact numbers, and whenever the user names a specialist or field "
         "(\"ask the aero specialist\"). mode=ask sends the question to one specialist: pass its "
@@ -105,6 +106,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return (f"Started with {who}. The answer is worked out in the background, shown on screen and "
                 f"handed to you to say when ready. Tell the user in a few words who is on it.")
 
-    model = "opus" if deep else "sonnet"
+    if not deep:
+        return start()
+    model = "opus"
     count = len(names[:specialists.PANEL_MAX]) + (1 if mode == "panel" else 0)
     return usage.gate("specialist", model, usage.estimate("specialist", model, count), question, start)
