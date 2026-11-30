@@ -123,13 +123,96 @@ def looping(text: str) -> str:
     return text
 
 
-def run(root: Path) -> None:
+class Launcher:
+    def __init__(self, root: Path, cooldown: float = 20.0):
+        self.root = root
+        self.cooldown = cooldown
+        self.last = -cooldown
+
+    def fire(self, why: str) -> bool:
+        now = time.monotonic()
+        if now - self.last <= self.cooldown or app_running():
+            return False
+        self.last = now
+        print(f"[Listener] {time.strftime('%H:%M:%S')} starting Vortis ({why})")
+        acknowledge()
+        launch_app(self.root)
+        return True
+
+
+def _mic_loop(callback, blocksize: int, on_open=None) -> None:
     import sounddevice as sd
 
+    while True:
+        if app_running():
+            time.sleep(3)
+            continue
+        try:
+            if on_open:
+                on_open()
+            with sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=blocksize,
+                                callback=callback):
+                while not app_running():
+                    time.sleep(2)
+        except Exception as e:
+            print(f"[Listener] microphone: {e}")
+            time.sleep(10)
+
+
+def run_spotter(root: Path) -> None:
+    from core.wake_word import CHUNK, Spotter
+
+    spotter = Spotter()
+    frames: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=50)
+    launcher = Launcher(root)
+
+    def worker():
+        while True:
+            frame = frames.get()
+            try:
+                if spotter.process(frame):
+                    print(f"[Listener] heard 'Hey Jarvis' (score {spotter.peak:.2f})")
+                    spotter.reset()
+                    launcher.fire("wake word")
+            except Exception as e:
+                print(f"[Listener] {e}")
+
+    threading.Thread(target=worker, daemon=True, name="listener-wake").start()
+
+    def callback(indata, n, t, status):
+        try:
+            frames.put_nowait(indata[:, 0].copy())
+        except queue.Full:
+            pass
+
+    def opened():
+        spotter.reset()
+        while not frames.empty():
+            try:
+                frames.get_nowait()
+            except queue.Empty:
+                break
+
+    print("[Listener] listening for 'Hey Jarvis' with openWakeWord")
+    _mic_loop(callback, CHUNK, opened)
+
+
+def run(root: Path) -> None:
+    try:
+        from core import wake_word
+
+        if wake_word.is_ready():
+            return run_spotter(root)
+    except Exception as e:
+        print(f"[Listener] wake word unavailable, using speech recognition: {e}")
+    run_whisper(root)
+
+
+def run_whisper(root: Path) -> None:
     clips: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=4)
     seg = Segmenter()
     rec = Recognizer()
-    state = {"launched": 0.0}
+    launcher = Launcher(root)
 
     def worker():
         try:
@@ -151,10 +234,8 @@ def run(root: Path) -> None:
             level = float(np.sqrt(np.mean(np.square(clip.astype(np.float32)))))
             print(f"[Listener] {time.strftime('%H:%M:%S')} {len(clip) / RATE:.1f}s level {level:.0f} "
                   f"stt {time.monotonic() - began:.1f}s heard {heard!r} match {is_startup(heard)}")
-            if is_startup(heard) and time.monotonic() - state["launched"] > 20 and not app_running():
-                state["launched"] = time.monotonic()
-                acknowledge()
-                launch_app(root)
+            if is_startup(heard):
+                launcher.fire("speech recognition")
 
     threading.Thread(target=worker, daemon=True, name="listener-stt").start()
 
@@ -166,14 +247,4 @@ def run(root: Path) -> None:
             except queue.Full:
                 pass
 
-    while True:
-        if app_running():
-            time.sleep(3)
-            continue
-        try:
-            with sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME, callback=callback):
-                while not app_running():
-                    time.sleep(2)
-        except Exception as e:
-            print(f"[Listener] microphone: {e}")
-            time.sleep(10)
+    _mic_loop(callback, FRAME)
