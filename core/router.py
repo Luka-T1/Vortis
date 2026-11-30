@@ -4,7 +4,6 @@ import json
 import re
 from typing import Callable
 
-from providers.base import FunctionCall
 
 KEEP = {"type", "description", "properties", "required", "items", "enum"}
 COMPLEX = re.compile(
@@ -136,16 +135,18 @@ class Router:
 
     def complete(self, messages: list[dict], tools: list[dict] | None = None, *, timeout: float | None = None,
                  temperature: float | None = None, model: str | None = None, effort: str | None = None,
-                 session: str | None = None):
-        from core.models import TRACKER
+                 session: str | None = None, level: str = "", skip: tuple[str, ...] = ()):
+        from core.models import TRACKER, note_rung
 
         strong = str(model or "").lower() == "opus" or str(effort or "").lower() == "high"
         if strong:
             with TRACKER.run("claude", str(model or ""), self.label):
-                return self.claude().complete(messages, tools, timeout=timeout, temperature=temperature,
-                                              model=model, effort=effort, session=session)
+                out = self.claude().complete(messages, tools, timeout=timeout, temperature=temperature,
+                                             model=model, effort=effort, session=session)
+            note_rung("claude")
+            return out
         return self.cascade.complete(messages, tools, job=self.label, timeout=timeout, temperature=temperature,
-                                     model=model, effort=effort, session=session)
+                                     level=level, skip=skip, model=model, effort=effort, session=session)
 
     def cheap(self, messages: list[dict], tools: list[dict] | None = None):
         return self.cascade.complete(messages, tools, job=self.label, cheap_only=True)

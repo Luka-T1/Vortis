@@ -158,6 +158,15 @@ class Tracker:
 
 
 TRACKER = Tracker()
+_local = threading.local()
+
+
+def last_rung() -> str:
+    return getattr(_local, "rung", "")
+
+
+def note_rung(rung: str) -> None:
+    _local.rung = rung
 _cool: dict[str, float] = {}
 _cool_lock = threading.Lock()
 _alive: dict[str, tuple[float, bool]] = {}
@@ -302,13 +311,13 @@ class Cascade:
 
     def complete(self, messages: list[dict], tools: list[dict] | None = None, *, level: str = "",
                  job: str = "", timeout: float | None = None, temperature: float | None = None,
-                 cheap_only: bool = False, **claude_kw):
+                 cheap_only: bool = False, skip: tuple[str, ...] = (), **claude_kw):
         from core.router import declarations, turns_from
 
         system, turns = turns_from(messages)
         level = level if level in GRADES else grade(last_user(messages), tools=bool(tools))
         reply = self.turn(system, turns, declarations(tools) or None, level=level, job=job, timeout=timeout,
-                          temperature=temperature, cheap_only=cheap_only,
+                          temperature=temperature, cheap_only=cheap_only, skip=tuple(skip),
                           claude=lambda: self.claude().complete(messages, tools, timeout=timeout,
                                                                 temperature=temperature, **claude_kw))
         return reply["text"], [FunctionCall(id=c["id"], name=c["name"], args=c["args"]) for c in reply["calls"]]
@@ -336,6 +345,7 @@ class Cascade:
                     if problem:
                         raise BadAnswer(problem)
                 reply["rung"] = rung
+                note_rung(rung)
                 return reply
             except Exception as e:
                 msg = str(e)
