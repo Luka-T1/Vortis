@@ -67,3 +67,14 @@ def test_function_spec():
         visual.function_spec("x", 5, 1)
     with pytest.raises(ValueError):
         visual.function_spec("", 0, 1)
+
+
+def test_nested_powers_fail_fast():
+    import time
+
+    start = time.monotonic()
+    for text in ("(((9**64)**64)**64)**64", "((((floor(9)**64)**64)**64)**64)"):
+        with pytest.raises(OverflowError):
+            safe_expr.compile_expr(text, ())()
+    assert time.monotonic() - start < 1.0
+    assert safe_expr.compile_expr("2**10 + 7 // 2", ())() == 1027.0
