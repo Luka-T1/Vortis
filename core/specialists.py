@@ -212,18 +212,19 @@ class Desk:
         return msgs
 
     def ask(self, name: str, question: str, *, deep: bool = False, keep: bool = True,
-            timeout: float = 300, log=print) -> tuple[str, bool]:
+            timeout: float = 300, log=print, level: str = "", skip: tuple[str, ...] = ()) -> tuple[str, bool]:
         spec = self.roster[name]
         msgs = self.messages(spec, question, keep)
         tools = [TOOLS[t] for t in spec.tools if t in TOOLS]
         schemas = [t.schema() for t in tools] or None
         model = "opus" if deep else spec.model
         effort = "high" if deep else spec.effort
+        route = {k: v for k, v in (("level", level), ("skip", tuple(skip))) if v}
         try:
             llm = self._llm(name)
             text = ""
             for _ in range(MAX_TOOL_ROUNDS + 1):
-                text, calls = llm.complete(msgs, schemas, timeout=timeout, model=model, effort=effort)
+                text, calls = llm.complete(msgs, schemas, timeout=timeout, model=model, effort=effort, **route)
                 if not calls:
                     break
                 msgs.append({"role": "assistant", "content": text, "tool_calls": [
