@@ -22,6 +22,34 @@ CAM_FPS = 10
 CAM_SIZE = (480, 270)
 
 
+class Radial:
+    """Hooks for the radial menu: a source of labels and a handler for picks."""
+
+    def __init__(self):
+        self.source = None
+        self.handler = None
+
+    def labels(self):
+        if self.source is None:
+            return None
+        try:
+            return self.source()
+        except Exception as e:
+            print(f"[HUD] radial source: {e}")
+            return None
+
+    def handle(self, item: str) -> bool:
+        if self.handler is None:
+            return False
+        try:
+            return bool(self.handler(item))
+        except Exception as e:
+            print(f"[HUD] radial handler: {e}")
+            return True
+
+
+RADIAL = Radial()
+
 
 def available() -> bool:
     try:
@@ -429,7 +457,11 @@ class Feeder:
         from core import appmenu
 
         kind = appmenu.track({os.getpid()})
-        if getattr(self.win, "_menu_global", False):
+        hooked = RADIAL.labels()
+        if hooked:
+            title, labels = hooked
+            labels = list(labels)
+        elif getattr(self.win, "_menu_global", False):
             labels, title = MENU + ["APP"], "HUD"
         else:
             labels, title = [n for n, _ in appmenu.items(kind)] + ["HUD"], appmenu.TITLES[kind]
@@ -794,6 +826,8 @@ def on_action(win, payload: dict) -> None:
     if kind != "menu":
         return
     item = payload.get("item")
+    if RADIAL.handle(str(item or "")):
+        return
     if item in ("HUD", "APP"):
         win._menu_global = item == "HUD"
         win._web_feeder.menu()
