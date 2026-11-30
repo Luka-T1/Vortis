@@ -88,6 +88,13 @@ def attach(host, log=print):
                            prompt=lambda text: _engine.host.prompt(text), log=log)
             except Exception as e:
                 log(f"[Away] not started: {e}")
+            try:
+                from core import optimizer
+                optimizer.start(ready=lambda: bool(_engine.host.ready()),
+                                idle=lambda: float(_engine.host.idle_seconds()),
+                                prompt=lambda text: _engine.host.prompt(text), log=log)
+            except Exception as e:
+                log(f"[Optimizer] not started: {e}")
         else:
             _engine.host = host
         return _engine
