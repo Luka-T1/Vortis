@@ -125,9 +125,10 @@ class JarvisUI:
     def present(self) -> None:
         self.presence.command.emit("show")
 
-    def bind_presence(self, wake, sleep) -> None:
+    def bind_presence(self, wake, sleep, manual_mute=None) -> None:
         self.presence.on_wake = wake
         self.presence.on_sleep = sleep
+        self._win.on_manual_mute = manual_mute
 
     @property
     def muted(self) -> bool:
@@ -135,8 +136,10 @@ class JarvisUI:
 
     @muted.setter
     def muted(self, v: bool):
-        if v != self._win._muted:
-            self._win._toggle_mute()
+        self.set_muted(v)
+
+    def set_muted(self, v: bool, note: str = "") -> None:
+        self._win._mic_mute_sig.emit(bool(v), str(note or ""))
 
     @property
     def current_file(self) -> str | None:
