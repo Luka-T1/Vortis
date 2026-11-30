@@ -64,6 +64,7 @@ def background_tasks(parameters: dict, player=None) -> str:
                           deliver=a.get("deliver") or "voice", not_before=not_before, files=files)
         except ValueError as e:
             return outcome.failed("background_tasks", str(e))
+        desktop.track(t)
         starts = time.strftime("%Y-%m-%d %H:%M", time.localtime(not_before)) if not_before else "now"
         return outcome.started("background_tasks", task_id=t["id"], agent=t["agent"],
                                minutes=t["budget"]["minutes"], starts=starts,
