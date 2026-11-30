@@ -91,6 +91,7 @@ from core.plugin_loader        import discover_plugins
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
 from core                      import audio_devices
+from core                      import lifecycle
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
 from core.viseme               import VisemeStream
@@ -719,6 +720,11 @@ class JarvisLive:
         self.ui.get_plugins = self._plugin_registry.list_for_ui
         self.ui.get_plugin_settings = self._plugin_registry.settings_schemas  # ⚙ settings tab
         self.ui.request_say = self.plugin_say   # plugins: mid-task speech channel
+        self.ui.deliver_say = self.deliver_say
+        self._tool_job = None
+        self._tool_jobs: dict = {}
+        self._last_reply_at = 0.0
+        lifecycle.bind(player=self.ui, say=self.deliver_say, ready=self._delivery_ready)
 
         # Tool access for plugins that ORCHESTRATE other tools rather than doing
         # a job themselves — screen_agent is the first, and the reason this
@@ -1139,10 +1145,8 @@ class JarvisLive:
         from plugins import morning_brief
 
         options = options or {}
-        threading.Thread(target=morning_brief._work,
-                         args=(options.get("language") or "Serbian",
-                               options.get("drafts", True) is not False, self.ui),
-                         daemon=True, name="morning-brief").start()
+        morning_brief.start(options.get("language") or "Serbian",
+                            options.get("drafts", True) is not False, self.ui)
 
     def _routine_builtin(self, name: str, options: dict) -> None:
         if name == "hackathon_radar":
@@ -1228,10 +1232,7 @@ class JarvisLive:
 
         async def _say():
             try:
-                await self.session.send_client_content(
-                    turns={"role": "user", "parts": [{"text": instruction}]},
-                    turn_complete=True,
-                )
+                await self._send_text(instruction)
             except Exception as e:
                 print(f"[PluginSay] {e}")
 
@@ -1239,6 +1240,55 @@ class JarvisLive:
             asyncio.run_coroutine_threadsafe(_say(), loop)
         except Exception as e:
             print(f"[PluginSay] {e}")
+
+    async def _send_text(self, text: str) -> None:
+        session = self.session
+        if session is None:
+            raise RuntimeError("no live session")
+        if "gemini-3" in str(LIVE_MODEL):
+            await session.send_realtime_input(text=text)
+            self._arm_stall()
+        else:
+            await session.send_client_content(
+                turns={"role": "user", "parts": [{"text": text}]},
+                turn_complete=True,
+            )
+
+    def _delivery_ready(self) -> bool:
+        if not self._routine_ready():
+            return False
+        if self._tool_job is not None:
+            return False
+        return time.monotonic() - self._last_user_speech > 2.0
+
+    def deliver_say(self, text: str, timeout: float = 25.0) -> bool:
+        loop = getattr(self, "_loop", None)
+        if not loop or not self.session:
+            return False
+        try:
+            fut = asyncio.run_coroutine_threadsafe(self._deliver(text, timeout), loop)
+            return bool(fut.result(timeout + 5.0))
+        except Exception as e:
+            print(f"[Delivery] {e}")
+            return False
+
+    async def _deliver(self, text: str, timeout: float) -> bool:
+        done = self._turn_done_event
+        if self.session is None or done is None:
+            return False
+        done.clear()
+        sent_at = time.monotonic()
+        try:
+            await self._send_text(text)
+        except Exception as e:
+            print(f"[Delivery] send failed: {e}")
+            return False
+        deadline = sent_at + timeout
+        while time.monotonic() < deadline:
+            if done.is_set() or self._last_reply_at > sent_at:
+                return True
+            await asyncio.sleep(0.2)
+        return False
 
     # ── stall watchdog ───────────────────────────────────────────────────────
 
@@ -1385,13 +1435,8 @@ class JarvisLive:
         if self._wake_enabled and not self._awake:
             self.ui.write_log("SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first.")
             return
-        asyncio.run_coroutine_threadsafe(
-            self.session.send_client_content(
-                turns={"role": "user", "parts": [{"text": text}]},
-                turn_complete=True
-            ),
-            self._loop
-        )
+        lifecycle.registry().user_turn(text)
+        asyncio.run_coroutine_threadsafe(self._send_text(text), self._loop)
 
     def _tail_active(self) -> bool:
         """True while the speakers may still be finishing our last sentence."""
@@ -1593,7 +1638,7 @@ class JarvisLive:
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n"
             f"VOICE: Speak only English, in a calm, dry, refined British accent (Received Pronunciation), like the film J.A.R.V.I.S. Keep replies short and composed. If the user speaks another language, understand it and still answer in English.\n"
-            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects such as AID to dev_assist; 'what can you do' to capabilities. Say numbers, dates, times and units the way a British speaker reads them aloud: 'the twenty-fifth of November', 'half past three', 'three point five millimetres', 'one thousand two hundred euros'; never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST: answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text.\n\n"
+            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects such as AID to dev_assist; 'what can you do' to capabilities. Say numbers, dates, times and units the way a British speaker reads them aloud: 'the twenty-fifth of November', 'half past three', 'three point five millimetres', 'one thousand two hundred euros'; never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST: answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
         )
 
         # Everything the model is told about *itself* is derived here, not
@@ -1755,6 +1800,42 @@ class JarvisLive:
         return out
 
     async def _execute_tool(self, fc) -> types.FunctionResponse:
+        if fc.name == "save_memory":
+            return await self._run_tool_call(fc)
+        reg = lifecycle.registry()
+        job = reg.new(fc.name, request=json.dumps(dict(fc.args or {}), ensure_ascii=False, default=str),
+                      context={"tool": fc.name, "args": dict(fc.args or {})})
+        reg.start(job)
+        self._tool_job = job
+        try:
+            fr = await self._run_tool_call(fc)
+        except Exception as e:
+            reg.fail(job, e)
+            raise
+        finally:
+            self._tool_job = None
+        result = str((fr.response or {}).get("result", ""))
+        if job.cancelled:
+            pass
+        elif result.startswith(f"Tool '{fc.name}' failed:"):
+            reg.fail(job, result)
+        elif not job.detached:
+            reg.complete(job, result)
+        self._tool_jobs[fc.id] = job
+        return fr
+
+    def _tool_responses_sent(self, responses) -> None:
+        reg = lifecycle.registry()
+        for fr in responses:
+            job = self._tool_jobs.pop(getattr(fr, "id", None), None)
+            if job is None:
+                continue
+            if job.detached:
+                reg.acknowledge(job)
+            else:
+                reg.delivered(job)
+
+    async def _run_tool_call(self, fc) -> types.FunctionResponse:
         name = fc.name
         args = dict(fc.args or {})
 
@@ -1912,7 +1993,9 @@ class JarvisLive:
                     args["mode"] = "improve"
                 _ctx = {"player": self.ui, "speak": self.speak,
                         "response": None, "session_memory": None}
-                r = await loop.run_in_executor(None, lambda: self._action_registry.run(name, args, _ctx))
+                _job = self._tool_job
+                r = await loop.run_in_executor(
+                    None, lambda: lifecycle.within(_job, self._action_registry.run, name, args, _ctx))
                 result = r or "Done."
                 # web_search: mirror results to the on-screen content panel
                 if (name == "web_search" and r
@@ -1928,9 +2011,11 @@ class JarvisLive:
 
             else:
                 if self._plugin_registry.has(name):
+                    _job = self._tool_job
                     r = await loop.run_in_executor(
                         None,
-                        lambda: self._plugin_registry.run(name, args, player=self.ui, session_memory=None)
+                        lambda: lifecycle.within(_job, self._plugin_registry.run, name, args,
+                                                 player=self.ui, session_memory=None)
                     )
                     result = r or "Done."
                 else:
@@ -2189,6 +2274,7 @@ class JarvisLive:
                             self._resume_handle = _sru.new_handle
 
                     if response.data:
+                        self._last_reply_at = time.monotonic()
                         if self._interrupted and time.monotonic() < self._interrupted_until:
                             pass  # discard: interrupted
                         else:
@@ -2235,6 +2321,8 @@ class JarvisLive:
                         if sc.input_transcription and sc.input_transcription.text:
                             txt = _clean_transcript(sc.input_transcription.text)
                             if txt:
+                                if not in_buf:
+                                    lifecycle.registry().user_turn(txt)
                                 in_buf.append(txt)
                                 self._last_user_speech = time.monotonic()
                                 from core import killphrase
@@ -2315,6 +2403,7 @@ class JarvisLive:
                         await self.session.send_tool_response(
                             function_responses=fn_responses
                         )
+                        self._tool_responses_sent(fn_responses)
                         await self._flush_pending_vision()
         except Exception as e:
             print(f"[JARVIS] ❌ Recv: {e}")
