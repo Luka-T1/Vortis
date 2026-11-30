@@ -328,11 +328,10 @@ class Feeder:
         }
 
     def _probe_ollama(self) -> None:
-        import urllib.request
+        from core import models
 
         try:
-            with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.5):
-                self._ollama = True
+            self._ollama = models._ollama_up(models.ollama_config(models.settings())["base_url"])
         except Exception:
             self._ollama = False
 
@@ -340,19 +339,16 @@ class Feeder:
         if time.time() - self._models_t > 30:
             self._models_t = time.time()
             threading.Thread(target=self._probe_ollama, daemon=True).start()
-        prov = cfg.get("providers") if isinstance(cfg.get("providers"), dict) else {}
-        pipeline = str(prov.get("mode") or "").lower() == "pipeline"
-        live = bool(cfg.get("gemini_api_key")) and not pipeline
-        claude = "claude_account" in str(prov) or bool(cfg.get("deep_think", True))
-        from importlib.util import find_spec
+        from core import models
 
-        whisper = find_spec("faster_whisper") is not None
-        return [
-            ["GEMINI LIVE", "", 1 if live else 0, "ACTIVE" if live else "OFF", live],
-            ["CLAUDE", "", .85 if claude else 0, "READY" if claude else "NONE", pipeline],
-            ["OLLAMA", "", .6 if self._ollama else 0, "LOCAL" if self._ollama else "OFF", False],
-            ["WHISPER", "", .3 if whisper else 0, "STANDBY" if whisper else "NONE", False],
-        ]
+        try:
+            return models.rows()
+        except Exception:
+            return []
+
+    def live(self, cfg: dict) -> bool:
+        prov = cfg.get("providers") if isinstance(cfg.get("providers"), dict) else {}
+        return bool(cfg.get("gemini_api_key")) and str(prov.get("mode") or "").lower() != "pipeline"
 
     def devices(self) -> list:
         from core import tv
@@ -401,11 +397,13 @@ class Feeder:
         return out[:4]
 
     def sats(self, cfg: dict, models: list) -> list:
+        from core import models as cascade
+
         hands = STATE.get("hands") or {}
-        voice = "GEMINI LIVE" if models[0][4] else "PIPELINE"
+        voice = "GEMINI LIVE" if self.live(cfg) else "PIPELINE"
         return [
             ["VOICE", f"{voice} · ELEVENLABS" if cfg.get("tts_engine") == "elevenlabs" else voice],
-            ["MIND", f"CLAUDE · {models[1][3]}"],
+            ["MIND", cascade.mind()],
             ["VISION", f"CAMERA · {'HAND' if hands.get('count') else 'IDLE'}"],
             ["MEMORY", "PROFILE · LOCAL"],
         ]
