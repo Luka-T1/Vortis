@@ -68,3 +68,26 @@ def test_launching_an_app_never_touches_the_screen(monkeypatch):
     assert apps.launch({"name": "excel"}) == "Started excel."
     assert calls and calls[0][-1] == "excel"
     assert (STATE.get("doc"), STATE.get("holo")) == before
+
+
+def test_hud_toasts_a_result_kept_off_the_screen(monkeypatch):
+    import pytest
+
+    web_hud = pytest.importorskip("gui.web_hud")
+    reg = fresh(monkeypatch)
+    reg.listen(web_hud.kept_off_screen)
+    STATE.update(toast=None)
+    reg.user_turn("brief")
+    job = reg.new("Morning brief")
+    reg.start(job)
+    job.views.append(("show_content", ("Morning brief", "x"), {}))
+    reg.user_turn("hackathon")
+    reg.complete(job, "x")
+    assert "MORNING BRIEF READY" in STATE.get("toast")["text"]
+    STATE.update(toast=None)
+    reg.user_turn("weather")
+    now = reg.new("Weather")
+    reg.start(now)
+    now.views.append(("show_content", ("Weather", "x"), {}))
+    reg.complete(now, "x")
+    assert STATE.get("toast") is None

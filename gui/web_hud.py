@@ -566,6 +566,9 @@ def attach(win) -> bool:
     win._image_open_sig.disconnect()
     win._image_open_sig.connect(_image)
 
+    from core import lifecycle
+
+    lifecycle.registry().listen(kept_off_screen)
     feeder = Feeder(win)
     win._web_feeder = feeder
     slow = QTimer(win)
@@ -583,6 +586,13 @@ def attach(win) -> bool:
     except Exception as e:
         print(f"[HUD] mirror: {e}")
     return True
+
+
+def kept_off_screen(job, status: str, note: str) -> None:
+    from core import lifecycle
+
+    if status == lifecycle.COMPLETED and job.views and not lifecycle.registry().owns_screen(job):
+        STATE.toast(f"{job.title.upper()[:40]} READY · ASK TO SHOW IT")
 
 
 def _say(win, text: str) -> None:
