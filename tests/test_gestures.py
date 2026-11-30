@@ -54,6 +54,19 @@ class GestureTest(unittest.TestCase):
         self.assertEqual(b["pinch"], "none")
         self.assertEqual(b["victory"], DEFAULT_BINDINGS["victory"])
 
+    def test_hands_never_launch_open_or_close(self):
+        from core.gestures import HAND_SAFE
+
+        self.assertTrue(set(DEFAULT_BINDINGS.values()) <= set(HAND_SAFE))
+        tmp = Path(__file__).with_name("_bindings.json")
+        tmp.write_text('{"open_palm": "toggle_listen", "swipe_up": "send_to_tv", "pinch": "click",'
+                       ' "collapse": "dismiss"}', encoding="utf-8")
+        try:
+            b = load_bindings(tmp)
+        finally:
+            tmp.unlink()
+        self.assertEqual({b["open_palm"], b["swipe_up"], b["pinch"], b["collapse"]}, {"none"})
+
 
 if __name__ == "__main__":
     unittest.main()

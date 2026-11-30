@@ -19,23 +19,25 @@ ACTIONS = (
     "fullscreen", "expand", "dismiss", "send_to_tv", "none",
 )
 
+HAND_SAFE = ("toggle_pointer", "none")
+
 DEFAULT_BINDINGS = {
-    "open_palm": "toggle_listen",
-    "closed_fist": "stop",
-    "grab": "expand",
-    "repulsor": "send_to_tv",
-    "spread": "fullscreen",
-    "collapse": "dismiss",
-    "thumb_up": "confirm",
-    "thumb_down": "cancel",
+    "open_palm": "none",
+    "closed_fist": "none",
+    "grab": "none",
+    "repulsor": "none",
+    "spread": "none",
+    "collapse": "none",
+    "thumb_up": "none",
+    "thumb_down": "none",
     "victory": "toggle_pointer",
     "pointing_up": "none",
     "i_love_you": "none",
-    "swipe_left": "dismiss",
-    "swipe_right": "expand",
-    "swipe_up": "send_to_tv",
-    "swipe_down": "dismiss",
-    "pinch": "click",
+    "swipe_left": "none",
+    "swipe_right": "none",
+    "swipe_up": "none",
+    "swipe_down": "none",
+    "pinch": "none",
 }
 
 CANNED = {
@@ -58,7 +60,7 @@ def load_bindings(path: Path = BINDINGS_FILE) -> dict:
     except (OSError, ValueError):
         return out
     for gesture, action in (saved or {}).items():
-        if gesture in out and action in ACTIONS:
+        if gesture in out and action in HAND_SAFE:
             out[gesture] = action
     return out
 

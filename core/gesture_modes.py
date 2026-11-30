@@ -23,12 +23,12 @@ _WIN = platform.system() == "Windows"
 
 MODE_BINDINGS = {
     "inventor": {
-        "swipe_left": "inventor_undo",
-        "swipe_right": "inventor_redo",
+        "swipe_left": "none",
+        "swipe_right": "none",
         "open_palm": "inventor_fit",
         "victory": "inventor_iso",
-        "thumb_up": "confirm",
-        "thumb_down": "cancel",
+        "thumb_up": "none",
+        "thumb_down": "none",
         "grab": "none",
         "closed_fist": "none",
         "pinch": "none",
@@ -43,7 +43,7 @@ MODE_BINDINGS = {
         "swipe_up": "desk_taskview",
         "swipe_down": "desk_desktop",
         "grab": "desk_switch",
-        "i_love_you": "desk_play",
+        "i_love_you": "none",
     },
 }
 
@@ -67,12 +67,15 @@ _EXTENDED = {0x25, 0x26, 0x27, 0x28, 0x5B}
 
 INVENTOR_ACTIONS = ("inventor_undo", "inventor_redo", "inventor_fit", "inventor_iso",
                     "inventor_front", "inventor_top", "inventor_right")
+INVENTOR_VIEWS = ("inventor_fit", "inventor_iso", "inventor_front", "inventor_top", "inventor_right")
+DESKTOP_NAV = ("desk_back", "desk_forward", "desk_switch", "desk_taskview", "desk_desktop",
+               "desk_vol_up", "desk_vol_down", "desk_mute")
 
 
 def load_mode_bindings(path=None) -> dict:
     import json
 
-    from core.gestures import ACTIONS, BINDINGS_FILE, GESTURES
+    from core.gestures import BINDINGS_FILE, GESTURES, HAND_SAFE
 
     out = {m: dict(b) for m, b in MODE_BINDINGS.items()}
     try:
@@ -83,8 +86,8 @@ def load_mode_bindings(path=None) -> dict:
         if mode not in MODES or not isinstance(table, dict):
             continue
         for gesture, action in table.items():
-            if gesture in GESTURES and (action in ACTIONS or action in INVENTOR_ACTIONS
-                                        or action in DESKTOP_ACTIONS):
+            if gesture in GESTURES and (action in HAND_SAFE or action in INVENTOR_VIEWS
+                                        or action in DESKTOP_NAV):
                 out.setdefault(mode, {})[gesture] = action
     return out
 
