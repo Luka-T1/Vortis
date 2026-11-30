@@ -30,6 +30,99 @@ WAKE_MODEL = "hey_jarvis"
 DEFAULT_THRESHOLD = 0.5
 # Mic frames arrive at 16 kHz int16; this is just the detector's input rate.
 SAMPLE_RATE = 16000
+CHUNK = 1280
+PATIENCE = 2
+REFRACTORY = 2.0
+VAD_THRESHOLD = 0.5
+
+
+class Trigger:
+    def __init__(self, threshold: float = DEFAULT_THRESHOLD, patience: int = PATIENCE,
+                 refractory: float = REFRACTORY, chunk_seconds: float = CHUNK / SAMPLE_RATE):
+        self.threshold = threshold
+        self.patience = max(1, int(patience))
+        self.hold = int(round(refractory / chunk_seconds))
+        self.run = 0
+        self.cool = 0
+        self.armed = True
+
+    def reset(self) -> None:
+        self.run = 0
+        self.cool = 0
+        self.armed = True
+
+    def step(self, score: float) -> bool:
+        if self.cool > 0:
+            self.cool -= 1
+        if score < self.threshold:
+            self.run = 0
+            self.armed = True
+            return False
+        self.run += 1
+        if self.armed and self.cool == 0 and self.run >= self.patience:
+            self.armed = False
+            self.cool = self.hold
+            return True
+        return False
+
+
+def _models_dir() -> Path | None:
+    try:
+        import openwakeword
+        return Path(openwakeword.__file__).resolve().parent / "resources" / "models"
+    except Exception:
+        return None
+
+
+def jarvis_score(scores) -> float:
+    if not isinstance(scores, dict) or not scores:
+        return 0.0
+    hits = [float(v) for k, v in scores.items() if "jarvis" in str(k).lower()]
+    return max(hits) if hits else 0.0
+
+
+class Spotter:
+    def __init__(self, threshold: float = DEFAULT_THRESHOLD, patience: int = PATIENCE,
+                 refractory: float = REFRACTORY, vad: float = VAD_THRESHOLD, model=None):
+        import numpy as np
+
+        self._np = np
+        if model is None:
+            from openwakeword.model import Model
+
+            folder = _models_dir()
+            use_vad = vad if folder is not None and (folder / "silero_vad.onnx").exists() else 0
+            model = Model(wakeword_models=[WAKE_MODEL], inference_framework="onnx",
+                          vad_threshold=use_vad)
+        self.model = model
+        self.trigger = Trigger(threshold, patience, refractory)
+        self.pending = np.zeros(0, dtype=np.int16)
+        self.last_score = 0.0
+        self.peak = 0.0
+
+    def reset(self) -> None:
+        try:
+            self.model.reset()
+        except Exception:
+            pass
+        self.trigger.reset()
+        self.pending = self._np.zeros(0, dtype=self._np.int16)
+        self.peak = 0.0
+
+    def process(self, samples) -> int:
+        np = self._np
+        data = np.asarray(samples, dtype=np.int16).reshape(-1)
+        buf = np.concatenate([self.pending, data]) if self.pending.size else data
+        fired = 0
+        n = (buf.size // CHUNK) * CHUNK
+        for i in range(0, n, CHUNK):
+            score = jarvis_score(self.model.predict(buf[i:i + CHUNK]))
+            self.last_score = score
+            self.peak = max(self.peak, score)
+            if self.trigger.step(score):
+                fired += 1
+        self.pending = buf[n:].copy()
+        return fired
 
 
 def is_installed() -> bool:
@@ -136,8 +229,7 @@ class WakeWordDetector:
         if self._running:
             return True
         try:
-            from openwakeword.model import Model
-            self._model = Model(wakeword_models=[WAKE_MODEL], inference_framework="onnx")
+            self._model = Spotter(threshold=self._threshold)
         except Exception as e:
             self._logger(f"Wake word: could not load model — {e}")
             self._notify("Wake word unavailable — use the WAKE NOW button.")
@@ -204,16 +296,8 @@ class WakeWordDetector:
                 if self._reset_pending:
                     self._reset_pending = False
                     self._reset_model()
-                scores = self._model.predict(np.asarray(frame, dtype=np.int16))
-                score = 0.0
-                if isinstance(scores, dict):
-                    # match the jarvis model regardless of exact key suffix
-                    for k, v in scores.items():
-                        if "jarvis" in k.lower():
-                            score = max(score, float(v))
-                    if score == 0.0 and scores:
-                        score = max(float(v) for v in scores.values())
-                if score >= self._threshold:
+                if self._model.process(np.asarray(frame, dtype=np.int16)):
+                    self._logger(f"Wake word: heard 'Hey Jarvis' (score {self._model.peak:.2f}).")
                     # drain any backlog and clear the model, so one utterance is one wake
                     self._drain()
                     self._reset_model()
