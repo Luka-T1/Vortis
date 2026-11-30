@@ -49,6 +49,9 @@ def run() -> None:
     if command == "quit":
         return
     _log_to_file()
+    from core import errlog
+
+    errlog.install()
     _prewarm()
     os.environ["VORTIS_START"] = "background" if background else "show"
     if os.environ.get("VORTIS_PROFILE"):

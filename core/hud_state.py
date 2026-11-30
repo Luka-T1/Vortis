@@ -53,9 +53,14 @@ class HudState:
         text = " ".join(str(text or "").split())
         if not text or text.upper().startswith(_PREFIX_DROP):
             return
-        caption = not text.upper().startswith(_PREFIX_SYS)
+        head = text[:4].upper()
+        caption = not head.startswith(_PREFIX_SYS)
         if not caption:
             text = text[4:].strip()
+        if head == "ERR:":
+            from core.errlog import ERRORS
+
+            ERRORS.add(text)
         with self._lock:
             self._log.append([time.strftime("%H:%M:%S"), text])
             self._data["log"] = list(self._log)
