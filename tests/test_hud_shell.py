@@ -83,3 +83,23 @@ def test_plugin_round_trip(tmp_path, monkeypatch):
     assert "Google" in hud_panels.run({"action": "dock_list"})
     assert hud_panels.run({"action": "close"}) == "Closed."
     assert hud_panels.run({"action": "holo_on"}) == "Holo desk on."
+
+
+def test_radial_hooks_take_over_menu_and_picks():
+    from types import SimpleNamespace
+
+    from gui import web_hud
+
+    picked = []
+    web_hud.RADIAL.source = lambda: ("INVENTOR", ["ORBIT", "SECTION"])
+    web_hud.RADIAL.handler = lambda item: picked.append(item) or item == "ORBIT"
+    try:
+        feeder = web_hud.Feeder.__new__(web_hud.Feeder)
+        feeder.win = SimpleNamespace()
+        feeder._menu_sig = ([], "")
+        feeder.menu()
+        assert STATE.get("menu") == ["ORBIT", "SECTION"] and STATE.get("menu_app") == "INVENTOR"
+        web_hud.on_action(SimpleNamespace(), {"type": "menu", "item": "ORBIT"})
+        assert picked == ["ORBIT"]
+    finally:
+        web_hud.RADIAL.source = web_hud.RADIAL.handler = None
