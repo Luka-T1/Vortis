@@ -68,6 +68,21 @@ def test_pycalc_runs_and_reports_errors():
     assert "no output" in pycalc.run("x = 1")
 
 
+def test_pycalc_keeps_secrets_network_and_shell_out(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    (tmp_path / ".vortis").mkdir()
+    (tmp_path / ".vortis" / "cloud-keys.env").write_text("KEY=abc", encoding="utf-8")
+    leak = pycalc.run("import os\nprint(open(os.path.expanduser('~/.vortis/cloud-keys.env')).read())")
+    assert "abc" not in leak and "PermissionError" in leak
+    assert "PermissionError" in pycalc.run("import socket\nsocket.create_connection(('127.0.0.1', 9))")
+    assert "PermissionError" in pycalc.run("import subprocess\nsubprocess.run(['python', '-V'])")
+    outside = tmp_path / "out.txt"
+    assert "PermissionError" in pycalc.run(f"open({str(outside)!r}, 'w').write('x')")
+    assert not outside.exists()
+    assert pycalc.run("open('local.txt', 'w').write('x')\nprint(open('local.txt').read())") == "x"
+
+
 class FakeLLM:
     def __init__(self, script):
         self.script = list(script)
