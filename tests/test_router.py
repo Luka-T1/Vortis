@@ -44,7 +44,9 @@ def test_calculate():
     assert router.calculate({"expression": "__import__('os')"}).startswith("error")
 
 
-def test_router_prefers_cheap_and_falls_back():
+def test_router_prefers_cheap_and_keeps_claude_for_hard_work(monkeypatch):
+    from core import models
+
     calls = []
 
     class Fake:
@@ -54,14 +56,31 @@ def test_router_prefers_cheap_and_falls_back():
             calls.append(("claude", k.get("model")))
             return "from claude", []
 
+    answers = {"gemini": "from gemini"}
+
+    def ask(self, rung, system, turns, decls, level, cfg, timeout, temperature, claude):
+        if rung == "claude":
+            text, _ = claude()
+            return {"text": text, "calls": []}
+        if rung not in answers:
+            raise RuntimeError("down")
+        return {"text": answers[rung], "calls": []}
+
+    monkeypatch.setattr(models, "settings", lambda: {**models.DEFAULTS, "order": ["gemini"]})
+    monkeypatch.setattr(models, "configured", lambda r, cfg=None, probe=True: True)
+    monkeypatch.setattr(models.Cascade, "_ask", ask)
+    models.reset_cooling()
+
     r = router.Router("t", claude=lambda: Fake(), log=lambda *_: None)
-    r.cheap = lambda m, t=None: ("from gemini", [])
     assert r.complete([{"role": "user", "content": "q"}])[0] == "from gemini"
     assert r.complete([{"role": "user", "content": "q"}], model="opus")[0] == "from claude"
 
-    def boom(m, t=None):
-        raise RuntimeError("down")
-
-    r.cheap = boom
-    assert r.complete([{"role": "user", "content": "q"}])[0] == "from claude"
+    answers.clear()
+    try:
+        r.complete([{"role": "user", "content": "q"}])
+        raise AssertionError("a light task must not reach Claude")
+    except models.NoModel:
+        pass
+    hard = "analyse and optimise the design, then compare the options"
+    assert r.complete([{"role": "user", "content": hard}])[0] == "from claude"
     assert calls == [("claude", "opus"), ("claude", None)]

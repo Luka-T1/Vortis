@@ -125,42 +125,30 @@ def turns_from(messages: list[dict]) -> tuple[str, list[dict]]:
 class Router:
     def __init__(self, label: str = "side", claude: Callable[[], object] | None = None,
                  log: Callable[[str], None] = print):
+        from core.models import Cascade
+
         self.label = label
-        self._claude_factory = claude
-        self._claude = None
         self.log = log
+        self.cascade = Cascade(claude=claude, log=log, label=label)
 
     def claude(self):
-        if self._claude is None:
-            if self._claude_factory:
-                self._claude = self._claude_factory()
-            else:
-                from memory.config_manager import get_provider_config
-                from providers import registry
-
-                self._claude = registry.build("claude_account", get_provider_config("claude_account"))
-            self._claude.label = self.label
-        return self._claude
+        return self.cascade.claude()
 
     def complete(self, messages: list[dict], tools: list[dict] | None = None, *, timeout: float | None = None,
                  temperature: float | None = None, model: str | None = None, effort: str | None = None,
                  session: str | None = None):
+        from core.models import TRACKER
+
         strong = str(model or "").lower() == "opus" or str(effort or "").lower() == "high"
-        if not strong:
-            try:
-                return self.cheap(messages, tools)
-            except Exception as e:
-                self.log(f"[Router] cheap model failed, using Claude: {str(e)[:120]}")
-        return self.claude().complete(messages, tools, timeout=timeout, temperature=temperature,
-                                      model=model, effort=effort, session=session)
+        if strong:
+            with TRACKER.run("claude", str(model or ""), self.label):
+                return self.claude().complete(messages, tools, timeout=timeout, temperature=temperature,
+                                              model=model, effort=effort, session=session)
+        return self.cascade.complete(messages, tools, job=self.label, timeout=timeout, temperature=temperature,
+                                     model=model, effort=effort, session=session)
 
     def cheap(self, messages: list[dict], tools: list[dict] | None = None):
-        from core.tasks import brain
-
-        system, turns = turns_from(messages)
-        reply = brain.ask(system, turns, declarations(tools) or None, providers=False)
-        calls = [FunctionCall(id=c["id"], name=c["name"], args=c["args"]) for c in reply["calls"]]
-        return reply["text"], calls
+        return self.cascade.complete(messages, tools, job=self.label, cheap_only=True)
 
     def think(self, system: str, question: str, rounds: int = 6) -> str:
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": question}]
@@ -176,12 +164,11 @@ class Router:
         return text
 
     def plan(self, task: str) -> str:
+        from core.models import HARD
+
         try:
-            text, _ = self.claude().complete(
-                [{"role": "system", "content": PLANNER}, {"role": "user", "content": task}],
-                None, timeout=120, model="sonnet", effort="low")
-            return text.strip()
+            return self.cascade.text(PLANNER, task, level=HARD, job=f"{self.label} plan", timeout=120,
+                                     claude_kw={"model": "sonnet", "effort": "low"})
         except Exception as e:
             self.log(f"[Router] no plan: {str(e)[:100]}")
             return ""
-
