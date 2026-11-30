@@ -1,4 +1,4 @@
-import threading
+from core import lifecycle
 
 PLUGIN = {
     "name": "learn_preferences",
@@ -52,5 +52,5 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return "Already working on it."
     _busy["on"] = True
     days = max(1, min(14, int(parameters.get("days") or 2)))
-    threading.Thread(target=_work, args=(days, player), daemon=True, name="learn-prefs").start()
+    lifecycle.spawn("Learning preferences", _work, days, player=player, name="learn-prefs")
     return "Reading recent conversations. Tell the user in a few words that you are on it."

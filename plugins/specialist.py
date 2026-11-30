@@ -1,6 +1,4 @@
-import threading
-
-from core import specialists
+from core import lifecycle, specialists
 
 _ROSTER = specialists.load()
 _NAMES = ", ".join(f"{s.name} ({s.title})" for s in _ROSTER.values()) or "none"
@@ -102,8 +100,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     def start() -> str:
         _log(player, f"SYS: {mode} {', '.join(names)}: {question[:120]}")
-        threading.Thread(target=_work, args=(mode, names[:specialists.PANEL_MAX], question, deep, player),
-                         daemon=True, name="specialist").start()
+        lifecycle.spawn("Specialist", _work, mode, names[:specialists.PANEL_MAX], question, deep,
+                        player=player, name="specialist")
         return (f"Started with {who}. The answer is worked out in the background, shown on screen and "
                 f"handed to you to say when ready. Tell the user in a few words who is on it.")
 

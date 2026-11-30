@@ -1,5 +1,6 @@
-import threading
 from pathlib import Path
+
+from core import lifecycle
 
 WORKPLACE = Path.home() / "workplace"
 
@@ -72,8 +73,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 player.write_log(f"SYS: dev assistant on {folder.name}: {task[:100]}")
             except Exception:
                 pass
-        threading.Thread(target=operate._work, args=(brief(task, folder), "", bool(parameters.get("deep")), player),
-                         daemon=True, name="dev-assist").start()
+        lifecycle.spawn("Code work", operate._work, brief(task, folder), "", bool(parameters.get("deep")),
+                        player=player, name="dev-assist")
         return (f"Started on {folder.name} in the background. Tell the user in a few words that you "
                 "are on it; the result will be shown and handed to you to say.")
     except Exception as e:

@@ -1,4 +1,4 @@
-import threading
+from core import lifecycle
 
 PLUGIN = {
     "name": "summarize_quiz",
@@ -121,8 +121,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         _quiz["busy"] = True
         cards = parameters.get("cards")
         _log(player, f"SYS: summarising {url}")
-        threading.Thread(target=_work, args=(url, True if cards is None else bool(cards), player),
-                         daemon=True, name="summary").start()
+        lifecycle.spawn("Summary", _work, url, True if cards is None else bool(cards), player=player, name="summary")
         return "Started. Tell the user in a few words that you are reading it."
     if action == "question":
         return _question()

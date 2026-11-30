@@ -1,6 +1,4 @@
-import threading
-
-from core import confirm, specialists
+from core import confirm, lifecycle, specialists
 from core.market import broker, kit
 from core.market.kit import MarketError
 
@@ -185,6 +183,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if "market" not in desk.roster:
         return "The market specialist is not installed."
     deep = str(parameters.get("depth") or "").lower().startswith("deep")
-    threading.Thread(target=_ask, args=(question, deep, player), daemon=True, name="market").start()
+    lifecycle.spawn("Market", _ask, question, deep, player=player, name="market")
     return ("Started. The market specialist is reading the data; the answer will be shown and handed "
             "to you to say. Tell the user in a few words that you are checking.")
