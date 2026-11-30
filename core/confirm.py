@@ -94,6 +94,11 @@ def request(key: str, title: str, detail: str, run: Callable[[], str]) -> str:
                 f"not available, so I have not done it.")
 
     with _lock:
+        busy = _pending
+        if (busy is not None and busy.key != key
+                and time.monotonic() - busy.at <= TIMEOUT_SECONDS):
+            return (f"Another confirmation is already on screen ({busy.title}). "
+                    f"Ask the user to answer that one first; '{title}' was not started.")
         _pending = _Pending(key=key, title=title, detail=detail,
                             run=run, at=time.monotonic())
 
