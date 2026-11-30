@@ -7,13 +7,11 @@ page and state go to the TV and the phone through core.hud_mirror.
 from __future__ import annotations
 
 import os
-import platform
 import re
 import threading
 import time
 from pathlib import Path
 
-import psutil
 from PyQt6.QtCore import QEvent, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 
 from core.hud_state import STATE
@@ -296,7 +294,10 @@ class Feeder:
         self._cfg_t = 0.0
         self._cfg: dict = {}
         self._menu_sig: tuple = ([], "")
-        psutil.cpu_percent(percpu=True)
+        self._err_v = -1
+        from core.devices import TvProbe
+
+        self._tv = TvProbe()
 
     def config(self) -> dict:
         if time.time() - self._cfg_t > 5:
@@ -308,24 +309,6 @@ class Feeder:
             except Exception:
                 self._cfg = {}
         return self._cfg
-
-    def system(self) -> dict:
-        from gui.command_center import telemetry
-
-        t = telemetry()
-        try:
-            bat = psutil.sensors_battery()
-        except Exception:
-            bat = None
-        return {
-            "cpu": round(psutil.cpu_percent(), 1),
-            "ram": round(psutil.virtual_memory().percent, 1),
-            "cores": [round(v) for v in psutil.cpu_percent(percpu=True)][:8],
-            "down": round(t.down, 2), "up": round(t.up, 2), "temp": None,
-            "battery": round(bat.percent) if bat else None,
-            "plugged": bool(bat.power_plugged) if bat else True,
-            "processes": t.processes, "uptime": t.uptime,
-        }
 
     def _probe_ollama(self) -> None:
         from core import models
@@ -350,17 +333,29 @@ class Feeder:
         prov = cfg.get("providers") if isinstance(cfg.get("providers"), dict) else {}
         return bool(cfg.get("gemini_api_key")) and str(prov.get("mode") or "").lower() != "pipeline"
 
-    def devices(self) -> list:
-        from core import tv
+    def devices(self, cfg: dict) -> list:
+        from core import devices, phone_link, tv
         from core.hud_mirror import _MIRROR
 
-        tv_text, tv_ok = tv.status()
-        viewers = _MIRROR.viewers if _MIRROR else 0
-        return [
-            [f"PC · {platform.node().upper()}", "LOCAL", True],
-            ["TV · FOX ANDROID", tv_text, tv_ok],
-            ["PHONE / SCREENS", f"{viewers} VIEWING" if viewers else "", viewers > 0],
-        ]
+        host = tv.target()
+        hands = STATE.get("hands") or {}
+        return devices.rows(
+            tv_host=host, tv_online=self._tv.poll(host),
+            viewers=_MIRROR.viewers if _MIRROR else 0,
+            phone_token=bool(phone_link.read_config().get("TELEGRAM_BOT_TOKEN")),
+            phone_running=any(t.name == "phone-link" and t.is_alive() for t in threading.enumerate()),
+            muted=bool(getattr(self.win, "_muted", False)),
+            mic_name=str(cfg.get("input_device") or ""),
+            gestures_on=cfg.get("gestures", True) is not False,
+            hands_seen=bool(hands.get("count")),
+        )
+
+    def errors(self) -> None:
+        from core.errlog import ERRORS
+
+        if ERRORS.version != self._err_v:
+            self._err_v = ERRORS.version
+            STATE.update(errors=ERRORS.rows(12))
 
     def tasks(self) -> list:
         out = []
@@ -411,13 +406,12 @@ class Feeder:
     def tick(self) -> None:
         cfg = self.config()
         models = self.models(cfg)
-        loc = cfg.get("location") if isinstance(cfg.get("location"), dict) else {}
         STATE.update(
             name=(cfg.get("assistant_name") or "VORTIS").upper(),
-            place=str(loc.get("city") or cfg.get("city") or "BEOGRAD").upper(),
-            sys=self.system(), models=models, devices=self.devices(),
+            models=models, devices=self.devices(cfg),
             tasks=self.tasks(), sats=self.sats(cfg, models),
         )
+        self.errors()
         self.menu()
 
     def menu(self) -> None:
@@ -447,6 +441,17 @@ def show_doc(title: str, *, tag: str = "", text: str = "", html: str = "", image
         doc["image"], doc["file"] = image, file
     _LAST["doc"] = doc
     STATE.update(doc=doc)
+
+
+def show_errors() -> None:
+    from core.errlog import ERRORS
+
+    rows = ERRORS.rows()
+    if not rows:
+        show_doc("Errors", tag="NONE", text="No errors since Vortis started.")
+        return
+    lines = [f"- `{t}` **{src}** {text}" + (f" (x{n})" if n > 1 else "") for t, src, text, n in reversed(rows)]
+    show_doc("Errors", tag=f"{len(rows)} LOGGED", text="\n".join(lines))
 
 
 def close_doc() -> bool:
@@ -739,6 +744,9 @@ def on_action(win, payload: dict) -> None:
         return
     if kind == "dismiss":
         STATE.update(card=None, doc=None)
+        return
+    if kind == "errors":
+        show_errors()
         return
     if kind == "open":
         url = str(payload.get("url") or "")
