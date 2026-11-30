@@ -7,7 +7,7 @@ import random
 FUNCS = {
     "sin": math.sin, "cos": math.cos, "tan": math.tan, "exp": math.exp, "log": math.log,
     "log10": math.log10, "sqrt": math.sqrt, "abs": abs, "atan": math.atan, "tanh": math.tanh,
-    "sinh": math.sinh, "cosh": math.cosh, "floor": math.floor, "min": min, "max": max,
+    "sinh": math.sinh, "cosh": math.cosh, "floor": lambda v: float(math.floor(v)), "min": min, "max": max,
     "random": random.random, "noise": lambda a=1.0: random.gauss(0.0, a),
 }
 CONSTS = {"pi": math.pi, "e": math.e}
@@ -43,6 +43,9 @@ def compile_expr(text: str, names: tuple[str, ...] = ("x", "t")):
                 and not node.keywords:
             continue
         raise ValueError(f"not allowed: {type(node).__name__}")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+            node.value = float(node.value)
     code = compile(tree, "<expr>", "eval")
 
     def run(**values) -> float:
