@@ -1,0 +1,84 @@
+PLUGIN = {
+    "name": "hud_panels",
+    "description": (
+        "Show, hide and arrange what is on the Vortis HUD. Panels only appear and close by voice. "
+        "Use action show for 'prikaži logger', 'pokaži uređaje', 'show the models', 'otvori zadatke' "
+        "(panel: logger, devices, models, tasks or hands; errors and events mean logger). "
+        "Use action close for 'zatvori', 'zatvori logger', 'close it', 'sakrij sve' (panel empty closes "
+        "everything; with nothing open it leaves the holo desk). Use holo_on for 'holo režim', "
+        "'holo desk', 'uključi holo' and holo_off for 'izađi iz holo režima'. The dock is the row of "
+        "circles at the bottom of the holo desk: dock_add for 'stavi Google na bar' or 'dodaj Inventor "
+        "na dock' (give label plus url for a website or app for an allowed app or panel for a panel), "
+        "dock_remove to take one off, dock_open for 'otvori Google' when Google is on the dock, "
+        "dock_list to say what is on it, dock_reset to restore the defaults. "
+        "Hands never open or close anything: only these voice commands do."
+    ),
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {
+            "action": {"type": "STRING", "enum": ["show", "close", "holo_on", "holo_off", "dock_add",
+                                                  "dock_remove", "dock_open", "dock_list", "dock_reset"]},
+            "panel": {"type": "STRING", "description": "logger, devices, models, tasks or hands"},
+            "label": {"type": "STRING", "description": "Name on the dock circle, e.g. GOOGLE"},
+            "url": {"type": "STRING", "description": "Web address for a website shortcut"},
+            "app": {"type": "STRING", "description": "Allowed app name for an app shortcut"},
+        },
+        "required": ["action"],
+    },
+}
+
+
+def _open(item: dict) -> str:
+    from core import hud_views
+
+    if item["kind"] == "panel":
+        return hud_views.show(item["target"])
+    if item["kind"] == "app":
+        from core.operate.apps import launch
+
+        return launch({"name": item["target"]})
+    import threading
+    import webbrowser
+
+    threading.Thread(target=webbrowser.open, args=(item["target"],), daemon=True).start()
+    return f"Opening {item['label'].title()}."
+
+
+def run(parameters: dict, player=None, session_memory=None) -> str:
+    from core import hud_views
+    from core.dock import dock
+    from core.hud_state import STATE
+
+    action = str(parameters.get("action") or "").lower()
+    panel = str(parameters.get("panel") or "")
+    label = str(parameters.get("label") or "")
+    d = dock()
+    if action == "show":
+        out = hud_views.show(panel or label)
+    elif action == "close":
+        out = hud_views.close(panel)
+    elif action in ("holo_on", "holo_off"):
+        out = hud_views.holo_desk(action == "holo_on")
+    elif action == "dock_add":
+        if parameters.get("url"):
+            out = d.add(label or str(parameters["url"]), "url", str(parameters["url"]))
+        elif parameters.get("app"):
+            out = d.add(label or str(parameters["app"]), "app", str(parameters["app"]))
+        elif hud_views.resolve(panel):
+            out = d.add(label or panel, "panel", hud_views.resolve(panel))
+        else:
+            out = "Say what the shortcut opens: a web address, an allowed app or a panel."
+    elif action == "dock_remove":
+        out = d.remove(label)
+    elif action == "dock_open":
+        item = d.find(label)
+        out = _open(item) if item else f"{label or 'That'} is not on the dock."
+    elif action == "dock_list":
+        return "On the dock: " + ", ".join(i["label"].title() for i in d.items()) + "."
+    elif action == "dock_reset":
+        out = d.reset()
+    else:
+        return f"Unknown action {action}."
+    STATE.update(dock=d.items())
+    STATE.toast(out.upper()[:60])
+    return out
