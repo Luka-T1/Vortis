@@ -57,6 +57,30 @@ U `specialists/*.md` je po jedan specijalista (mehanika i CAD, strukture i FEA, 
 
 U `specialists/agency/` su još 22 specijaliste prilagođena iz [agency-agents](https://github.com/msitarzewski/agency-agents) (MIT, licenca u istom folderu): višeagentski sistemi, AI inženjer, softverski arhitekta, pregled koda, brzi prototip, promptovi, RAG, treniranje sopstvenog modela, IoT, tehnička dokumentacija, DevOps, bezbednost, provera realnosti, statističar, pregled literature, finansijski analitičar, investicije, građevina, poslovna strategija, grantovi, MCP serveri, vođenje projekta.
 
+## Modeli
+
+Svaki posao prvo ide najjeftinijem modelu koji odgovara: Gemini, pa DeepSeek, pa lokalni Ollama. Claude dolazi poslednji i samo za teške zadatke (analiza, dizajn, dokaz, poređenje), ili kad tražiš „deep“. Prazan odgovor ili poziv alata koji ne postoji odmah ide sledećem modelu; model koji vrati grešku odmara 45 s, a posle limita (429, kvota) 10 min. Na HUD-u panel MODELS pokazuje koji model trenutno radi i na čemu, a satelit MIND isto to ukratko.
+
+Ključevi idu u `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` i `MANUS_API_KEY=...`. Ollama koristi adresu i model iz postojećih podešavanja (`llm_url`, `llm_model`). Sve ostalo je opciono, u `config/api_keys.json`:
+
+```json
+"cascade": {
+  "order": ["gemini", "deepseek", "ollama"],
+  "claude": "hard",
+  "deepseek": {"model": "deepseek-flash", "strong_model": "deepseek-v4-pro"},
+  "ollama": {"base_url": "http://127.0.0.1:11434/v1", "model": "qwen3:8b"},
+  "manus": {"profile": "standard"}
+}
+```
+
+`claude` može biti `hard` (podrazumevano), `always` (Claude spasava i lake zadatke kad svi jeftini padnu) ili `never`. Za teške korake DeepSeek koristi `strong_model`.
+
+## Tim
+
+„Napravi tim za ...“ ili bilo koji cilj koji traži više oblasti: vođa podeli cilj na najviše šest koraka i svaki da odgovarajućem specijalisti. Koraci koji ne zavise jedan od drugog rade istovremeno (do tri), zavisni čekaju rezultat prethodnog. Recenzent proveri rad; slab korak se vraća jednom, na težem nivou i drugom modelu. Na kraju jedan spojen odgovor ide na ekran i izgovara se. Vođa ocenjuje svaki korak kao lak, srednji ili težak, pa laki i srednji ostaju na jeftinim modelima. „Stop team“ prekida.
+
+Za duge poslove na internetu (široko istraživanje, izveštaj, mala aplikacija) postoji Manus: radi u svom oblaku, Vortis prati tok i pokaže rezultat kad završi. „Stop Manus“ prekida.
+
 ## Berza
 
 Specijalista za berzu koristi alate iz [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill) (MIT, licenca u `core/market/tools/LICENSE`): skener, vesti, ulaz, izlaz, simulacija od 10.000 ponavljanja, budžet, rizik, upozorenja, izveštaji o zaradi. Podaci su javni i besplatni, radni folder je `~/.vortis/trader/`.
