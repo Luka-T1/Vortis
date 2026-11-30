@@ -86,6 +86,11 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/vendor/three.min.js":
             self._send(200, (PAGE.parent / "vendor" / "three.min.js").read_bytes(),
                        "application/javascript", True)
+        elif path == "/lab/state":
+            from core import lab
+
+            sid = (parse_qs(urlparse(self.path).query).get("id") or [""])[0]
+            self._send(200, json.dumps(lab.state(sid)).encode("utf-8"), "application/json", True)
         elif path.startswith("/img/"):
             f = IMAGES.get(path[5:])
             if f and f.is_file():
@@ -97,6 +102,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if self._allowed() and path == "/lab/telemetry":
+            self._lab_post()
+            return
         if not self._allowed() or path not in ("/action", "/hud/action"):
             self._send(403, b"", "text/plain")
             return
@@ -109,6 +117,18 @@ class _Handler(BaseHTTPRequestHandler):
             payload["source"] = "remote"
             self.state.action(payload)
         self._send(204, b"", "text/plain")
+
+    def _lab_post(self) -> None:
+        from core import lab
+
+        size = min(int(self.headers.get("Content-Length") or 0), 8192)
+        try:
+            payload = json.loads(self.rfile.read(size) or b"{}")
+        except ValueError:
+            payload = None
+        if isinstance(payload, dict):
+            lab.receive(payload)
+        self._send(204, b"", "text/plain", True)
 
     def _events(self) -> None:
         self.send_response(200)
