@@ -232,9 +232,14 @@ class InventorService:
             if self.mesh_version:
                 from core.hud_mirror import access_key
 
+                from core import lifecycle
+
+                job = lifecycle.current()
+                mine = job is not None and lifecycle.registry().owns_screen(job)
                 held = STATE.get("holo") or {}
+                show = held.get("auto", True) and (held.get("open") or mine)
                 STATE.update(holo=dict(held, ver=self.mesh_version, key=access_key(),
-                                       open=held.get("auto", True),
+                                       open=bool(show),
                                        size=self.last.get("size_mm") or held.get("size")))
             STATE.toast(f"INVENTOR · {action.upper().replace('_', ' ')}")
         except Exception:
