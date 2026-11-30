@@ -1,4 +1,4 @@
-import threading
+from core import lifecycle
 
 PLUGIN = {
     "name": "plan",
@@ -72,7 +72,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         heavy = [s for s in steps if s["kind"] != "quick"]
         if heavy:
             first_steps.mark("operator")
-            threading.Thread(target=_work, args=(steps, player), daemon=True, name="plan").start()
+            lifecycle.spawn("Plan", _work, steps, player=player, name="plan")
         parts = [f"The plan has {len(steps)} step{'s' if len(steps) != 1 else ''} and is on the screen. "
                  "First say a short acknowledgement of a few words, such as 'On it.'"]
         if quick:

@@ -5,7 +5,7 @@ it is shown on screen and spoken as soon as it arrives.
 """
 import threading
 
-from core import profile
+from core import lifecycle, profile
 
 PLUGIN = {
     "name": "deep_think",
@@ -134,8 +134,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 "briefly, and do not call deep_think for it again.")
 
     def start() -> str:
-        threading.Thread(target=_work, args=(question, language, depth, player),
-                         daemon=True, name="deep-think").start()
+        lifecycle.spawn("Analysis", _work, question, language, depth, player=player, name="deep-think")
         return ("Started. The answer is being worked out in the background and will be "
                 "shown on screen and handed to you to say when it is ready. Tell the user "
                 "in a few words that you are on it.")

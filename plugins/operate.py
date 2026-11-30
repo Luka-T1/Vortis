@@ -1,4 +1,4 @@
-import threading
+from core import lifecycle
 
 PLUGIN = {
     "name": "operate",
@@ -84,8 +84,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     def start() -> str:
         _log(player, f"SYS: operator started: {task[:120]}")
-        threading.Thread(target=_work, args=(task, language, deep, player),
-                         daemon=True, name="operator").start()
+        lifecycle.spawn("Operator", _work, task, language, deep, player=player, name="operator")
         return ("Started. The Operator is working on it in the background and the result will "
                 "be shown on screen and handed to you to say. Tell the user in a few words that "
                 "you are on it.")

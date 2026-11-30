@@ -1,6 +1,7 @@
 import sys
-import threading
 from pathlib import Path
+
+from core import lifecycle
 
 OUT = Path.home() / "Documents" / "Vortis"
 REPO = Path(__file__).resolve().parent.parent
@@ -61,8 +62,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         (OUT / "scripts").mkdir(parents=True, exist_ok=True)
         first_steps.mark("operator")
         text = brief(task, str(parameters.get("file") or "").strip(), str(parameters.get("format") or "").strip())
-        threading.Thread(target=operate._work, args=(text, "", False, player),
-                         daemon=True, name="documents").start()
+        lifecycle.spawn("Documents", operate._work, text, "", False, player=player, name="documents")
         return ("Started in the background. Tell the user in a few words that you are on it; the "
                 "file will open and the result will be handed to you to say.")
     except Exception as e:
