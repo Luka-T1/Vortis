@@ -11,6 +11,8 @@ def _args() -> tuple[str, bool]:
     flags = {a.lower().lstrip("-/") for a in sys.argv[1:]}
     if "quit" in flags:
         return "quit", False
+    if "restart" in flags:
+        return "restart", False
     if {"background", "b", "autostart"} & flags:
         return "background", True
     if "toggle" in flags:
@@ -41,9 +43,12 @@ def _prewarm() -> None:
 
 
 def run() -> None:
-    from core.instance import signal_running
+    from core.instance import signal_running, wait_until_free
 
     command, background = _args()
+    if command == "restart":
+        wait_until_free(30.0)
+        command = "show"
     if signal_running(command):
         return
     if command == "quit":
