@@ -109,6 +109,7 @@ class MainWindow(QMainWindow):
     _wake_btns_sig   = pyqtSignal()          # wake state resolved off-thread
     _video_close_sig = pyqtSignal()
     _video_mute_sig  = pyqtSignal(bool)
+    _mic_mute_sig    = pyqtSignal(bool, str)
     _video_seek_sig  = pyqtSignal(float, bool)          # seconds, relative
     _video_pause_sig = pyqtSignal(bool)
     _clipboard_sig  = pyqtSignal(str)        # clipboard text changed (thread-safe)
@@ -432,6 +433,7 @@ class MainWindow(QMainWindow):
         self._drag_sig.connect(lambda dx, dy: self.hud.nudge(dx, dy))
         self._video_close_sig.connect(self._on_video_close)
         self._video_mute_sig.connect(self._on_video_mute)
+        self._mic_mute_sig.connect(self._set_muted)
         self._video_seek_sig.connect(self._on_video_seek)
         self._video_pause_sig.connect(self._on_video_pause)
         self._clipboard_sig.connect(self._show_clipboard_panel)
@@ -3022,6 +3024,12 @@ class MainWindow(QMainWindow):
         # about to do, the user has now said what they want.
         self._video_auto_muted = False
         self._set_muted(not self._muted)
+        hook = getattr(self, "on_manual_mute", None)
+        if hook is not None:
+            try:
+                hook(self._muted)
+            except Exception as e:
+                print(f"[UI] mute hook: {e}")
 
     def _set_muted(self, muted: bool, note: str = ""):
         muted = bool(muted)
