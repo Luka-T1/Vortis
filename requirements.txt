@@ -134,10 +134,11 @@ pynvml                       # system_monitor + the HUD's GPU meter (NVIDIA)
 # only ever uses Gemini should not pay for them. Deleting providers/ removes
 # the whole feature and the app runs exactly as it did before it existed.
 
-# ── Optional: local wake word ("Hey Jarvis") ──────────────────────────────────
-# Deliberately NOT installed by default — it's opt-in. Enable it (and download
-# the tiny model) with one click from ⚙ → WAKE WORD in the app, or install it
-# yourself with:  pip install openwakeword
+# ── Local wake word ("Hey Jarvis") ────────────────────────────────────────────
+# Runs fully offline on ONNX. The model files download once with one click from
+# ⚙ → WAKE WORD, and the startup listener uses them to start the app on
+# "Hey Jarvis" before falling back to speech recognition.
+openwakeword>=0.6.0
 #
 # macOS / Linux OS actions (volume, brightness, reminders) shell out to native
 # tools (pactl / brightnessctl / osascript / systemd), so no extra Python
