@@ -288,7 +288,7 @@ const R={
   const tk=(S.tasks||[]).slice(0,4);panel(RX,606,300,224,CY,'TASKS',{tag:`${tk.filter(k=>k[2]>0&&k[2]<1).length} ACTIVE`,fill:PF});tk.forEach((k,i)=>{const yy=660+i*42;let n=String(k[0]);if(n.length>22)n=n.slice(0,21)+'…';txt(n,RX+18,yy,{s:12,w:600,f:FD,ls:1,c:FG});txt(String(k[1]||''),RX+282,yy,{s:9,a:'right',c:rgba(SIL,.6)});segBar(RX+18,yy+10,264,6,clamp(+k[2]||0,0,1),k[2]>=1?ICE:CY,30);});
   if(!tk.length)txt('—',RX+150,720,{s:10,a:'center',c:rgba(SIL,.5),ls:2});
   g.fillStyle='rgba(2,6,16,.75)';g.fillRect(0,0,W,52);line(0,52,W,52,CY,.18);line(0,54,420,54,CR,.6,1);
-  txt(S.name||'VORTIS',66,24,{s:18,w:600,f:FD,ls:5,c:FG});txt(S.mark||'',66,40,{s:9,c:rgba(CY,.75),ls:2.5});
+  txt(S.name||'VORTIS',66,27,{s:18,w:600,f:FD,ls:5,c:FG,b:'middle'});
   txt(S.hint||'',W/2,893,{s:9,c:rgba(CY,.5),a:'center',ls:2});
  },
  handPanel(t){
