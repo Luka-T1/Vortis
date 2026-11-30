@@ -22,6 +22,7 @@ CAM_FPS = 10
 CAM_SIZE = (480, 270)
 
 
+
 def available() -> bool:
     try:
         from PyQt6.QtWebChannel import QWebChannel  # noqa: F401
@@ -295,6 +296,7 @@ class Feeder:
         self._cfg: dict = {}
         self._menu_sig: tuple = ([], "")
         self._err_v = -1
+        self._radar = ""
         from core.devices import TvProbe
 
         self._tv = TvProbe()
@@ -391,17 +393,19 @@ class Feeder:
             pass
         return out[:4]
 
-    def sats(self, cfg: dict, models: list) -> list:
-        from core import models as cascade
+    def inbox(self) -> None:
+        from core.inbox import INBOX
 
-        hands = STATE.get("hands") or {}
-        voice = "GEMINI LIVE" if self.live(cfg) else "PIPELINE"
-        return [
-            ["VOICE", f"{voice} · ELEVENLABS" if cfg.get("tts_engine") == "elevenlabs" else voice],
-            ["MIND", cascade.mind()],
-            ["VISION", f"CAMERA · {'HAND' if hands.get('count') else 'IDLE'}"],
-            ["MEMORY", "PROFILE · LOCAL"],
-        ]
+        try:
+            from core.hackathons import last_summary
+
+            row = last_summary()
+            if row and "·" in str(row[1]) and row[1] != self._radar:
+                self._radar = row[1]
+                INBOX.add("RADAR", f"{row[0]} {row[1]}", key="radar")
+        except Exception:
+            pass
+        STATE.update(inbox=INBOX.rows(6))
 
     def tick(self) -> None:
         cfg = self.config()
@@ -409,10 +413,17 @@ class Feeder:
         STATE.update(
             name=(cfg.get("assistant_name") or "VORTIS").upper(),
             models=models, devices=self.devices(cfg),
-            tasks=self.tasks(), sats=self.sats(cfg, models),
+            tasks=self.tasks(), dock=self.dock(),
         )
         self.errors()
+        self.inbox()
         self.menu()
+
+    @staticmethod
+    def dock() -> list:
+        from core.dock import dock
+
+        return [[i["label"], i["kind"]] for i in dock().items()]
 
     def menu(self) -> None:
         from core import appmenu
@@ -592,6 +603,9 @@ def kept_off_screen(job, status: str, note: str) -> None:
     from core import lifecycle
 
     if status == lifecycle.COMPLETED and job.views and not lifecycle.registry().owns_screen(job):
+        from core.inbox import INBOX
+
+        INBOX.add("TASK", f"{job.title} is ready · say 'show it'", key=f"job-{id(job)}")
         STATE.toast(f"{job.title.upper()[:40]} READY · ASK TO SHOW IT")
 
 
@@ -707,6 +721,15 @@ def _drop(win, card: str, target: str) -> None:
         STATE.toast(f"DROP: {e}"[:60])
 
 
+def _dock_open(label: str) -> None:
+    from core.dock import dock
+    from plugins.hud_panels import _open
+
+    item = dock().find(label)
+    if item:
+        STATE.toast(_open(item).upper()[:60])
+
+
 def _holo() -> None:
     from core.hud_mirror import access_key
     from core.inventor.service import service
@@ -764,6 +787,9 @@ def on_action(win, payload: dict) -> None:
             import webbrowser
 
             _bg(webbrowser.open, url)
+        return
+    if kind == "dock":
+        _bg(_dock_open, str(payload.get("label") or ""))
         return
     if kind != "menu":
         return
