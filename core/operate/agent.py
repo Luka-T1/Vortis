@@ -96,14 +96,16 @@ NO_CHEAP = {"screen_image"}
 
 def _cheap(task: str, plan: str, log: Callable[[str], None]) -> str:
     from core import router
-    from core.tasks import brain
+    from core.models import Cascade
 
     system = "\n\n".join(x for x in (
         SYSTEM, profile.block(), f"Plan from the planner:\n{plan}" if plan else "") if x)
     decls = router.declarations([t for t in tools.DECLARATIONS if t["name"] not in NO_CHEAP])
     turns = [{"role": "user", "text": f"Language: English.\n\nTask: {task}"}]
+    cascade = Cascade(log=lambda m: log(f"SYS: {m}"), label="operate")
+    level = "hard" if plan else "normal"
     for _ in range(MAX_STEPS):
-        reply = brain.ask(system, turns, decls, providers=False)
+        reply = cascade.turn(system, turns, decls, level=level, job="operate", cheap_only=True)
         if not reply["calls"]:
             if reply["text"]:
                 return reply["text"]
@@ -128,16 +130,22 @@ def run(task: str, language: str = "", deep: bool = False,
     if router.is_complex(task, deep):
         plan = router.Router("operate", claude=lambda: _llm("sonnet"), log=log).plan(task)
         if plan:
-            log("SYS: operator: Claude wrote the plan, a faster model does the work")
+            log("SYS: operator: plan ready, a cheaper model does the work")
+    from core import models
+
     try:
         return _cheap(task, plan, log)
     except Exception as e:
-        log(f"SYS: operator: the faster model could not finish ({str(e)[:80]}), using Claude")
+        mode = str(models.settings().get("claude") or "hard").lower()
+        if mode == "never" or (mode == "hard" and not router.is_complex(task, deep)):
+            raise RuntimeError(f"the cheaper models could not finish: {str(e)[:160]}") from e
+        log(f"SYS: operator: the cheaper models could not finish ({str(e)[:80]}), using Claude")
     ladder = ["opus", "sonnet"] if deep else ["sonnet"]
     last = None
     for model in ladder:
         try:
-            return asyncio.run(_loop(task, language, model, log))
+            with models.TRACKER.run("claude", model, "operate"):
+                return asyncio.run(_loop(task, language, model, log))
         except Exception as e:
             last = e
             if not _is_limit(e):
