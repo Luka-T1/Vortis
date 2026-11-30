@@ -3,6 +3,7 @@ and the hidden start that waits for the wake word."""
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -10,7 +11,23 @@ from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-ICON = Path(__file__).resolve().parent.parent / "config" / "jarvis.ico"
+ICON = Path(__file__).resolve().parent.parent / "config" / "vortis.ico"
+APP_ID = "Vortis.Assistant"
+
+
+def claim_identity() -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    except Exception as e:
+        print(f"[Presence] app id: {e}")
+
+
+def app_icon() -> QIcon:
+    return QIcon(str(ICON)) if ICON.exists() else QIcon()
 
 
 def start_mode() -> str:
@@ -40,7 +57,7 @@ class Presence(QObject):
             print(f"[Presence] instance server: {e}")
 
     def _build_tray(self) -> None:
-        tray = QSystemTrayIcon(QIcon(str(ICON)) if ICON.exists() else self.window.windowIcon(), self)
+        tray = QSystemTrayIcon(app_icon(), self)
         tray.setToolTip("Vortis")
         menu = QMenu()
         for label, cmd in (("Show", "show"), ("Sleep", "sleep"), ("Quit", "quit")):
