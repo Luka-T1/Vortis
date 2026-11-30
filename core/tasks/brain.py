@@ -139,9 +139,11 @@ def _ask_provider(model: str, system: str, turns: list, decls) -> dict:
                       for i, c in enumerate(calls or [])]}
 
 
-def ask(system: str, turns: list, decls: list | None, providers: bool = True) -> dict:
+def ask(system: str, turns: list, decls: list | None, providers: bool = True, alone: bool = True) -> dict:
     """One model turn: {"text": str, "calls": [...]}. Raises NoModel."""
-    from core import gemini
+    from contextlib import nullcontext
+
+    from core import gemini, models
     from core.action_loader import strip_meta
 
     decls = strip_meta(decls) if decls else None
@@ -152,7 +154,7 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True) ->
         rungs = gemini.usable_rungs(ladder)
     provider = list(gemini._provider_rungs(gemini.SMART)) if providers else []
     rungs = rungs + provider
-    if not rungs:
+    if not rungs and not alone:
         raise NoModel("no Gemini key and no provider configured", transient=False)
 
     errors, transient = [], False
@@ -160,7 +162,8 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True) ->
         try:
             if model.startswith(gemini.PROVIDER_PREFIX):
                 return _ask_provider(model, system, turns, decls)
-            return _ask_gemini(model, system, turns, decls)
+            with models.TRACKER.run("gemini", model, "task") if alone else nullcontext():
+                return _ask_gemini(model, system, turns, decls)
         except Exception as e:
             msg = str(e)
             errors.append(f"{model}: {msg[:120]}")
@@ -175,4 +178,11 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True) ->
             elif _is_network(msg):
                 transient = True
             print(f"[Tasks] {model} failed: {msg[:160]}")
+    if alone:
+        try:
+            return models.Cascade(label="task").turn(system, turns, decls, job="task", cheap_only=True,
+                                                     skip=("gemini",))
+        except models.NoModel as e:
+            errors.append(str(e)[:160])
+            transient = transient or _is_network(str(e)) or "resting" in str(e)
     raise NoModel("no model answered — " + "; ".join(errors[-3:]), transient=transient)
