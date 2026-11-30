@@ -1,0 +1,466 @@
+from __future__ import annotations
+
+import itertools
+import json
+import os
+import re
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Callable
+
+from providers.base import FunctionCall
+
+EASY, NORMAL, HARD = "easy", "normal", "hard"
+GRADES = (EASY, NORMAL, HARD)
+CHEAP = ("gemini", "deepseek", "ollama")
+TITLES = {"gemini": "GEMINI", "deepseek": "DEEPSEEK", "ollama": "OLLAMA", "claude": "CLAUDE", "manus": "MANUS"}
+KEYS_FILE = Path.home() / ".vortis" / "cloud-keys.env"
+QUOTA_COOL = 600.0
+FAIL_COOL = 45.0
+PROBE_TTL = 30.0
+THINK = re.compile(r"<think>.*?</think>\s*", re.S)
+QUOTA = ("429", "quota", "rate limit", "resource_exhausted", "insufficient balance", "402")
+
+DEFAULTS = {
+    "order": list(CHEAP),
+    "claude": "hard",
+    "gemini": {},
+    "deepseek": {"base_url": "https://api.deepseek.com/v1", "model": "deepseek-flash",
+                 "strong_model": "deepseek-v4-pro", "timeout": 120},
+    "ollama": {"base_url": "", "model": "", "timeout": 240},
+    "manus": {"base_url": "https://api.manus.ai/v2", "profile": "standard"},
+}
+
+
+class NoModel(RuntimeError):
+    pass
+
+
+class BadAnswer(RuntimeError):
+    pass
+
+
+def settings() -> dict:
+    try:
+        from memory.config_manager import load_api_keys
+
+        raw = load_api_keys().get("cascade")
+    except Exception:
+        raw = None
+    out = {k: (dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v)
+           for k, v in DEFAULTS.items()}
+    for k, v in (raw if isinstance(raw, dict) else {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k].update(v)
+        else:
+            out[k] = v
+    return out
+
+
+def secret(name: str) -> str:
+    if os.environ.get(name, "").strip():
+        return os.environ[name].strip()
+    try:
+        lines = KEYS_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        key, sep, value = line.partition("=")
+        if sep and key.strip() == name:
+            return value.strip().strip('"').strip("'")
+    return ""
+
+
+def grade(task: str, deep: bool = False, tools: bool = False) -> str:
+    from core.router import is_complex
+
+    task = str(task or "")
+    if is_complex(task, deep):
+        return HARD
+    if len(task) < 80 and "\n" not in task.strip() and not tools:
+        return EASY
+    return NORMAL
+
+
+def last_user(messages: list[dict]) -> str:
+    from core.router import _text
+
+    for m in reversed(messages or []):
+        if m.get("role") == "user":
+            return _text(m.get("content"))
+    return ""
+
+
+def check(text: str, calls: list[dict], decls: list[dict] | None) -> str:
+    if not (text or "").strip() and not calls:
+        return "empty answer"
+    allowed = {d.get("name") for d in decls or []}
+    for c in calls or []:
+        if c.get("name") not in allowed:
+            return f"called a tool that does not exist: {c.get('name')}"
+    return ""
+
+
+class Tracker:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._ids = itertools.count(1)
+        self._live: dict[int, dict] = {}
+        self.calls: dict[str, int] = {}
+        self.failures: dict[str, int] = {}
+        self.last: dict = {}
+        self.listeners: list[Callable[[dict], None]] = []
+
+    @contextmanager
+    def run(self, rung: str, model: str = "", job: str = ""):
+        n = next(self._ids)
+        entry = {"rung": rung, "model": model, "job": job, "since": time.time()}
+        with self._lock:
+            self._live[n] = entry
+        self._publish()
+        ok = False
+        try:
+            yield entry
+            ok = True
+        finally:
+            with self._lock:
+                self._live.pop(n, None)
+                bucket = self.calls if ok else self.failures
+                bucket[rung] = bucket.get(rung, 0) + 1
+                self.last = {**entry, "ok": ok, "seconds": round(time.time() - entry["since"], 2)}
+            self._publish()
+
+    def active(self) -> dict | None:
+        with self._lock:
+            if not self._live:
+                return None
+            return dict(self._live[max(self._live)])
+
+    def busy(self) -> list[dict]:
+        with self._lock:
+            return [dict(self._live[k]) for k in sorted(self._live)]
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return {"active": dict(self._live[max(self._live)]) if self._live else None,
+                    "busy": [dict(v) for _, v in sorted(self._live.items())],
+                    "last": dict(self.last), "calls": dict(self.calls), "failures": dict(self.failures)}
+
+    def _publish(self) -> None:
+        snap = self.snapshot()
+        for fn in list(self.listeners):
+            try:
+                fn(snap)
+            except Exception:
+                pass
+
+
+TRACKER = Tracker()
+_cool: dict[str, float] = {}
+_cool_lock = threading.Lock()
+_alive: dict[str, tuple[float, bool]] = {}
+
+
+def cooling(rung: str) -> bool:
+    with _cool_lock:
+        return _cool.get(rung, 0.0) > time.monotonic()
+
+
+def cool(rung: str, error: str) -> None:
+    low = error.lower()
+    seconds = QUOTA_COOL if any(q in low for q in QUOTA) else FAIL_COOL
+    with _cool_lock:
+        _cool[rung] = time.monotonic() + seconds
+
+
+def reset_cooling() -> None:
+    with _cool_lock:
+        _cool.clear()
+    _alive.clear()
+
+
+def ollama_config(cfg: dict) -> dict:
+    out = dict(cfg.get("ollama") or {})
+    if not out.get("base_url") or not out.get("model"):
+        try:
+            from core import llm_client
+
+            url, model = llm_client.get_llm_settings()
+        except Exception:
+            url, model = "http://127.0.0.1:11434", ""
+        url = url.replace("://localhost", "://127.0.0.1")
+        out.setdefault("base_url", "")
+        out["base_url"] = out["base_url"] or (url if url.rstrip("/").endswith("/v1") else url.rstrip("/") + "/v1")
+        out["model"] = out.get("model") or model
+    return out
+
+
+def deepseek_config(cfg: dict) -> dict:
+    out = dict(cfg.get("deepseek") or {})
+    out["api_key"] = (out.get("api_key") or secret("DEEPSEEK_API_KEY")).strip()
+    return out
+
+
+def _ollama_up(base: str) -> bool:
+    hit = _alive.get(base)
+    now = time.monotonic()
+    if hit and now - hit[0] < PROBE_TTL:
+        return hit[1]
+    ok = False
+    try:
+        import httpx
+
+        with httpx.Client(timeout=1.5, trust_env=False) as cl:
+            ok = cl.get(base.rstrip("/") + "/models").status_code < 400
+    except Exception:
+        ok = False
+    _alive[base] = (now, ok)
+    return ok
+
+
+def configured(rung: str, cfg: dict | None = None, probe: bool = True) -> bool:
+    cfg = cfg or settings()
+    if rung == "gemini":
+        try:
+            from core import gemini
+
+            return bool(gemini.api_key())
+        except Exception:
+            return False
+    if rung == "deepseek":
+        return bool(deepseek_config(cfg)["api_key"])
+    if rung == "ollama":
+        oc = ollama_config(cfg)
+        if not oc.get("model"):
+            return False
+        if not probe:
+            hit = _alive.get(oc["base_url"])
+            return hit[1] if hit else True
+        return _ollama_up(oc["base_url"])
+    if rung == "manus":
+        return bool((cfg.get("manus") or {}).get("api_key") or secret("MANUS_API_KEY"))
+    return rung == "claude"
+
+
+def model_of(rung: str, level: str, cfg: dict) -> str:
+    if rung == "deepseek":
+        dc = cfg.get("deepseek") or {}
+        return str((dc.get("strong_model") if level == HARD else "") or dc.get("model") or "")
+    if rung == "ollama":
+        return str(ollama_config(cfg).get("model") or "")
+    if rung == "gemini":
+        return "smart"
+    return ""
+
+
+def ladder(level: str, cfg: dict | None = None) -> list[str]:
+    cfg = cfg or settings()
+    order = [r for r in (cfg.get("order") or []) if r in CHEAP] or list(CHEAP)
+    rungs = [r for r in dict.fromkeys(order) if not cooling(r) and configured(r, cfg)]
+    mode = str(cfg.get("claude") or "hard").lower()
+    if mode == "always" or (mode != "never" and level == HARD):
+        rungs.append("claude")
+    return rungs
+
+
+_clients: dict[tuple, object] = {}
+
+
+def _compat(conf: dict):
+    key = (conf.get("base_url"), conf.get("model"), conf.get("api_key"), conf.get("timeout"))
+    if key not in _clients:
+        from providers.llm_openai import OpenAICompatLLM
+
+        _clients[key] = OpenAICompatLLM(conf)
+    return _clients[key]
+
+
+class Cascade:
+    def __init__(self, claude: Callable[[], object] | None = None, log: Callable[[str], None] = print,
+                 label: str = "side"):
+        self._claude_factory = claude
+        self._claude = None
+        self.label = label
+        self.log = log
+
+    def claude(self):
+        if self._claude is None:
+            if self._claude_factory:
+                self._claude = self._claude_factory()
+            else:
+                from memory.config_manager import get_provider_config
+                from providers import registry
+
+                self._claude = registry.build("claude_account", get_provider_config("claude_account"))
+            try:
+                self._claude.label = self.label
+            except Exception:
+                pass
+        return self._claude
+
+    def complete(self, messages: list[dict], tools: list[dict] | None = None, *, level: str = "",
+                 job: str = "", timeout: float | None = None, temperature: float | None = None,
+                 cheap_only: bool = False, **claude_kw):
+        from core.router import declarations, turns_from
+
+        system, turns = turns_from(messages)
+        level = level if level in GRADES else grade(last_user(messages), tools=bool(tools))
+        reply = self.turn(system, turns, declarations(tools) or None, level=level, job=job, timeout=timeout,
+                          temperature=temperature, cheap_only=cheap_only,
+                          claude=lambda: self.claude().complete(messages, tools, timeout=timeout,
+                                                                temperature=temperature, **claude_kw))
+        return reply["text"], [FunctionCall(id=c["id"], name=c["name"], args=c["args"]) for c in reply["calls"]]
+
+    def turn(self, system: str, turns: list[dict], decls: list[dict] | None = None, *, level: str = NORMAL,
+             job: str = "", timeout: float | None = None, temperature: float | None = None,
+             cheap_only: bool = False, claude: Callable[[], tuple] | None = None,
+             skip: tuple[str, ...] = ()) -> dict:
+        cfg = settings()
+        rungs = [r for r in ladder(level if level in GRADES else NORMAL, cfg) if r not in skip]
+        if cheap_only:
+            rungs = [r for r in rungs if r != "claude"]
+        if not rungs:
+            if any(cooling(r) for r in CHEAP if r not in skip):
+                raise NoModel("every cheap model is resting after errors")
+            raise NoModel("no model is configured")
+        job = job or self.label
+        errors = []
+        for rung in rungs:
+            model = model_of(rung, level, cfg)
+            try:
+                with TRACKER.run(rung, model, job):
+                    reply = self._ask(rung, system, turns, decls, level, cfg, timeout, temperature, claude)
+                    problem = check(reply["text"], reply["calls"], decls)
+                    if problem:
+                        raise BadAnswer(problem)
+                reply["rung"] = rung
+                return reply
+            except Exception as e:
+                msg = str(e)
+                errors.append(f"{rung}: {msg[:120]}")
+                if rung not in ("claude", "gemini") and not isinstance(e, BadAnswer):
+                    cool(rung, msg)
+                self.log(f"[Models] {rung} failed for {job}: {msg[:160]}")
+        raise NoModel("no model answered: " + "; ".join(errors[-4:]))
+
+    def _ask(self, rung: str, system: str, turns: list[dict], decls, level: str, cfg: dict, timeout,
+             temperature, claude) -> dict:
+        from core.tasks import brain
+
+        if rung == "gemini":
+            return brain.ask(system, turns, decls, providers=False, alone=False)
+        msgs = brain.to_openai(turns, system)
+        if not system:
+            msgs = msgs[1:]
+        if rung == "claude":
+            if claude:
+                text, calls = claude()
+            else:
+                text, calls = self.claude().complete(msgs, schema_openai(decls), timeout=timeout,
+                                                     temperature=temperature)
+        else:
+            conf = deepseek_config(cfg) if rung == "deepseek" else ollama_config(cfg)
+            conf = dict(conf, model=model_of(rung, level, cfg))
+            text, calls = _compat(conf).complete(msgs, tools=schema_openai(decls),
+                                                 timeout=timeout or float(conf.get("timeout") or 120),
+                                                 temperature=temperature)
+        return {"text": THINK.sub("", text or "").strip(),
+                "calls": [{"id": c.id or f"call_{i}_{int(time.time() * 1000)}", "name": c.name,
+                           "args": dict(c.args or {}), "sig": ""} for i, c in enumerate(calls or [])]}
+
+    def text(self, system: str, prompt: str, *, level: str = NORMAL, job: str = "",
+             claude_kw: dict | None = None, **kw) -> str:
+        msgs = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+        strong = lambda: self.claude().complete(msgs, None, timeout=kw.get("timeout"), **(claude_kw or {}))
+        reply = self.turn(system, [{"role": "user", "text": prompt}], None, level=level, job=job,
+                          claude=strong, **kw)
+        return reply["text"].strip()
+
+
+def schema_openai(decls: list[dict] | None) -> list[dict] | None:
+    if not decls:
+        return None
+    from providers import schema
+
+    return schema.to_openai(decls)
+
+
+def parse_json(text: str):
+    text = str(text or "").strip()
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if fence:
+        text = fence.group(1).strip()
+    start = min([i for i in (text.find("{"), text.find("[")) if i >= 0] or [-1])
+    if start < 0:
+        return None
+    for end in range(len(text), start, -1):
+        if text[end - 1] not in "}]":
+            continue
+        try:
+            return json.loads(text[start:end])
+        except ValueError:
+            continue
+    return None
+
+
+def rows(limit: int = 4) -> list[list]:
+    cfg = settings()
+    snap = TRACKER.snapshot()
+    busy = {b["rung"]: b for b in snap["busy"]}
+    order = [r for r in dict.fromkeys((cfg.get("order") or []) + list(CHEAP)) if r in CHEAP]
+    names = order + ["claude"]
+    if "manus" in busy or configured("manus", cfg, probe=False):
+        names.insert(len(order), "manus")
+    shown = [n for n in names if n in busy]
+    for n in names:
+        if len(shown) >= limit:
+            break
+        if n not in shown:
+            shown.append(n)
+    shown.sort(key=names.index)
+    out = []
+    for n in shown[:limit]:
+        if n in busy:
+            job = str(busy[n].get("job") or "").upper()
+            out.append([TITLES[n], job[:24], 1, "WORKING", True])
+            continue
+        if n == "claude":
+            mode = str(cfg.get("claude") or "hard").lower()
+            ready = mode != "never"
+            out.append([TITLES[n], "HARD TASKS ONLY" if mode == "hard" else mode.upper(), .5 if ready else 0,
+                        "RESERVE" if ready else "OFF", False])
+            continue
+        if cooling(n):
+            out.append([TITLES[n], "RESTING", .2, "COOLING", False])
+            continue
+        ok = configured(n, cfg, probe=False)
+        sub = model_of(n, NORMAL, cfg).upper() if n != "gemini" else "FIRST CHOICE"
+        out.append([TITLES[n], sub[:24] if ok else "NOT SET UP", .8 if ok else 0, "READY" if ok else "OFF", False])
+    return out
+
+
+def mind() -> str:
+    act = TRACKER.active()
+    if act:
+        return f"{TITLES.get(act['rung'], act['rung'].upper())} · {str(act.get('job') or 'WORKING').upper()[:18]}"
+    last = TRACKER.last
+    if last:
+        return f"IDLE · LAST {TITLES.get(last['rung'], last['rung'].upper())}"
+    return "IDLE · CHEAP FIRST"
+
+
+def _hud(snap: dict) -> None:
+    try:
+        from core.hud_state import STATE
+
+        STATE.update(models=rows())
+        sats = STATE.get("sats")
+        if isinstance(sats, list):
+            STATE.update(sats=[[s[0], mind()] if s and s[0] == "MIND" else s for s in sats])
+    except Exception:
+        pass
+
+
+TRACKER.listeners.append(_hud)
