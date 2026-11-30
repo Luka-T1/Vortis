@@ -107,11 +107,16 @@ def _apply_ui_scale() -> None:
 class JarvisUI:
     def __init__(self, face_path: str, size=None):
         _apply_ui_scale()
+        from gui.presence import Presence, app_icon, claim_identity, start_mode
+
+        claim_identity()
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
+        self._app.setApplicationName("Vortis")
+        self._app.setWindowIcon(app_icon())
         self._win = MainWindow(face_path)
+        self._win.setWindowIcon(app_icon())
         self.root = _RootShim(self._app)
-        from gui.presence import Presence, start_mode
 
         self.presence = Presence(self._win)
         if start_mode() != "background" or self.presence.tray is None:
