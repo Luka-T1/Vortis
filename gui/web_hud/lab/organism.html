@@ -46,7 +46,8 @@ const BASE=(()=>{try{return new URL(document.baseURI);}catch(e){return null;}})(
 const HTTP=!!BASE&&BASE.protocol.startsWith('http');
 function api(path){const q='k='+encodeURIComponent(BOOT.key||'');if(HTTP)return new URL(path+'?'+q,BASE.origin+'/').href;return BOOT.port?`http://127.0.0.1:${BOOT.port}/${path}?${q}`:'';}
 function loadThree(){return new Promise((ok,bad)=>{if(window.THREE)return ok();const s=document.createElement('script');
- s.src=HTTP?new URL('vendor/three.min.js?k='+encodeURIComponent(BOOT.key||''),BASE.origin+'/').href:new URL('vendor/three.min.js',document.baseURI).href;
+ const LOCAL=!!BASE&&BASE.protocol==='file:';const q='?k='+encodeURIComponent(BOOT.key||'');
+ s.src=HTTP?new URL('vendor/three.min.js'+q,BASE.origin+'/').href:LOCAL||!BOOT.port?new URL('vendor/three.min.js',document.baseURI).href:`http://127.0.0.1:${BOOT.port}/vendor/three.min.js${q}`;
  s.onload=ok;s.onerror=()=>bad(new Error('three.js did not load'));document.head.appendChild(s);});}
 const $=id=>document.getElementById(id);
 const R=1.0,G=22,DX=2*R/G,RC=0.034;
