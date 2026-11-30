@@ -75,9 +75,23 @@ class RouterTest(unittest.TestCase):
 
     def test_mode_bindings(self):
         r, _, _ = self.make("inventor")
-        self.assertEqual(r.binding("swipe_left", "dismiss"), "inventor_undo")
+        self.assertEqual(r.binding("swipe_left", "dismiss"), "none")
+        self.assertEqual(r.binding("open_palm", "dismiss"), "inventor_fit")
         r.set_mode("desktop")
         self.assertEqual(r.binding("swipe_left", "dismiss"), "desk_back")
+
+    def test_saved_mode_bindings_keep_navigation_only(self):
+        tmp = Path(__file__).with_name("_mode_bindings.json")
+        tmp.write_text('{"modes": {"inventor": {"swipe_left": "inventor_undo", "victory": "inventor_top"},'
+                       ' "desktop": {"grab": "desk_paste", "swipe_up": "desk_taskview"}}}', encoding="utf-8")
+        try:
+            b = gm.load_mode_bindings(tmp)
+        finally:
+            tmp.unlink()
+        self.assertEqual(b["inventor"]["swipe_left"], "none")
+        self.assertEqual(b["inventor"]["victory"], "inventor_top")
+        self.assertEqual(b["desktop"]["grab"], "desk_switch")
+        self.assertEqual(b["desktop"]["swipe_up"], "desk_taskview")
 
     def test_switch_releases_mouse(self):
         r, _, _ = self.make("desktop")

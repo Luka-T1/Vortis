@@ -12,7 +12,7 @@ def test_page_lists_bindings_and_state():
 
 def test_page_for_inventor_has_drawing():
     html = gesture_help.page("inventor", MODE_BINDINGS["inventor"], DEFAULT_BINDINGS, True)
-    assert "Orbit the model" in html and "rectangle" in html and "Undo" in html
+    assert "Orbit the model" in html and "rectangle" in html and "Undo" not in html
 
 
 class FakeMouse:
