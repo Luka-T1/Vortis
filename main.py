@@ -92,6 +92,8 @@ from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
 from core                      import audio_devices
 from core                      import lifecycle
+from core                      import power
+from core                      import voicecmd
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
 from core.viseme               import VisemeStream
@@ -795,12 +797,82 @@ class JarvisLive:
         self.ui.on_wake_toggle   = self._ui_wake_toggle   # (enable: bool) -> str
         self.ui.on_wake_manual   = self._ui_wake_manual   # () -> toggle awake/asleep
         self.ui.on_wake_install  = self._ui_wake_install  # () -> (ok, msg)
-        self.ui.bind_presence(lambda: self.wake(reason="Ctrl+Alt+J"),
-                              lambda: self.sleep(reason="tray"))
+        self.ui.bind_presence(lambda: self.power_event(power.WAKE, "hotkey"),
+                              lambda: self.power_event(power.SLEEP, "tray"),
+                              self._on_manual_mute)
         if os.environ.get("VORTIS_START") == "background" and self._wake_enabled:
             self._awake = False
 
     # ── Wake word: state machine ─────────────────────────────────────────────
+
+    def power_state(self) -> str:
+        if getattr(self, "_power_final", None):
+            return self._power_final
+        if self.ui.muted:
+            return power.MUTED
+        if self._wake_enabled and not self._awake:
+            return power.SLEEPING
+        return power.LISTENING
+
+    def power_event(self, event: str, source: str) -> str:
+        before = self.power_state()
+        after = power.next_state(before, event, source)
+        if after == before:
+            if event == power.WAKE and before == power.LISTENING and source in power.MANUAL:
+                self.ui.present()
+            return after
+        print(f"[Power] {before} -> {after} ({event} by {source})")
+        if after in power.FINAL:
+            self._power_final = after
+        if after == power.SHUTTING_DOWN:
+            self.shutdown_now()
+        elif after == power.RESTARTING:
+            self.restart_now()
+        elif after == power.MUTED:
+            self.interrupt()
+            self.ui.set_muted(True, f"({source})")
+        elif after == power.SLEEPING:
+            if not self._sleep_possible():
+                self.ui.write_log("SYS: I can't sleep without the wake word — it is not installed.")
+                return before
+            self.sleep(reason=f"{event} by {source}")
+        elif after == power.LISTENING:
+            if before == power.MUTED and self.ui.muted:
+                self.ui.set_muted(False, f"({source})")
+            if before == power.SLEEPING or not self._awake:
+                self.wake(reason=source)
+            elif source in power.MANUAL:
+                self.ui.present()
+        return after
+
+    def _sleep_possible(self) -> bool:
+        if self._wake_enabled:
+            return True
+        if not wake_is_ready() or not self._ensure_wake_detector():
+            return False
+        self._wake_enabled = True
+        return True
+
+    def _on_manual_mute(self, muted: bool) -> None:
+        if not muted and self._wake_enabled and not self._awake:
+            self.wake(reason="microphone unmuted")
+        print(f"[Power] microphone {'muted' if muted else 'unmuted'} by hand")
+
+    def restart_now(self) -> None:
+        from core import instance, killphrase
+
+        try:
+            self.interrupt()
+            self.ui.write_log("SYS: restarting on voice command")
+        except Exception:
+            pass
+        try:
+            instance.relaunch(Path(__file__).resolve().parent)
+        except Exception as e:
+            self._power_final = None
+            self.ui.write_log(f"SYS: restart failed — {e}")
+            return
+        killphrase.exit_now(0)
 
     def _wake_state(self) -> dict:
         # A loaded, running detector is definitively ready; otherwise fall back
@@ -822,7 +894,7 @@ class JarvisLive:
 
     def _on_wake_detected(self) -> None:
         """Called from the detector thread when 'Hey Jarvis' is heard."""
-        self.wake(reason="wake word")
+        self.power_event(power.WAKE, power.WAKE_WORD)
 
     def wake(self, reason: str = "wake word") -> None:
         if self._awake:
@@ -2079,7 +2151,7 @@ class JarvisLive:
             # is off (default) or we're awake, this is a single boolean check.
             if self._wake_enabled and not self._awake:
                 det = self._wake_detector
-                if det is not None:
+                if det is not None and not self.ui.muted:
                     det.feed(indata)
                 return
             with self._speaking_lock:
@@ -2327,8 +2399,12 @@ class JarvisLive:
                                 self._last_user_speech = time.monotonic()
                                 from core import killphrase
 
-                                if killphrase.is_kill(txt) or killphrase.is_kill(" ".join(in_buf)):
-                                    self.shutdown_now()
+                                heard = " ".join(in_buf)
+                                if killphrase.is_kill(txt) or killphrase.is_kill(heard):
+                                    self.power_event(power.SHUTDOWN, power.VOICE)
+                                _cmd = voicecmd.parse(txt) or voicecmd.parse(heard)
+                                if _cmd:
+                                    self.power_event(_cmd, power.VOICE)
                                 from core import confirm as _confirm, usage as _usage
 
                                 if _confirm.pending_key() == "claude-tokens":
