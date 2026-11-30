@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import threading
 import time
 from pathlib import Path
 
@@ -115,13 +114,7 @@ def _say(player, instruction: str) -> None:
 
 def _work(language: str, drafts: bool, player) -> None:
     lang = language or "Serbian"
-    try:
-        text = build(lang, drafts)
-    except Exception as e:
-        if player:
-            player.write_log(f"SYS: morning brief failed: {e}")
-        _say(player, f"The morning brief could not be prepared ({e}). Tell the user briefly in {lang}.")
-        return
+    text = build(lang, drafts)
     spoken, _, detail = text.partition("\n---")
     if player:
         try:
@@ -130,6 +123,15 @@ def _work(language: str, drafts: bool, player) -> None:
             pass
     _say(player, ("The morning brief is ready and is on the screen. Read this to the user now, "
                   f"naturally, in {lang}, without adding to it: {(spoken.strip() or detail[:600])}"))
+
+
+def start(language: str, drafts: bool, player):
+    from core import lifecycle
+
+    lang = language or "Serbian"
+    return lifecycle.spawn(
+        "Morning brief", _work, lang, drafts, player=player, name="morning-brief",
+        on_error=lambda e: f"The morning brief could not be prepared ({e}). Tell the user briefly in {lang}.")
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
@@ -141,8 +143,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             player.write_log("SYS: preparing the morning brief")
         except Exception:
             pass
-    threading.Thread(target=_work, args=(language, drafts, player),
-                     daemon=True, name="morning-brief").start()
-    return ("Started. The brief is being prepared in the background and will be shown on "
-            "screen and handed to you to read when it is ready. Tell the user in a few words "
-            "that you are preparing it.")
+    job = start(language, drafts, player)
+    return (f"Started as task {job.id}. The brief is being prepared in the background and will be "
+            "shown on screen and handed to you to read when it is ready. Tell the user in a few "
+            "words that you are preparing it.")
