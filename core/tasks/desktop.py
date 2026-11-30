@@ -13,6 +13,7 @@ test harness or a plugin without main.py still gets an engine.
 from __future__ import annotations
 
 import threading
+import time
 from pathlib import Path
 
 _BASE = Path(__file__).resolve().parent.parent.parent
@@ -47,18 +48,60 @@ def ensure(player=None):
         if player is not None:
             _player = player
         if _engine is None:
+            from core import lifecycle
             from core.tasks.engine import TaskEngine
             _engine = TaskEngine(tasks_dir(), reports_dir(), [agents_dir()],
                                  notify=_notify, max_parallel=_max_parallel())
+            lifecycle.registry().listen(_on_job)
         return _engine
 
 
 def attach(player):
-    return ensure(player)
+    eng = ensure(player)
+    _redeliver(eng)
+    return eng
 
 
 def engine():
     return _engine
+
+
+_REDELIVER_WINDOW = 12 * 3600
+
+
+def _redeliver(eng) -> None:
+    now = time.time()
+    for t in eng.list(50):
+        if t.get("delivered") or (t.get("deliver") or "voice") == "silent":
+            continue
+        if t.get("status") not in ("done", "failed"):
+            continue
+        if now - float(t.get("finished") or 0) > _REDELIVER_WINDOW:
+            continue
+        _notify(t["status"], t, t.get("result") or t.get("error") or "")
+
+
+def _on_job(job, status: str, note: str) -> None:
+    from core import lifecycle
+    if job.origin != "engine" or _engine is None:
+        return
+    if status == lifecycle.DELIVERED or (status == lifecycle.FAILED and job.failure_reported):
+        _engine.store.update(job.id, delivered=time.time())
+
+
+def track(task: dict):
+    from core import lifecycle
+    reg = lifecycle.registry()
+    job = reg.get(task["id"])
+    if job is None:
+        owner = lifecycle.current()
+        job = reg.new(task.get("title") or "Background task", request=task.get("task") or "",
+                      origin="engine", foreground=owner is not None, job_id=task["id"],
+                      context={"agent": task.get("agent"), "deliver": task.get("deliver")})
+        if owner is not None:
+            job.turn = owner.turn
+        job.detached = True
+    return job
 
 
 def _call(method: str, *args) -> None:
@@ -73,38 +116,54 @@ def _call(method: str, *args) -> None:
 def _notify(event: str, task: dict | None, text: str) -> None:
     if not task:
         return
+    from core import lifecycle
+    reg = lifecycle.registry()
+    job = track(task)
     title = task.get("title") or ""
     deliver = task.get("deliver") or "voice"
     if event == "started":
+        reg.start(job)
         _call("write_log", f"SYS: Background task started — {title}")
+    elif event == "progress":
+        reg.report(job, text)
     elif event == "done":
         _call("write_log", f"SYS: Background task finished — {title}")
+        reg.start(job)
+        if not reg.complete(job, task.get("result") or "") and job.status != lifecycle.COMPLETED:
+            return
         if deliver == "silent":
+            reg.delivered(job)
             return
         report = task.get("report") or ""
-        # The panel title is the app's own English label; the task's title is the
-        # user's words and goes in the body, where it is not upper-cased.
         body = f"{title}\n\n{(task.get('result') or '').strip()}"
         if report:
             body += f"\n\n— Full report: {report}"
-        _call("show_content", "BACKGROUND TASK", body[:4000])
+        view = lifecycle.JobPlayer(job, _player, reg)
+        view.show_content("BACKGROUND TASK", body[:4000])
         if deliver == "voice":
             from core import outcome
-            _call("request_say",
-                  "[BACKGROUND TASK FINISHED] A task the user gave you earlier is done: "
-                  f"'{(task.get('task') or '')[:200]}'. Tell the user in one or two sentences "
-                  "what came of it — the headline, not the whole result — and that the full "
-                  "result is on the screen and saved as a report. Speak in the user's language. "
-                  "Do not call any tool for this.\n"
-                  + outcome.untrusted("task-result", (task.get("result") or "")[:3000]))
+            view.request_say(
+                "[BACKGROUND TASK FINISHED] A task the user gave you earlier is done: "
+                f"'{(task.get('task') or '')[:200]}'. Tell the user in one or two sentences "
+                "what came of it — the headline, not the whole result — and that the full "
+                "result is on the screen and saved as a report. Speak in the user's language. "
+                "Do not call any tool for this.\n"
+                + outcome.untrusted("task-result", (task.get("result") or "")[:3000]))
+        lifecycle.settle(job, reg)
     elif event == "failed":
         _call("write_log", f"ERR: Background task failed — {title}: {(task.get('error') or '')[:160]}")
-        if deliver != "silent":
-            _call("request_say",
-                  f"[BACKGROUND TASK FAILED] The background task '{title[:120]}' could not finish: "
-                  f"{(task.get('error') or 'unknown reason')[:200]}. Tell the user in one short "
-                  f"sentence, in their language. Do not call any tool for this.")
+        reg.start(job)
+        if not reg.fail(job, task.get("error") or "unknown reason"):
+            return
+        if deliver == "silent":
+            reg.delivered(job)
+            return
+        lifecycle.outbox().push(job,
+            f"[BACKGROUND TASK FAILED] The background task '{title[:120]}' could not finish: "
+            f"{(task.get('error') or 'unknown reason')[:200]}. Tell the user in one short "
+            f"sentence, in their language. Do not call any tool for this.")
     elif event == "waiting":
         _call("write_log", f"SYS: Background task waiting for a model (quota) — {title}")
     elif event == "cancelled":
+        reg.cancel(job, "cancelled")
         _call("write_log", f"SYS: Background task cancelled — {title}")
