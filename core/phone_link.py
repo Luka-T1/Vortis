@@ -12,6 +12,8 @@ from typing import Callable
 HOME = Path.home() / ".vortis"
 CONFIG = HOME / "telegram.env"
 API = "https://api.telegram.org/bot{token}/{method}"
+PAIR_SECONDS = 600
+PAIR_TRIES = 5
 HELP = ("Send any task in plain words and I will do it on the PC and answer here. "
         "/status shows what the PC is doing, /list the shopping list, /today water and calories. "
         "Anything risky still waits for confirmation on the PC screen.")
@@ -62,6 +64,8 @@ class PhoneLink:
         self.handle, self.log, self.path = handle, log, path
         self.cfg = read_config(path)
         self.pair_code = ""
+        self.pair_until = 0.0
+        self.pair_misses = 0
         self._offset = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -105,7 +109,28 @@ class PhoneLink:
 
     def new_pair_code(self) -> str:
         self.pair_code = f"{secrets.randbelow(900000) + 100000}"
+        self.pair_until = time.monotonic() + PAIR_SECONDS
+        self.pair_misses = 0
         return self.pair_code
+
+    def _pairing(self, chat: int, text: str) -> str | None:
+        if not self.pair_code or chat in chat_ids(self.cfg):
+            return None
+        if time.monotonic() > self.pair_until:
+            self.pair_code = ""
+            return None
+        guess = text.replace("/pair", "").strip()
+        if not guess.isdigit() or len(guess) != 6:
+            return None
+        if secrets.compare_digest(guess, self.pair_code):
+            self._accept(chat)
+            self.log(f"SYS: phone paired ({chat})")
+            return "Paired. " + HELP
+        self.pair_misses += 1
+        if self.pair_misses >= PAIR_TRIES:
+            self.pair_code = ""
+            self.log("SYS: phone pairing stopped after too many wrong codes")
+        return None
 
     def _accept(self, chat: int) -> None:
         ids = chat_ids(self.cfg) | {chat}
@@ -115,10 +140,9 @@ class PhoneLink:
 
     def on_message(self, chat: int, text: str) -> str | None:
         text = (text or "").strip()
-        if self.pair_code and text.replace("/pair", "").strip() == self.pair_code:
-            self._accept(chat)
-            self.log(f"SYS: phone paired ({chat})")
-            return "Paired. " + HELP
+        paired = self._pairing(chat, text)
+        if paired:
+            return paired
         if chat not in chat_ids(self.cfg):
             return None
         if not text:
