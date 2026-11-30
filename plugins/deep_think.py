@@ -81,11 +81,14 @@ def _work(question: str, language: str, depth: str, player) -> None:
     deep = depth.lower().startswith("deep")
     try:
         if deep:
+            from core.models import TRACKER
+
             llm = _llm()
-            text, _ = llm.complete(
-                [{"role": "system", "content": _system()},
-                 {"role": "user", "content": f"Language: {lang}.\n\n{question}"}],
-                timeout=600, model=llm.model, effort="high", session=SESSION)
+            with TRACKER.run("claude", str(getattr(llm, "model", "") or ""), "deep think"):
+                text, _ = llm.complete(
+                    [{"role": "system", "content": _system()},
+                     {"role": "user", "content": f"Language: {lang}.\n\n{question}"}],
+                    timeout=600, model=llm.model, effort="high", session=SESSION)
         else:
             from core.router import Router
 
