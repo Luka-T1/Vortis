@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-KINDS = ("key", "inventor", "view", "holo", "say")
+KINDS = ("key", "inventor", "view", "holo", "say", "hud", "app", "url")
 BLOCKED_KEYS = {"alt+f4", "ctrl+w", "ctrl+q", "ctrl+shift+w", "ctrl+f4", "ctrl+n", "ctrl+shift+n", "win+d"}
 BLOCKED_ACTIONS = {"new_part", "launch", "launch_app", "open", "close", "quit", "exit", "shutdown"}
 MATERIAL_ORDER = ("al7075", "ti64", "cfrp", "steel4340")
@@ -77,7 +77,37 @@ INVENTOR = (
         _inv("status", "STATUS", "status"))),
 )
 
+def _app(rid, label, name, combo=None) -> Round:
+    return Round(rid, label, "app", (name, combo))
+
+
+HOME = (
+    Chamber("vortis", "VORTIS", tuple(Round(n.lower(), n, "hud", n)
+                                      for n in ("CAMERA", "HOLO", "VIEW", "MEMORY", "PHONE", "TV"))),
+    Chamber("inventor", "INVENTOR", (
+        Round("open", "OPEN", "hud", "INVENTOR"),
+        Round("image", "IMAGE", "inventor", ("image", {})),
+        Round("photo", "PHOTO", "inventor", ("photo", {})),
+        Round("trace", "TRACE", "say", "trace"))),
+    Chamber("excel", "EXCEL", (
+        _app("open", "OPEN", "excel"), _app("save", "SAVE", "excel", "ctrl+s"),
+        _app("undo", "UNDO", "excel", "ctrl+z"), _app("find", "FIND", "excel", "ctrl+f"))),
+    Chamber("browser", "BROWSER", (
+        Round("open", "OPEN", "url", "https://www.google.com"),
+        _app("new_tab", "NEW TAB", "", "ctrl+t"), _app("back", "BACK", "", "alt+left"),
+        _app("reload", "RELOAD", "", "f5"))),
+    Chamber("files", "FILES", (
+        _app("open", "OPEN", "explorer"), _app("up", "UP", "explorer", "alt+up"),
+        _app("back", "BACK", "explorer", "alt+left"), _app("search", "SEARCH", "explorer", "ctrl+e"))),
+    Chamber("mail", "MAIL", (
+        Round("gmail", "GMAIL", "url", "https://mail.google.com"),
+        _app("search", "SEARCH", "", "/"))),
+)
+
+APP_WAIT = 2.5
+
 REVOLVERS = {
+    "home": ("VORTIS", HOME),
     "inventor": ("INVENTOR", INVENTOR),
     "browser": ("BROWSER", (
         _keys("tabs", "TABS", [("NEW TAB", "ctrl+t"), ("NEXT TAB", "ctrl+tab"), ("PREV TAB", "ctrl+shift+tab"),
@@ -141,8 +171,11 @@ def current_kind() -> str:
     try:
         from core.gesture_modes import router
 
-        if router().mode == "inventor":
+        mode = router().mode
+        if mode == "inventor":
             return "inventor"
+        if mode == "hud":
+            return "home"
     except Exception:
         pass
     from core import appmenu
@@ -254,6 +287,28 @@ def _trace() -> str:
     return "READING THE PICTURE"
 
 
+def _app_round(r: Round) -> str:
+    from core import appmenu
+
+    name, combo = r.arg
+    if name and (combo is None or appmenu.current() == "default"):
+        from actions.open_app import _launch_windows
+
+        if not _launch_windows(name):
+            return f"COULD NOT OPEN {name.upper()}"
+        if combo is None:
+            return f"OPENING {name.upper()}"
+        time.sleep(APP_WAIT)
+    if combo:
+        return r.label if appmenu.send(str(combo)) else f"{r.label} WORKS ONLY ON WINDOWS"
+    return r.label
+
+
+def hud_item(kind: str, item: str) -> Optional[str]:
+    r = find(kind, item)
+    return str(r.arg) if r is not None and r.kind == "hud" else None
+
+
 def fire(kind: str, item: str) -> Optional[str]:
     r = find(kind, item)
     if r is None:
@@ -272,6 +327,13 @@ def fire(kind: str, item: str) -> Optional[str]:
         return f"VIEW {r.label}"
     if r.kind == "say":
         return _trace()
+    if r.kind == "url":
+        import webbrowser
+
+        webbrowser.open(str(r.arg))
+        return r.label
+    if r.kind == "app":
+        return _app_round(r)
     action, params = r.arg
     return _inventor(action, params)
 
@@ -296,7 +358,8 @@ def _fire_and_tell(kind: str, item: str) -> None:
 
 def handle(item: str) -> bool:
     kind = current_kind()
-    if find(kind, item) is None:
+    r = find(kind, item)
+    if r is None or r.kind == "hud":
         return False
     import threading
 

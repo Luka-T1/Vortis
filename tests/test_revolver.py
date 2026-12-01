@@ -160,3 +160,30 @@ def test_install_feeds_the_hud_hooks(monkeypatch, state):
             break
         time.sleep(0.01)
     assert fired == [("inventor", "out.undo")]
+
+
+def test_home_revolver_lists_apps_then_their_functions(monkeypatch):
+    from core import gesture_modes
+
+    monkeypatch.setattr(gesture_modes.router(), "mode", "hud")
+    assert revolver.current_kind() == "home"
+    chambers = [c["label"] for c in revolver.payload("home")["chambers"]]
+    assert chambers[:2] == ["VORTIS", "INVENTOR"] and "EXCEL" in chambers
+    assert revolver.hud_item("home", "vortis.camera") == "CAMERA"
+    assert revolver.hud_item("home", "inventor.open") == "INVENTOR"
+    assert revolver.hud_item("home", "excel.open") is None
+    assert revolver.handle("vortis.camera") is False
+
+
+def test_app_round_opens_the_app_before_sending_keys(monkeypatch):
+    from actions import open_app
+    from core import appmenu
+
+    launched, sent = [], []
+    monkeypatch.setattr(open_app, "_launch_windows", lambda name: launched.append(name) or True)
+    monkeypatch.setattr(appmenu, "current", lambda: "default")
+    monkeypatch.setattr(appmenu, "send", lambda combo: sent.append(combo) or True)
+    monkeypatch.setattr(revolver, "APP_WAIT", 0)
+    assert revolver.fire("home", "excel.open") == "OPENING EXCEL"
+    assert revolver.fire("home", "excel.save") == "SAVE"
+    assert launched == ["excel", "excel"] and sent == ["ctrl+s"]
