@@ -612,6 +612,9 @@ def attach(win) -> bool:
     from core import lifecycle
 
     lifecycle.registry().listen(kept_off_screen)
+    from core import revolver
+
+    revolver.install(RADIAL, say=lambda text: _say(win, text))
     feeder = Feeder(win)
     win._web_feeder = feeder
     slow = QTimer(win)
