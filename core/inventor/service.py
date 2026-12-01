@@ -201,6 +201,21 @@ class InventorService:
             elif info.get("bodies"):
                 q.update(operation="join", on="top")
             return self._run(app, act, q)
+        if action == "from_image":
+            from core.inventor import photo
+
+            spec = p["spec"]
+            with ops.frozen(app):
+                done = photo.build(app, spec)
+                self.doc_steps = len(done) - 1
+                info = ops.summary(app)
+                self.last = info
+                self.steps += 1
+                self._refresh_mesh(app)
+                self._advise(app)
+            return (f"Modelled from the picture: {photo.describe(spec)}. Sizes are estimated "
+                    f"({spec.get('confidence', 'low')} confidence, scale from {spec.get('scale_from') or 'proportions'}); "
+                    f"give one real measurement to rescale. Check: {ops.describe(info)}.")
         if action == "holo":
             if not self._refresh_mesh(app):
                 raise ops.ModelError("open a part with a body first")
@@ -256,7 +271,12 @@ class InventorService:
 
     def run(self, action: str, params: Optional[dict] = None) -> str:
         params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
-        launch = action in ("new_part", "air_draw")
+        if action == "from_image" and "spec" not in params:
+            try:
+                params["spec"] = self._read_photo(params)
+            except ops.ModelError as e:
+                return f"Not done: {e}."
+        launch = action in ("new_part", "air_draw", "from_image")
         self._active += 1
         try:
             text = self.worker.call(lambda app: self._run(app, action, params), launch=launch, timeout=RUN_TIMEOUT)
@@ -275,6 +295,25 @@ class InventorService:
             self._quiet_until = time.monotonic() + (3.0 if action == "new_part" else 0.8)
         self._publish(action)
         return text
+
+    def _read_photo(self, p: dict) -> dict:
+        from core.inventor import photo
+
+        path = p.get("path")
+        if not path:
+            from core.revolver import newest_image
+
+            found = newest_image()
+            if found is None:
+                raise ops.ModelError("no picture found in Pictures, Downloads or Desktop")
+            path = str(found)
+        if not Path(path).exists():
+            raise ops.ModelError(f"the picture {path} does not exist")
+        spec = photo.analyze_many(path)
+        if spec is None:
+            raise ops.ModelError("the picture could not be read; try a sharper photo")
+        known = {k: p[k] for k in ("length", "width", "height") if p.get(k)}
+        return photo.validate(photo.rescale(spec, known) if known else spec)
 
     def _advise(self, app) -> None:
         try:
