@@ -67,3 +67,11 @@ def test_camera_backdrop_toggles_and_sets():
 
 def test_menu_lists_the_camera():
     assert "CAMERA" in web_hud.MENU
+
+
+def test_home_screen_is_the_camera_after_the_intro():
+    STATE.update(camera_backdrop=False)
+    web_hud.enter_home()
+    assert STATE.get("camera_backdrop") is True
+    assert web_hud.INTRO_MS > 0
+    STATE.update(camera_backdrop=False)
