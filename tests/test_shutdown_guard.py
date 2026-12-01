@@ -1,0 +1,23 @@
+import pytest
+
+from core.shutdown_guard import Heard
+
+
+@pytest.mark.parametrize("text", ["Jarvis, shut down", "ugasi se", "Laku noć Jarvis", "goodbye", "isključi aplikaciju"])
+def test_spoken_request_allows_shutdown(text):
+    h = Heard()
+    h.add(text, now=100.0)
+    assert h.asked_to_quit(now=110.0)
+
+
+@pytest.mark.parametrize("text", ["in Nord, in Ost, in Süd, in West", "Open Gmail on your display", ""])
+def test_background_speech_does_not(text):
+    h = Heard()
+    h.add(text, now=100.0)
+    assert not h.asked_to_quit(now=101.0)
+
+
+def test_old_request_expires():
+    h = Heard(window=90)
+    h.add("shut down", now=0.0)
+    assert not h.asked_to_quit(now=200.0)
