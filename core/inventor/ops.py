@@ -403,9 +403,11 @@ def mirror(app, p: dict) -> str:
         mirrors = cd.Features.MirrorFeatures
         base = cd.WorkPlanes.Item(PLANES[plane])
         try:
-            mirrors.Add(mirrors.CreateDefinition(parents, base))
+            definition = mirrors.CreateDefinition(parents, base)
         except AttributeError:
             mirrors.Add(parents, base)
+        else:
+            mirrors.AddByDefinition(definition)
     return f"mirrored across {plane.upper()}"
 
 
