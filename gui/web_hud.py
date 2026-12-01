@@ -687,6 +687,16 @@ def _pull(face, distance) -> None:
         pass
 
 
+def _plan(payload: dict) -> None:
+    from core.inventor.service import service
+
+    points = payload.get("points") or []
+    if not isinstance(points, list) or len(points) > 2000:
+        return
+    params = {"points": points, "tool": str(payload.get("tool") or "draw"), "grid": payload.get("grid") or 0}
+    STATE.toast(service().run("plan", params).upper()[:60])
+
+
 def _copilot(op: str, key) -> None:
     from core.inventor.service import service
 
@@ -796,6 +806,9 @@ def on_action(win, payload: dict) -> None:
         return
     if kind == "holo_pull":
         _bg(_pull, payload.get("face"), payload.get("distance"))
+        return
+    if kind == "holo_plan":
+        _bg(_plan, payload)
         return
     if kind == "copilot":
         op = "accept" if payload.get("op") == "accept" else "skip"
