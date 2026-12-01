@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import collections
 import queue
 import re
 import socket
@@ -20,7 +21,8 @@ PRE_ROLL = 10
 END_SILENCE = 0.7
 MAX_CLIP = 4.0
 MIN_CLIP = 0.5
-UNLOAD_AFTER = 86400.0
+UNLOAD_AFTER = 900.0
+CANDIDATE = 0.01
 PORT = 47653
 
 _PHRASE = re.compile(r"^(?:(?:hey|ok|okay) )?jarvis (?:startup|start up)$")
@@ -159,25 +161,76 @@ def _mic_loop(callback, blocksize: int, on_open=None) -> None:
             time.sleep(10)
 
 
-def run_spotter(root: Path) -> None:
-    from core.wake_word import CHUNK, Spotter
+class Hybrid:
+    def __init__(self, spotter, launcher: Launcher, candidate: float = CANDIDATE):
+        self.spotter = spotter
+        self.launcher = launcher
+        self.candidate = candidate
+        self.seg = Segmenter()
+        self.recent: collections.deque = collections.deque(maxlen=int(MAX_CLIP * RATE / FRAME) + PRE_ROLL)
 
-    spotter = Spotter()
-    frames: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=50)
-    launcher = Launcher(root)
+    def reset(self) -> None:
+        self.spotter.reset()
+        self.seg = Segmenter()
+        self.recent.clear()
+
+    def feed(self, frame) -> Optional[np.ndarray]:
+        if self.spotter.process(frame):
+            print(f"[Listener] {time.strftime('%H:%M:%S')} heard 'Hey Jarvis' (score {self.spotter.peak:.2f})")
+            self.reset()
+            self.launcher.fire("wake word")
+            return None
+        self.recent.append(self.spotter.last_score)
+        clip = self.seg.feed(frame)
+        if clip is None:
+            return None
+        peak = max(self.recent, default=0.0)
+        self.recent.clear()
+        return clip if peak >= self.candidate else None
+
+    def confirm(self, clip, transcribe) -> bool:
+        began = time.monotonic()
+        heard = transcribe(clip)
+        match = is_startup(heard)
+        print(f"[Listener] {time.strftime('%H:%M:%S')} {len(clip) / RATE:.1f}s "
+              f"stt {time.monotonic() - began:.1f}s heard {heard!r} match {match}")
+        return match and self.launcher.fire("speech recognition")
+
+
+def run_spotter(root: Path) -> None:
+    from core.wake_word import Spotter
+
+    hybrid = Hybrid(Spotter(), Launcher(root))
+    frames: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=200)
+    clips: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=2)
+    rec = Recognizer()
 
     def worker():
         while True:
             frame = frames.get()
             try:
-                if spotter.process(frame):
-                    print(f"[Listener] heard 'Hey Jarvis' (score {spotter.peak:.2f})")
-                    spotter.reset()
-                    launcher.fire("wake word")
+                clip = hybrid.feed(frame)
+                if clip is not None:
+                    clips.put_nowait(clip)
+            except queue.Full:
+                pass
+            except Exception as e:
+                print(f"[Listener] {e}")
+
+    def confirmer():
+        while True:
+            try:
+                clip = clips.get(timeout=5)
+            except queue.Empty:
+                rec.idle()
+                continue
+            try:
+                hybrid.confirm(clip, rec.text)
             except Exception as e:
                 print(f"[Listener] {e}")
 
     threading.Thread(target=worker, daemon=True, name="listener-wake").start()
+    threading.Thread(target=confirmer, daemon=True, name="listener-stt").start()
 
     def callback(indata, n, t, status):
         try:
@@ -186,15 +239,15 @@ def run_spotter(root: Path) -> None:
             pass
 
     def opened():
-        spotter.reset()
+        hybrid.reset()
         while not frames.empty():
             try:
                 frames.get_nowait()
             except queue.Empty:
                 break
 
-    print("[Listener] listening for 'Hey Jarvis' with openWakeWord")
-    _mic_loop(callback, CHUNK, opened)
+    print("[Listener] listening for 'Hey Jarvis' and 'Jarvis startup'")
+    _mic_loop(callback, FRAME, opened)
 
 
 def run(root: Path) -> None:
