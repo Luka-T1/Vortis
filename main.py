@@ -1967,13 +1967,23 @@ class JarvisLive:
                         if self._gestures:
                             self._gestures.pause()
                             await asyncio.sleep(0.4)
-                        img_b, mime_t = await loop.run_in_executor(None, _capture_camera)
+                        try:
+                            img_b, mime_t = await loop.run_in_executor(None, _capture_camera)
+                        except Exception:
+                            self._vision_busy = False
+                            if self._gestures:
+                                self._gestures.resume()
+                            raise
                         self.ui.start_camera_stream()
                         self._vision_cam_active = True
                         print(f"[Vision] 📷 Camera: {len(img_b):,} bytes")
                         _stall = "camera"
                     else:
-                        img_b, mime_t = await loop.run_in_executor(None, _capture_screen)
+                        try:
+                            img_b, mime_t = await loop.run_in_executor(None, _capture_screen)
+                        except Exception:
+                            self._vision_busy = False
+                            raise
                         print(f"[Vision] 🖥️  Screen: {len(img_b):,} bytes")
                         _stall = "screen"
                     self._pending_vision = (img_b, mime_t, user_text, angle)

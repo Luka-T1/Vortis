@@ -9,6 +9,8 @@ from pathlib import Path
 CAMERA_INDEX = 0
 _lock = threading.Lock()
 _service = {"ref": None, "looked": False}
+_live = {"frame": None, "at": 0.0}
+LIVE_FRESH = 1.0
 
 
 def _gestures():
@@ -45,7 +47,24 @@ def borrowed():
                 svc.resume()
 
 
+def publish(frame) -> None:
+    _live["frame"], _live["at"] = frame, time.monotonic()
+
+
+def _streamed():
+    if _live["frame"] is not None and time.monotonic() - _live["at"] < LIVE_FRESH:
+        return _live["frame"]
+    return None
+
+
 def frames(count: int = 1, gap: float = 0.15) -> list:
+    if _streamed() is not None:
+        out = []
+        for i in range(count):
+            out.append(_streamed().copy())
+            if i + 1 < count:
+                time.sleep(gap)
+        return out
     out = []
     with borrowed() as cam:
         for i in range(count):
