@@ -1022,7 +1022,7 @@ class JarvisLive:
         elif action == "toggle_listen":
             if self._wake_enabled and not self._awake:
                 self.wake(reason="open palm")
-            else:
+            elif not self._is_speaking:
                 self.interrupt()
         elif action in ("confirm", "cancel"):
             from core import confirm as _confirm
