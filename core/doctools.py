@@ -53,10 +53,45 @@ def write_xlsx(spec: dict, out) -> Path:
                     cell = ws.cell(row=i, column=c)
                     if _number(cell.value) or str(cell.value or "").startswith("="):
                         cell.number_format = fmt
+        if sheet.get("chart") and len(rows) > 1:
+            _chart(ws, sheet["chart"], rows, width)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out)
     return out
+
+
+def _chart(ws, spec: dict, rows: list, width: int) -> None:
+    from openpyxl.chart import BarChart, LineChart, PieChart, Reference, ScatterChart, Series
+    from openpyxl.utils import get_column_letter
+
+    kind = str(spec.get("type") or "bar").lower()
+    x = int(spec.get("x") or 1)
+    ys = [int(c) for c in (spec.get("y") or range(2, width + 1)) if 1 <= int(c) <= width and int(c) != x]
+    last = len(rows)
+    cats = Reference(ws, min_col=x, min_row=2, max_row=last)
+    if kind == "scatter":
+        chart = ScatterChart()
+        chart.style = 13
+        for c in ys:
+            s = Series(Reference(ws, min_col=c, min_row=1, max_row=last), cats, title_from_data=True)
+            s.marker.symbol = "circle"
+            chart.series.append(s)
+    else:
+        chart = {"line": LineChart, "pie": PieChart}.get(kind, BarChart)()
+        for c in (ys[:1] if kind == "pie" else ys):
+            chart.add_data(Reference(ws, min_col=c, min_row=1, max_row=last), titles_from_data=True)
+        chart.set_categories(cats)
+    chart.title = str(spec.get("title") or ws.title)
+    if kind != "pie":
+        chart.x_axis.title = str(spec.get("x_title") or rows[0][x - 1])
+        chart.y_axis.title = str(spec.get("y_title") or "")
+        chart.x_axis.delete = False
+        chart.y_axis.delete = False
+        for s in chart.series:
+            s.smooth = False
+    chart.width, chart.height = 18, 9
+    ws.add_chart(chart, f"{get_column_letter(width + 2)}2")
 
 
 def write_docx(spec: dict, out) -> Path:
