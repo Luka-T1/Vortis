@@ -49,3 +49,11 @@ def test_lighten_refuses_tiny_faces():
 def test_snap():
     assert sizes.snap(12.26, 0.5) == 12.5
     assert sizes.snap(12.26, 0) == 12.26
+
+
+def test_clear_of_drops_holes_that_would_run_into_existing_cuts():
+    points = [(-30, 0), (0, 0), (30, 0)]
+    hole_at_25 = (20.5, -4.5, 29.5, 4.5)
+    pocket_far = (-10, 30, 10, 40)
+    assert sizes.clear_of(points, 18, [hole_at_25, pocket_far], 9) == [(-30, 0), (0, 0)]
+    assert sizes.clear_of(points, 18, [], 9) == points

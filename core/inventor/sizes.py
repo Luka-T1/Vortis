@@ -86,6 +86,22 @@ def lighten(width: float, depth: float, thickness: float = 0.0, center=(0.0, 0.0
             "points": points, "removed": round(removed, 3)}
 
 
+def clear_of(points, diameter: float, regions, gap: float) -> list:
+    reach = float(diameter) / 2 + float(gap)
+    kept = []
+    for x, y in points:
+        hit = False
+        for x0, y0, x1, y1 in regions:
+            dx = max(x0 - x, 0.0, x - x1)
+            dy = max(y0 - y, 0.0, y - y1)
+            if math.hypot(dx, dy) < reach:
+                hit = True
+                break
+        if not hit:
+            kept.append((x, y))
+    return kept
+
+
 def snap(value: float, step: float) -> float:
     if step <= 0:
         return round(float(value), 2)

@@ -107,6 +107,24 @@ def bounds(cd) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
     return lo, hi
 
 
+def cut_regions(cd) -> list[tuple[float, float, float, float]]:
+    try:
+        body = cd.SurfaceBodies.Item(1)
+        faces = [body.Faces.Item(i) for i in range(1, body.Faces.Count + 1)]
+    except Exception:
+        return []
+    lo, hi = bounds(cd)
+    tol = 1e-4
+    out = []
+    for f in faces:
+        r = f.Evaluator.RangeBox
+        a, b = (r.MinPoint.X, r.MinPoint.Y, r.MinPoint.Z), (r.MaxPoint.X, r.MaxPoint.Y, r.MaxPoint.Z)
+        outer = any(b[k] - a[k] < tol and (abs(a[k] - lo[k]) < tol or abs(a[k] - hi[k]) < tol) for k in range(3))
+        if not outer:
+            out.append((a[0] * 10, a[1] * 10, b[0] * 10, b[1] * 10))
+    return out
+
+
 def has_body(cd) -> bool:
     try:
         return cd.SurfaceBodies.Count > 0
