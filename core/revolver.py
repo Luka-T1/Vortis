@@ -68,6 +68,7 @@ INVENTOR = (
         _inv("check", "CHECK", "suggest"))),
     Chamber("ref", "REF", (
         Round("image", "IMAGE", "inventor", ("image", {})),
+        Round("model", "MODEL", "inventor", ("from_image", {})),
         Round("photo", "PHOTO", "inventor", ("photo", {})),
         Round("trace", "TRACE", "say", "trace"),
         Round("snap", "SNAP", "holo", {"tool": "snap"}))),
@@ -87,6 +88,7 @@ HOME = (
     Chamber("inventor", "INVENTOR", (
         Round("open", "OPEN", "hud", "INVENTOR"),
         Round("image", "IMAGE", "inventor", ("image", {})),
+        Round("model", "MODEL", "inventor", ("from_image", {})),
         Round("photo", "PHOTO", "inventor", ("photo", {})),
         Round("trace", "TRACE", "say", "trace"))),
     Chamber("excel", "EXCEL", (
