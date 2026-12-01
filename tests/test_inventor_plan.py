@@ -41,6 +41,12 @@ def test_tap_with_hole_tool_uses_default_clearance():
     assert act == "hole" and params["diameter"] == 6.6
 
 
+def test_drilled_hole_names_its_size_once():
+    _, params, text = plan.to_call({"shape": "circle", "x": 0, "y": 0, "diameter_mm": 8}, "hole", 12)
+    assert params["diameter"] == 8.0
+    assert text == "hole drill 8"
+
+
 def test_rectangle_becomes_a_pocket_that_leaves_a_floor():
     s = plan.shape_of(rect(-20, -10, 20, 10))
     act, params, text = plan.to_call(s, "pocket", 10)

@@ -45,7 +45,7 @@ def to_call(shape: dict, tool: str, thickness: float) -> tuple[str, dict, str]:
     if tool == "hole" or s == "point" or (tool == "draw" and s == "circle"):
         drawn = shape.get("diameter_mm") or DEFAULT_HOLE
         d, name = sizes.hole(drawn)
-        return "hole", dict(at, diameter=d, depth="through"), f"hole {name} {d:g} mm"
+        return "hole", dict(at, diameter=d, depth="through"), f"hole {name}" if name.startswith("drill") else f"hole {name} {d:g} mm"
     if tool == "boss":
         act, params = airshape.to_params(shape, sizes.wall([thickness]) * 2 if thickness else 5.0)
         if not act:
