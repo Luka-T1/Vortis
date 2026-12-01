@@ -10,7 +10,10 @@ PLUGIN = {
         "fillet / chamfer (edges all|top|bottom|vertical|outer); shell (thickness, open top|bottom|none); "
         "pattern (kind circular|rectangular, count, spacing, axis); parameter (name, value); parameters; "
         "suggest (list design improvements the copilot found); accept (do the suggestion, id or number); "
-        "skip; resize (axis x|y|z, value mm); undo; redo; view (iso|front|top|right|left|back|bottom|fit); status; save (path); export "
+        "skip; resize (axis x|y|z, value mm); mirror (last feature across plane yz|xz|xy); lighten (Jarvis lays "
+        "out standard lightening holes through the top face); material (al7075|ti64|cfrp|steel4340); mass "
+        "(mass, volume, centre of mass); image (path of a photo or sketch placed as a reference on the top "
+        "plane, width mm); fillet, chamfer and shell propose their own size when none is given; undo; redo; view (iso|front|top|right|left|back|bottom|fit); status; save (path); export "
         "(format stl|step|pdf). Example 'kutija 60 puta 40 visine 20' -> extrude shape rectangle width 60 "
         "depth 40 distance 20. Break a bigger request into several calls in order."
     ),
@@ -20,7 +23,8 @@ PLUGIN = {
             "action": {"type": "STRING", "enum": [
                 "new_part", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
                 "parameter", "parameters", "suggest", "accept", "skip", "resize", "undo", "redo", "view", "status",
-                "save", "export"]},
+                "save", "export", "mirror", "lighten", "material", "mass", "image"]},
+            "material": {"type": "STRING", "enum": ["al7075", "ti64", "cfrp", "steel4340"]},
             "id": {"type": "STRING", "description": "suggestion id or its number"},
             "shape": {"type": "STRING", "enum": ["rectangle", "circle", "polygon", "slot"]},
             "plane": {"type": "STRING", "description": "xy, xz, yz, top, bottom, front, back, left, right"},

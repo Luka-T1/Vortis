@@ -360,6 +360,110 @@ def pattern(app, p: dict) -> str:
     return f"rectangular pattern, {count} pcs"
 
 
+def holes(app, p: dict) -> str:
+    doc, cd = part(app)
+    points = p.get("points") or []
+    if not points:
+        raise ModelError("no hole positions")
+    if not has_body(cd):
+        raise ModelError("no body to cut")
+    d = cm(p["diameter"]) / 2
+    through = str(p.get("depth", "through")).lower() in ("through", "all")
+    with Transaction(app, doc, f"{len(points)} holes"):
+        sk = sketch_plane(cd, "xy", 0, "top")
+        for x, y in points:
+            sk.SketchCircles.AddByCenterRadius(_point(app, x, y), d)
+        profile = sk.Profiles.AddForSolid()
+        feats = cd.Features.ExtrudeFeatures
+        definition = feats.CreateExtrudeDefinition(profile, CUT)
+        if through:
+            definition.SetThroughAllExtent(NEGATIVE)
+        else:
+            definition.SetDistanceExtent(expr(p["depth"]), NEGATIVE)
+        feats.Add(definition)
+    return f"{len(points)} holes {float(p['diameter']):g} mm"
+
+
+def mirror(app, p: dict) -> str:
+    doc, cd = part(app)
+    plane = str(p.get("plane") or "yz").lower()
+    if plane not in PLANES:
+        raise ModelError(f"plane '{plane}' does not exist; use yz, xz or xy")
+    with Transaction(app, doc, "mirror"):
+        parents = app.TransientObjects.CreateObjectCollection()
+        parents.Add(_last_feature(cd))
+        mirrors = cd.Features.MirrorFeatures
+        base = cd.WorkPlanes.Item(PLANES[plane])
+        try:
+            mirrors.Add(mirrors.CreateDefinition(parents, base))
+        except AttributeError:
+            mirrors.Add(parents, base)
+    return f"mirrored across {plane.upper()}"
+
+
+MATERIALS = {
+    "al7075": ("aluminium 7075-T6", ("Aluminum 7075-T6", "Aluminum 7075", "Aluminium 7075-T6", "Aluminum 6061")),
+    "ti64": ("titanium 6Al-4V", ("Titanium 6Al-4V", "Titanium Alloy", "Titanium")),
+    "cfrp": ("carbon fibre", ("Carbon Fiber", "Carbon Fibre", "Composite, Carbon Fiber", "Carbon")),
+    "steel4340": ("steel 4340", ("Steel AISI 4340", "Steel, Alloy", "Steel, High Strength Low Alloy", "Steel")),
+}
+
+
+def _asset(collection, names):
+    for name in names:
+        try:
+            return collection.Item(name)
+        except Exception:
+            continue
+    words = [n.lower() for n in names]
+    try:
+        for i in range(1, collection.Count + 1):
+            a = collection.Item(i)
+            title = str(getattr(a, "DisplayName", "") or getattr(a, "Name", "")).lower()
+            if any(w in title for w in words):
+                return a
+    except Exception:
+        pass
+    return None
+
+
+def set_material(app, p: dict) -> str:
+    doc, _ = part(app)
+    key = str(p.get("material") or "").lower().replace(" ", "").replace("-", "")
+    if key not in MATERIALS:
+        raise ModelError(f"material '{key}' is not in the list: {', '.join(MATERIALS)}")
+    label, names = MATERIALS[key]
+    asset = _asset(doc.MaterialAssets, names)
+    if asset is None:
+        found = _asset(app.ActiveMaterialLibrary.MaterialAssets, names)
+        if found is None:
+            raise ModelError(f"{label} is not in the material library")
+        asset = found.CopyTo(doc)
+    with Transaction(app, doc, f"material {label}"):
+        doc.ActiveMaterial = asset
+        doc.Update()
+    return f"material {label}"
+
+
+def image_underlay(app, p: dict) -> str:
+    doc, cd = part(app)
+    path = str(p.get("path") or "")
+    if not path:
+        raise ModelError("no image")
+    with Transaction(app, doc, "reference image"):
+        sk = sketch_plane(cd, p.get("plane") or "xy", 0, p.get("on") or "")
+        image = sk.SketchImages.Add(path, _point(app, 0, 0), False)
+        width = p.get("width")
+        if width:
+            try:
+                scale = cm(width) / image.Width
+                image.Width = cm(width)
+                image.Height = image.Height * scale
+            except Exception:
+                pass
+    return "reference image placed" + (f", {float(width):g} mm wide" if width else "")
+
+
 def set_parameter(app, p: dict) -> str:
     doc, cd = part(app)
     name = str(p.get("name") or "").strip()
@@ -433,12 +537,27 @@ def summary(app) -> dict:
     if out["bodies"]:
         lo, hi = bounds(cd)
         out["size_mm"] = [round((hi[i] - lo[i]) * 10, 2) for i in range(3)]
+        out["box_mm"] = [[round(v * 10, 2) for v in lo], [round(v * 10, 2) for v in hi]]
         try:
             mp = cd.MassProperties
             out["volume_cm3"] = round(mp.Volume, 3)
             out["mass_kg"] = round(mp.Mass, 4)
         except Exception:
             pass
+    return out
+
+
+def mass_props(app) -> dict:
+    _, cd = part(app)
+    if not has_body(cd):
+        raise ModelError("the part has no body")
+    mp = cd.MassProperties
+    out = {"mass_g": round(mp.Mass * 1000, 1), "volume_cm3": round(mp.Volume, 3)}
+    try:
+        c = mp.CenterOfMass
+        out["cog_mm"] = [round(c.X * 10, 1), round(c.Y * 10, 1), round(c.Z * 10, 1)]
+    except Exception:
+        pass
     return out
 
 
