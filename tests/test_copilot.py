@@ -33,6 +33,11 @@ def test_nonstandard_size_offers_snap_with_resize_step():
     assert snap.steps == [("resize", {"axis": "x", "value": 60.0})]
 
 
+def test_slender_only_for_bars_not_plates():
+    assert "slender" not in ids(profile(size_mm=[140, 90, 12], volume_cm3=151, cuts=1))
+    assert "slender" in ids(profile(size_mm=[140, 12, 10], volume_cm3=16, cuts=1))
+
+
 def test_nice_picks_stock_sizes():
     assert nice(59.3) == 60 and nice(7.2) == 7 and nice(123) == 125
 
