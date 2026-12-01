@@ -37,3 +37,15 @@ def test_stale_stream_falls_back_to_the_camera(monkeypatch):
     webcam._live["at"] = time.monotonic() - 5
     assert webcam.frames(1)[0].sum() == 0
     assert opened == [1]
+
+
+def test_borrowing_releases_other_holders_first(monkeypatch):
+    from core import webcam
+
+    calls = []
+    webcam.on_borrow(lambda: calls.append("released"))
+    try:
+        webcam.release_others()
+    finally:
+        webcam._releasers.clear()
+    assert calls == ["released"]

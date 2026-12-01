@@ -521,6 +521,7 @@ class MainWindow(QMainWindow):
                 backend = cv2.CAP_DSHOW if _OS == "Windows" else cv2.CAP_ANY
             except AttributeError:
                 backend = 0
+            webcam.release_others()
             cap = cv2.VideoCapture(cam_idx, backend)
             if not cap.isOpened():
                 cap = cv2.VideoCapture(0)

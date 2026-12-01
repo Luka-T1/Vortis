@@ -211,9 +211,10 @@ class _TeeCam:
 
     def read(self):
         ok, frame = self._cam.read()
-        if ok and self._sink.on:
-            self._sink.frame = frame
-            self._sink.at = time.monotonic()
+        if ok and frame is not None:
+            from core import webcam
+
+            webcam.publish(frame)
         return ok, frame
 
     def __getattr__(self, name):
@@ -229,11 +230,20 @@ class Backdrop:
         self.emit = None
         self._started = False
 
+    def take(self, frame) -> None:
+        if self.on:
+            self.frame = frame
+            self.at = time.monotonic()
+
     def install(self, emit) -> None:
         self.emit = emit
         if self._started:
             return
         self._started = True
+        from core import webcam
+
+        webcam.subscribe(self.take)
+        webcam.on_borrow(self.release_page)
         try:
             from core.gesture_service import GestureService
 
@@ -876,7 +886,7 @@ def on_action(win, payload: dict) -> None:
     elif item == "PHONE":
         _phone_open(win)
     elif item == "CAMERA":
-        camera_backdrop()
+        camera_backdrop(True)
     elif item == "HACKATHONS":
         _bg(_hackathons)
     elif item == "VIEW":

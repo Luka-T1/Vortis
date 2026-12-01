@@ -10,7 +10,9 @@ CAMERA_INDEX = 0
 _lock = threading.Lock()
 _service = {"ref": None, "looked": False}
 _live = {"frame": None, "at": 0.0}
-LIVE_FRESH = 1.0
+LIVE_FRESH = 2.0
+_listeners: list = []
+_releasers: list = []
 
 
 def _gestures():
@@ -24,11 +26,30 @@ def _gestures():
     return _service["ref"]
 
 
+def subscribe(fn) -> None:
+    if fn not in _listeners:
+        _listeners.append(fn)
+
+
+def on_borrow(fn) -> None:
+    if fn not in _releasers:
+        _releasers.append(fn)
+
+
+def release_others() -> None:
+    for fn in list(_releasers):
+        try:
+            fn()
+        except Exception as e:
+            print(f"[Camera] release: {e}")
+
+
 @contextmanager
 def borrowed():
     import cv2
 
     with _lock:
+        release_others()
         svc = _gestures()
         if svc is not None:
             svc.pause()
@@ -49,6 +70,11 @@ def borrowed():
 
 def publish(frame) -> None:
     _live["frame"], _live["at"] = frame, time.monotonic()
+    for fn in list(_listeners):
+        try:
+            fn(frame)
+        except Exception as e:
+            print(f"[Camera] listener: {e}")
 
 
 def _streamed():

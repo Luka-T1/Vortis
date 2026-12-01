@@ -34,16 +34,22 @@ def test_default_backdrop_is_off():
     assert HudState().get("camera_backdrop") is False
 
 
-def test_tee_keeps_frames_only_while_on():
-    sink = _Sink(False)
-    cam = web_hud._TeeCam(_Cam(), sink)
-    assert cam.read() == (True, "frame")
-    assert sink.frame is None
-    sink.on = True
-    before = time.monotonic()
-    assert cam.read() == (True, "frame")
-    assert sink.frame == "frame"
-    assert sink.at >= before
+def test_tee_feeds_the_backdrop_only_while_on():
+    from core import webcam
+
+    sink = web_hud.Backdrop()
+    webcam.subscribe(sink.take)
+    try:
+        cam = web_hud._TeeCam(_Cam(), sink)
+        assert cam.read() == (True, "frame")
+        assert sink.frame is None
+        sink.on = True
+        before = time.monotonic()
+        assert cam.read() == (True, "frame")
+        assert sink.frame == "frame"
+        assert sink.at >= before
+    finally:
+        webcam._listeners.remove(sink.take)
 
 
 def test_tee_delegates_to_the_camera():
