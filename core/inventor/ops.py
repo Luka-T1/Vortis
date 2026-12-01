@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import re
+from contextlib import contextmanager
 from typing import Any, Iterable, Optional
 
 PART_DOCUMENT = 12290
@@ -407,6 +408,129 @@ def holes(app, p: dict) -> str:
             definition.SetDistanceExtent(expr(p["depth"]), NEGATIVE)
         feats.Add(definition)
     return f"{len(points)} holes {float(p['diameter']):g} mm"
+
+
+@contextmanager
+def frozen(app):
+    try:
+        app.ScreenUpdating = False
+    except Exception:
+        pass
+    try:
+        yield
+    finally:
+        try:
+            app.ScreenUpdating = True
+        except Exception:
+            pass
+
+
+def _sk_point(app, sk, x_mm: Any, y_mm: Any, z_mm: Any):
+    tg = app.TransientGeometry
+    return sk.ModelToSketchSpace(tg.CreatePoint(cm(x_mm), cm(y_mm), cm(z_mm)))
+
+
+def _nearest(points, target):
+    return min(points, key=lambda s: (s.Geometry.X - target.X) ** 2 + (s.Geometry.Y - target.Y) ** 2)
+
+
+def channel(app, p: dict) -> str:
+    doc, cd = part(app)
+    if not has_body(cd):
+        raise ModelError("no body to cut")
+    lo, hi = bounds(cd)
+    top = hi[2] * 10
+    w, depth = float(p["width"]), float(p["depth"])
+    sag = max(0.0, min(float(p.get("floor_sag") or 0), depth - 0.5, w / 2))
+    y0 = float(p.get("y") or 0)
+    if w <= 0 or depth <= 0:
+        raise ModelError("a channel needs a width and a depth")
+    if w >= (hi[1] - lo[1]) * 10 - 2:
+        raise ModelError("the channel is wider than the part")
+    floor = top - depth
+    side = floor + sag
+    above = top + 2
+    with Transaction(app, doc, "channel"):
+        sk = cd.Sketches.Add(cd.WorkPlanes.Item(PLANES["yz"]))
+        lines = sk.SketchLines
+        left_b, right_b = _sk_point(app, sk, 0, y0 - w / 2, side), _sk_point(app, sk, 0, y0 + w / 2, side)
+        left_t, right_t = _sk_point(app, sk, 0, y0 - w / 2, above), _sk_point(app, sk, 0, y0 + w / 2, above)
+        if sag > EPS:
+            mid = _sk_point(app, sk, 0, y0, floor)
+            arc = sk.SketchArcs.AddByThreePoints(left_b, mid, right_b)
+            ends = (arc.StartSketchPoint, arc.EndSketchPoint)
+            lb, rb = _nearest(ends, left_b), _nearest(ends, right_b)
+        else:
+            bottom = lines.AddByTwoPoints(left_b, right_b)
+            lb, rb = bottom.StartSketchPoint, bottom.EndSketchPoint
+        a = lines.AddByTwoPoints(lb, left_t)
+        b = lines.AddByTwoPoints(rb, right_t)
+        lines.AddByTwoPoints(a.EndSketchPoint, b.EndSketchPoint)
+        profile = sk.Profiles.AddForSolid()
+        feats = cd.Features.ExtrudeFeatures
+        definition = feats.CreateExtrudeDefinition(profile, CUT)
+        definition.SetThroughAllExtent(SYMMETRIC)
+        feats.Add(definition)
+    shape = f", rounded floor {sag:g} mm deep" if sag > EPS else ""
+    return f"channel {w:g} mm wide, {depth:g} mm deep{shape}"
+
+
+def counterbored_holes(app, p: dict) -> str:
+    doc, cd = part(app)
+    points = p.get("points") or []
+    if not points or not has_body(cd):
+        raise ModelError("no hole positions" if not points else "no body to cut")
+    d, cd_mm, c_depth = float(p["diameter"]), float(p.get("cbore_diameter") or 0), float(p.get("cbore_depth") or 0)
+    z = p.get("z")
+    if cd_mm and cd_mm <= d:
+        raise ModelError("the counterbore must be wider than the hole")
+    feats = cd.Features.ExtrudeFeatures
+
+    def ring(dia: float, depth):
+        sk = sketch_plane(cd, "xy", z) if z is not None else sketch_plane(cd, "xy", 0, "top")
+        for x, y in points:
+            sk.SketchCircles.AddByCenterRadius(_point(app, x, y), cm(dia) / 2)
+        definition = feats.CreateExtrudeDefinition(sk.Profiles.AddForSolid(), CUT)
+        if depth is None:
+            definition.SetThroughAllExtent(NEGATIVE)
+        else:
+            definition.SetDistanceExtent(expr(depth), NEGATIVE)
+        feats.Add(definition)
+
+    with Transaction(app, doc, f"{len(points)} counterbored holes"):
+        if cd_mm and c_depth:
+            ring(cd_mm, c_depth)
+        ring(d, None)
+    bore = f", counterbore {cd_mm:g} x {c_depth:g} mm" if cd_mm and c_depth else ""
+    return f"{len(points)} holes {d:g} mm{bore}"
+
+
+def engrave(app, p: dict) -> str:
+    doc, cd = part(app)
+    if not has_body(cd):
+        raise ModelError("no body to engrave")
+    text = str(p.get("text") or "").strip()[:20]
+    if not text:
+        raise ModelError("no text to engrave")
+    height, depth = float(p.get("height") or 5), float(p.get("depth") or 0.5)
+    x, y = float(p.get("x") or 0), float(p.get("y") or 0)
+    with Transaction(app, doc, f"engrave {text}"):
+        sk = sketch_plane(cd, "xy", 0, "top")
+        width = height * 0.62 * len(text)
+        anchor = _point(app, x - width / 2, y + height / 2)
+        tb = sk.TextBoxes.AddFitted(anchor, text)
+        try:
+            if abs(tb.Style.FontSize - cm(height)) > EPS:
+                tb.Style.FontSize = cm(height)
+                tb.Delete()
+                tb = sk.TextBoxes.AddFitted(anchor, text)
+        except Exception as e:
+            print(f"[Inventor] text size: {e}")
+        coll = app.TransientObjects.CreateObjectCollection()
+        coll.Add(tb)
+        profile = sk.Profiles.AddForSolid(False, coll)
+        cd.Features.EmbossFeatures.AddEngraveFromFace(profile, expr(depth), NEGATIVE)
+    return f"'{text}' engraved {height:g} mm high, {depth:g} mm deep"
 
 
 def mirror(app, p: dict) -> str:
