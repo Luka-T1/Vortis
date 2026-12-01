@@ -313,6 +313,12 @@ def fire(kind: str, item: str) -> Optional[str]:
     r = find(kind, item)
     if r is None:
         return None
+    try:
+        from core import habits
+
+        habits.record(f"menu {r.label}" if r.kind != "app" else f"menu {r.arg[0] or 'app'} {r.label}")
+    except Exception:
+        pass
     if r.kind == "key":
         from core import appmenu
 
