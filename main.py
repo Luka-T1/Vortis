@@ -104,6 +104,7 @@ from core.wake_word            import (
 # How long the assistant stays awake with no user speech before it auto-sleeps
 # again (wake-word mode only).
 WAKE_SLEEP_TIMEOUT = 120.0   # seconds (2 minutes)
+BRIEF_AFTER_INTRO = 4.0
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
@@ -773,7 +774,7 @@ class JarvisLive:
         self._gestures = None
         self._start_gestures()
         self._hackathon_catch_up()
-        self._brief_catch_up()
+        self._brief_opened = False
 
         # ── Wake word ────────────────────────────────────────────────────────
         # _awake gates the mic (see _listen_audio) and the background speakers.
@@ -956,17 +957,33 @@ class JarvisLive:
             self.wake(reason="wake word disabled")
             return "disabled"
 
-    def _brief_catch_up(self) -> None:
-        """Missed the 08:00 brief because the PC was off: give it on the first start before noon."""
+    def _brief_options(self) -> dict:
+        try:
+            r = self._routines.find_builtin("morning_brief") if self._routines else None
+        except Exception:
+            r = None
+        return dict((r or {}).get("options") or {})
+
+    def _open_with_brief(self) -> None:
         try:
             from plugins import morning_brief
 
-            hour = time.localtime().tm_hour
-            today = morning_brief.BRIEFS / f"{time.strftime('%Y-%m-%d')}.md"
-            if 8 <= hour < 12 and not today.exists():
-                threading.Timer(45, self._routine_morning_brief).start()
+            if morning_brief.was_read():
+                return
+            options = self._brief_options()
+            lang = options.get("language") or "Serbian"
+            today = morning_brief.today_path()
+            if today.exists():
+                spoken, detail = morning_brief.split(today.read_text(encoding="utf-8"))
+                self.ui.show_content("Morning brief", detail)
+                self.plugin_say(morning_brief.read_instruction(lang, spoken))
+                morning_brief.mark_read()
+                return
+            self.plugin_say(f"In one short sentence in {lang}, tell the user you are preparing "
+                            "the morning brief and will read it as soon as it is ready.")
+            self._routine_morning_brief(options)
         except Exception as e:
-            print(f"[Brief] catch-up skipped: {e}")
+            print(f"[Brief] opening brief skipped: {e}")
 
     def _hackathon_catch_up(self) -> None:
         """The 07:00 scan was missed while the laptop was off: run it now, quietly."""
@@ -3304,6 +3321,9 @@ class JarvisLive:
                     # would mean talking while "asleep".
                     # With routines it is the "Opening briefing" routine, which
                     # keeps the same rules (first connect only, not asleep).
+                    if not self._brief_opened and self._awake:
+                        self._brief_opened = True
+                        threading.Timer(BRIEF_AFTER_INTRO, self._open_with_brief).start()
                     if self._routines is not None:
                         self._routines.session_started(self._awake)
                     elif not self._briefing_sent and get_brief_enabled() and self._awake:
