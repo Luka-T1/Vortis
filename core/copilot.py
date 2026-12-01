@@ -36,7 +36,7 @@ def analyze(profile: dict) -> list[Suggestion]:
     if len(size) != 3:
         return []
     names = [str(n).lower() for n in profile.get("features") or []]
-    lo, hi = min(size), max(size)
+    lo, mid, hi = sorted(size)
     volume = float(profile.get("volume_cm3") or 0)
     has_edge_work = any(n.startswith(("fillet", "chamfer")) for n in names)
     has_shell = any(n.startswith("shell") for n in names)
@@ -66,7 +66,7 @@ def analyze(profile: dict) -> list[Suggestion]:
                 f"shell-{_num(t)}", f"Hollow it with {_num(t)} mm walls",
                 "A solid block this size wastes material and weight; walls of this thickness stay stiff.",
                 70, [("shell", {"thickness": t, "open": "top"})], f"about {saved}% less material"))
-    if hi / lo > 8 and lo >= 1.5:
+    if hi / mid > 4 and hi / lo > 8 and lo >= 1.5:
         out.append(Suggestion(
             "slender", f"Very slender part, {_num(hi)} by {_num(lo)} mm",
             "Long thin sections flex and vibrate; add a rib, thicken the thin side, or support it in the middle.",
