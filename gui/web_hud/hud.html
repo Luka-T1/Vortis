@@ -228,11 +228,14 @@ const R={
   for(const el of [rainEl,under,glowR,midC,over])el.style.display='none';
   for(const el of [bgC,panC])el.style.display=LOW?'none':'';
  },
- down(){if(S.holo_desk){const d=dockAt(P.x,P.y);if(d){if(P.src==='hand')toast(`SAY "OPEN ${d.label}"`);else send({type:'dock',label:d.label});return;}
+ down(){if(this.menu&&P.src==='hand')return;
+  if(S.holo_desk){const d=dockAt(P.x,P.y);if(d){if(P.src==='hand')toast(`SAY "OPEN ${d.label}"`);else send({type:'dock',label:d.label});return;}
    const k=viewAt(P.x,P.y);if(k){const r=viewRects()[k];VD.k=k;VD.ox=P.x-r[0];VD.oy=P.y-r[1];panelsDirty=true;return;}}
-  RADIAL.open(P.x,P.y);},
+  RADIAL.open(P.x,P.y);this.menuFresh=true;},
  up(){if(VD.k){const r=viewRects()[VD.k];VPOS[VD.k]=[r[0],r[1]];VD.sel=VD.k;VD.selT=performance.now()/1000;VD.k='';panelsDirty=true;return;}
-  if(this.menu){const it=RADIAL.pick();if(it){toast(RADIAL.name?RADIAL.name(it):it);send({type:'menu',item:it});}}this.menu=null;},
+  if(this.menu){const it=RADIAL.pick();if(it){toast(RADIAL.name?RADIAL.name(it):it);send({type:'menu',item:it});this.menu=null;return;}
+   if(P.src==='hand'){const m=this.menu,d=Math.hypot(P.x-m.x,P.y-m.y);if(!this.menuFresh&&(d<46||d>RADIAL.extent))this.menu=null;this.menuFresh=false;return;}}
+  this.menu=null;},
  mini(x,y,r,t,red){
   const rot=this.spin*.18+t*.03*this.pace;
   glow(x,y,r*1.3,red?CR:CY,.22);
