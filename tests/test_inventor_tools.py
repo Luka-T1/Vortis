@@ -123,6 +123,16 @@ class ToolsTest(unittest.TestCase):
         self.assertEqual(self.app.ActiveDocument.ActiveMaterial.DisplayName, "Titanium 6Al-4V")
         self.assertIn("Not done", self.svc.run("material", {"material": "wood"}))
 
+    def test_bounds_follow_the_bodies_not_sketch_images(self):
+        def box(lo, hi):
+            return type("B", (), {"MinPoint": type("P", (), dict(zip("XYZ", lo)))(),
+                                  "MaxPoint": type("P", (), dict(zip("XYZ", hi)))()})()
+
+        body = type("Body", (), {"RangeBox": box((-6, -4, 0), (6, 4, 1))})()
+        bodies = type("Bodies", (), {"Count": 1, "Item": lambda self, i: body})()
+        cd = type("CD", (), {"SurfaceBodies": bodies, "RangeBox": box((-6, -4, 0), (10.6, 6, 1))})()
+        self.assertEqual(ops.bounds(cd), ((-6, -4, 0), (6, 4, 1)))
+
     def test_mass_reads_centre_of_mass(self):
         out = self.svc.run("mass")
         self.assertIn("centre of mass 10 / 20 / 5 mm", out)
