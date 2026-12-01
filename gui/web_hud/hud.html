@@ -134,13 +134,12 @@ const DRAG={kind:'',el:null,ox:0,oy:0,sx:0,sy:0,cx:0,cy:0,hot:null,moved:false,p
 const CAM={on:false,img:null,stream:null,video:null,cv:null,timer:0,busy:false},CAM_OK=!location.protocol.startsWith('http');
 let lastToast='',lastScroll='',docKey='',panelsDirty=true;
 const PANEL_KEYS=new Set(['log','errors','devices','models','tasks','name','mark','menu','menu_app','inbox','views','holo_desk','dock']);
-const INB={w:320,y:70},GREEN='#46f08c',AMBER='#ffb020',VPOS={},VD={k:'',ox:0,oy:0,sel:'',selT:0};
-function viewRects(){const v=(S.views||[]).slice(-3),n=v.length,out={};if(!n)return out;const holo=!!S.holo_desk;const w=n===1?680:n===2?520:420,h=holo?(n===1?560:520):(n===1?640:600),gap=24,L=24,Rr=W-INB.w-48,x0=L+((Rr-L)-(n*w+(n-1)*gap))/2;
+const GREEN='#46f08c',AMBER='#ffb020',VPOS={},VD={k:'',ox:0,oy:0,sel:'',selT:0};
+function viewRects(){const v=(S.views||[]).slice(-3),n=v.length,out={};if(!n)return out;const holo=!!S.holo_desk;const w=n===1?680:n===2?520:420,h=holo?(n===1?560:520):(n===1?640:600),gap=24,L=24,Rr=W-48,x0=L+((Rr-L)-(n*w+(n-1)*gap))/2;
  v.forEach((k,i)=>{let x=Math.round(x0+i*(w+gap)),y=84;if(holo&&VD.k===k){x=P.x-VD.ox;y=P.y-VD.oy;}else if(holo&&VPOS[k]){x=VPOS[k][0];y=VPOS[k][1];}out[k]=[Math.round(clamp(x,-w+80,W-80)),Math.round(clamp(y,56,H-120)),w,h];});return out;}
 function dockSlots(){const d=(S.dock||[]).slice(0,14),n=d.length,sp=Math.min(96,(W-120)/Math.max(1,n)),x0=W/2-(n-1)*sp/2;return d.map((it,i)=>({label:it[0],kind:it[1],x:x0+i*sp,y:H-96,r:30}));}
 function dockAt(x,y){if(!S.holo_desk)return null;return dockSlots().find(s=>Math.hypot(x-s.x,y-s.y)<=s.r+6)||null;}
 function viewAt(x,y){const vr=viewRects();for(const k of Object.keys(vr).reverse()){const r=vr[k];if(x>=r[0]&&x<=r[0]+r[2]&&y>=r[1]&&y<=r[1]+r[3])return k;}return '';}
-function inboxAt(x,y){return x>=W-INB.w-24&&x<=W-24&&y>=INB.y&&y<=INB.y+66+6*66;}
 function cut(v,n){v=String(v||'');return v.length>n?v.slice(0,n-1)+'…':v;}
 function wrap2(v,n){const w=String(v||'').split(/\s+/);let a='';while(w.length&&(a+' '+w[0]).trim().length<=n)a=(a+' '+w.shift()).trim();if(!a&&w.length)a=w.shift().slice(0,n);return[a,cut(w.join(' '),n)];}
 
@@ -230,8 +229,7 @@ const R={
   for(const el of [bgC,panC])el.style.display=LOW?'none':'';
  },
  down(){if(S.holo_desk){const d=dockAt(P.x,P.y);if(d){if(P.src==='hand')toast(`SAY "OPEN ${d.label}"`);else send({type:'dock',label:d.label});return;}
-   const k=viewAt(P.x,P.y);if(k){const r=viewRects()[k];VD.k=k;VD.ox=P.x-r[0];VD.oy=P.y-r[1];panelsDirty=true;return;}
-   if(inboxAt(P.x,P.y))return;}
+   const k=viewAt(P.x,P.y);if(k){const r=viewRects()[k];VD.k=k;VD.ox=P.x-r[0];VD.oy=P.y-r[1];panelsDirty=true;return;}}
   RADIAL.open(P.x,P.y);},
  up(){if(VD.k){const r=viewRects()[VD.k];VPOS[VD.k]=[r[0],r[1]];VD.sel=VD.k;VD.selT=performance.now()/1000;VD.k='';panelsDirty=true;return;}
   if(this.menu){const it=RADIAL.pick();if(it){toast(RADIAL.name?RADIAL.name(it):it);send({type:'menu',item:it});}}this.menu=null;},
@@ -253,7 +251,6 @@ const R={
   g.fillStyle=holo?'rgba(2,6,16,.55)':'rgba(2,6,16,.75)';g.fillRect(0,0,W,52);line(0,52,W,52,CY,.18);line(0,54,420,54,CR,.6,1);
   txt(S.name||'VORTIS',66,27,{s:18,w:600,f:FD,ls:5,c:FG,b:'middle'});
   if(holo){g.strokeStyle=rgba(GREEN,.8);g.lineWidth=1;g.strokeRect(196,16,112,22);txt('HOLO DESK',252,31,{s:10,w:700,f:FD,a:'center',c:GREEN,ls:2});}
-  this.inboxPanel();
   const vr=viewRects();for(const k in vr){if(k===VD.k)continue;this.view(k,...vr[k]);if(holo&&k===VD.sel){g.strokeStyle=rgba(AMBER,.95);g.lineWidth=2;g.strokeRect(vr[k][0]+1,vr[k][1]+1,vr[k][2]-2,vr[k][3]-2);}}
   if(holo)this.dock(null);
   txt(S.hint||'',W/2,893,{s:9,c:rgba(CY,.5),a:'center',ls:2});
@@ -261,13 +258,6 @@ const R={
  dock(hot){for(const d of (hot?[hot]:dockSlots())){const on=hot&&hot.label===d.label;g.fillStyle=on?rgba(GREEN,.25):'rgba(6,20,44,.62)';g.beginPath();g.arc(d.x,d.y,d.r,0,TAU);g.fill();
    arc(d.x,d.y,d.r,0,TAU,on?3:1.5,on?GREEN:d.kind==='url'?ICE:CY,on?1:.85);arc(d.x,d.y,10,0,TAU,2,d.kind==='app'?ICE:d.kind==='url'?'#ffffff':CY,.9);
    txt(cut(d.label,11),d.x,d.y+d.r+20,{s:10,w:700,f:FD,a:'center',c:'#f2f7ff',ls:1});}},
- inboxPanel(){const rows=(S.inbox||[]).slice(0,6),w=INB.w,x=W-w-24,y=INB.y,h=Math.max(150,66+rows.length*66);
-  panel(x,y,w,h,CY,'INBOX',{tag:rows.length?`${rows.length} NEW`:'',fill:pf()});
-  if(!rows.length){txt('NOTHING NEW',x+w/2,y+96,{s:10,a:'center',c:rgba(SIL,.5),ls:2});return;}
-  rows.forEach((r,i)=>{const yy=y+64+i*66;g.fillStyle=rgba(i===0?CY:STL,.9);g.fillRect(x+18,yy-10,2,50);
-   txt(cut(r[0],14),x+30,yy,{s:9,w:600,c:rgba(CY,.85),ls:1.5});txt(String(r[2]||''),x+w-18,yy,{s:9,a:'right',c:rgba(SIL,.6)});
-   const [a,b]=wrap2(String(r[1]||''),36);txt(a,x+30,yy+18,{s:12,f:FB,w:500,c:FG});if(b)txt(b,x+30,yy+35,{s:12,f:FB,w:500,c:rgba(FG,.8)});});
- },
  view(k,x,y,w,h){const T={logger:'LOGGER',devices:'DEVICES',models:'MODELS',tasks:'TASKS',hands:'HAND TRACKING'}[k]||String(k).toUpperCase();const cw=Math.floor((w-110)/6.4);
   if(k==='logger'){const er=S.errors||[];panel(x,y,w,h,CY,T,{tag:er.length?`${er.length} ERR`:'',fill:pf()});
    const lg=(S.log||[]).slice(-12);lg.forEach((l,i)=>{const yy=y+62+i*22;txt(l[0],x+18,yy,{s:9,c:rgba(CY,.8)});txt(cut(l[1],cw),x+78,yy,{s:10,c:rgba(FG,i===lg.length-1?1:.72)});});

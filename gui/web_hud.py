@@ -306,6 +306,11 @@ class Backdrop:
 
 
 BACKDROP = Backdrop()
+INTRO_MS = 3500
+
+
+def enter_home() -> None:
+    STATE.update(camera_backdrop=True)
 
 
 def camera_backdrop(on: bool | None = None) -> str:
@@ -625,6 +630,7 @@ def attach(win) -> bool:
     fast.start(50)
     win._web_timers = (slow, fast)
     feeder.tick()
+    QTimer.singleShot(INTRO_MS, enter_home)
     try:
         from core.hud_mirror import mirror
 
