@@ -95,9 +95,17 @@ def new_part(app, name: str = "") -> str:
 
 
 def bounds(cd) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-    box = cd.RangeBox
-    a, b = box.MinPoint, box.MaxPoint
-    return (a.X, a.Y, a.Z), (b.X, b.Y, b.Z)
+    boxes = []
+    try:
+        for i in range(1, cd.SurfaceBodies.Count + 1):
+            boxes.append(cd.SurfaceBodies.Item(i).RangeBox)
+    except Exception:
+        boxes = []
+    if not boxes:
+        boxes = [cd.RangeBox]
+    lo = tuple(min(getattr(b.MinPoint, k) for b in boxes) for k in "XYZ")
+    hi = tuple(max(getattr(b.MaxPoint, k) for b in boxes) for k in "XYZ")
+    return lo, hi
 
 
 def has_body(cd) -> bool:
