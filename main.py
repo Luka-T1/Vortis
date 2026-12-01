@@ -2127,7 +2127,10 @@ class JarvisLive:
                     self.ui.show_content(_label, outcome.unwrap(r))
 
             else:
-                if self._plugin_registry.has(name):
+                if name == "shutdown" and not self._heard.asked_to_quit():
+                    print("[JARVIS] shutdown refused: the user did not ask to shut down")
+                    result = "Not done: the user did not ask to shut down. Keep running."
+                elif self._plugin_registry.has(name):
                     _job = self._tool_job
                     r = await loop.run_in_executor(
                         None,
