@@ -51,6 +51,10 @@ def _empty_memory() -> dict:
         "projects":      {},
         "relationships": {},
         "wishes":        {},
+        "studies":       {},
+        "health":        {},
+        "routine":       {},
+        "work_style":    {},
         "notes":         {},
     }
 
@@ -184,6 +188,10 @@ _CATEGORY_LABELS = {
     "projects":      "Active projects / goals",
     "relationships": "People in their life",
     "wishes":        "Wishes / plans",
+    "studies":       "Studies / faculty",
+    "health":        "Health / training",
+    "routine":       "Daily routine",
+    "work_style":    "How they want you to work",
     "notes":         "Notes",
 }
 
@@ -296,7 +304,13 @@ def format_memory_for_prompt(memory: dict | None) -> str:
             core_lines.extend(shown[cat])
 
     sessions = [s for s in (memory.get("sessions") or []) if isinstance(s, dict) and s.get("summary")]
-    if not core_lines and not indexed and not sessions:
+    try:
+        from core import habits
+
+        usual = habits.summary()
+    except Exception:
+        usual = []
+    if not core_lines and not indexed and not sessions and not usual:
         return ""
 
     out = [
@@ -327,6 +341,12 @@ def format_memory_for_prompt(memory: dict | None) -> str:
         out.append("[RECENT CONVERSATIONS — for anything older or more detailed, call recall "
                    "with a few key words]")
         out.extend(f"{s.get('date', '')}: {s['summary']}" for s in sessions[-PROMPT_SESSIONS:])
+
+    if usual:
+        out.append("")
+        out.append("[HABITS — what they usually do and when; offer the matching next step "
+                   "in one short sentence when the moment fits, never as a list]")
+        out.extend(usual)
 
     return "\n".join(out) + "\n"
 
