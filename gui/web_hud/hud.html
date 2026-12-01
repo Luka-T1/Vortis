@@ -363,7 +363,10 @@ const rv=()=>S.revolver&&S.revolver.chambers&&S.revolver.chambers.length?S.revol
 function cyl(m){const cs=rv().chambers,n=cs.length;return cs.map((c,i)=>{const a=-Math.PI/2+i/n*TAU;return {c,a,x:m.x+Math.cos(a)*RC,y:m.y+Math.sin(a)*RC};});}
 function fan(m,ch){const k=ch.c.rounds.length,span=(k-1)*STEP;return ch.c.rounds.map((r,i)=>{const a=ch.a-span/2+i*STEP;return {r,x:m.x+Math.cos(a)*RB,y:m.y+Math.sin(a)*RB};});}
 function aim(){const m=R.menu;if(!m)return {};const cs=cyl(m);
- if(m.open!==undefined&&cs[m.open])for(const q of fan(m,cs[m.open]))if(Math.hypot(P.x-q.x,P.y-q.y)<rb+8)return {ch:m.open,rd:q.r};
+ if(m.open!==undefined&&cs[m.open]){const o=cs[m.open],fs=fan(m,o);for(const q of fs)if(Math.hypot(P.x-q.x,P.y-q.y)<rb+8)return {ch:m.open,rd:q.r};
+  if(Math.hypot(P.x-m.x,P.y-m.y)>RC+rc+6){const pa=Math.atan2(P.y-m.y,P.x-m.x);let best=null,bd=1e9;
+   for(const q of fs){const qa=Math.atan2(q.y-m.y,q.x-m.x);const d=Math.abs(Math.atan2(Math.sin(pa-qa),Math.cos(pa-qa)));if(d<bd){bd=d;best=q;}}
+   if(best&&bd<STEP*.75)return {ch:m.open,rd:best.r};}}
  if(Math.hypot(P.x-m.x,P.y-m.y)<HUB)return {ch:m.open};
  let best=-1,bd=1e9;cs.forEach((q,i)=>{const d=Math.hypot(P.x-q.x,P.y-q.y);if(d<bd){bd=d;best=i;}});if(bd<rc+16)m.open=best;return {ch:m.open};}
 function disc(x,y,r,on,lit){g.beginPath();g.arc(x,y,r,0,TAU);g.fillStyle=on?rgba(CR,.42):'rgba(4,10,26,.92)';g.fill();g.lineWidth=on?2.2:1.2;g.strokeStyle=on?'#ff8aa0':rgba(lit?ICE:CY,lit?.85:.7);g.stroke();}

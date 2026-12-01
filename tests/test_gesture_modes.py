@@ -104,3 +104,25 @@ class RouterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HudPinchTest(unittest.TestCase):
+    def test_brief_pinch_dropout_does_not_release(self):
+        frames = []
+        r = gm.Router(hud=frames.append)
+        r.set_mode("hud")
+        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.0)
+        r.feed([(hand(), "None", 0.0, "Right")], 0.03)
+        r.feed([(hand(), "None", 0.0, "Right")], 0.06)
+        self.assertTrue(frames[-1]["pointer"]["down"])
+        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.09)
+        self.assertTrue(frames[-1]["pointer"]["down"])
+
+    def test_held_release_lets_go(self):
+        frames = []
+        r = gm.Router(hud=frames.append)
+        r.set_mode("hud")
+        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.0)
+        for i in range(1, 4):
+            r.feed([(hand(), "None", 0.0, "Right")], 0.03 * i)
+        self.assertFalse(frames[-1]["pointer"]["down"])
