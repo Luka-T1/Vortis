@@ -647,6 +647,9 @@ def attach(win) -> bool:
     win._web_timers = (slow, fast)
     feeder.tick()
     QTimer.singleShot(INTRO_MS, enter_home)
+    from core import approval
+
+    approval.enable()
     try:
         from core.hud_mirror import mirror
 
@@ -847,6 +850,11 @@ def on_action(win, payload: dict) -> None:
         return
     if kind == "dismiss":
         STATE.update(card=None, doc=None)
+        return
+    if kind == "approval":
+        from core import approval
+
+        approval.answer(payload.get("id"), payload.get("ok") is True)
         return
     if kind == "errors":
         show_errors()

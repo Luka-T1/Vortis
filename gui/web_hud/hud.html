@@ -35,6 +35,14 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 #holoDim .d{cursor:ew-resize;touch-action:none;user-select:none;padding:6px 12px;background:rgba(4,10,26,.82);border:1px solid rgba(89,225,255,.4);font:600 12px "JetBrains Mono",monospace;color:#e6f6ff;min-width:92px}
 #holoDim .d i{font-style:normal;color:#59e1ff;margin-right:6px}
 #holoDim .d small{display:block;font:500 9px "JetBrains Mono",monospace;color:rgba(89,225,255,.7);height:11px}
+#approve{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);width:560px;display:none;pointer-events:auto;background:rgba(3,8,22,.95);border:1px solid rgba(89,225,255,.35);border-left:4px solid #e0254b;padding:18px 20px;z-index:30}
+#approve.on{display:block}
+#approve b{display:block;font:600 16px "Chakra Petch",sans-serif;letter-spacing:.08em;color:#e6f6ff}
+#approve p{margin:8px 0 14px;font:400 12px/1.45 "JetBrains Mono",monospace;color:rgba(201,214,226,.85)}
+#approve .a{display:flex;gap:12px}
+#approve button{flex:1;padding:14px 0;font:700 13px "Chakra Petch",sans-serif;letter-spacing:.12em;background:#e0254b;color:#fff;border:0;cursor:pointer}
+#approve button.s{background:transparent;color:#59e1ff;border:1px solid rgba(89,225,255,.5)}
+#approve button.hot{outline:2px solid #fff}
 #holoCo{position:absolute;right:12px;top:54px;width:250px;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 #holoCo .c{pointer-events:auto;background:rgba(4,10,26,.82);border:1px solid rgba(89,225,255,.3);border-left:3px solid #e0254b;padding:9px 11px}
 #holoCo b{display:block;font:600 12px "Chakra Petch",sans-serif;letter-spacing:.08em;color:#e6f6ff}
@@ -80,7 +88,7 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 </style>
 </head>
 <body>
-<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div><div id="holoSend"><button data-t="stl">STL</button><button data-t="step">STEP</button><button data-t="tv">TV</button></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section><div id="dock"></div></div></div>
+<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div><div id="holoSend"><button data-t="stl">STL</button><button data-t="step">STEP</button><button data-t="tv">TV</button></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section><div id="dock"></div><div id="approve"></div></div></div>
 <script>
 (()=>{
 const H=900,TAU=Math.PI*2;let W=1600;
@@ -693,6 +701,22 @@ const prev=apply;
 apply=function(s){prev(s);const t=s&&s.holo_tool;if(t&&t.n&&t.n!==TL.n){TL.n=t.n;tool(t);}};
 setChip('');
 })();
+})();
+(function(){
+const box=document.getElementById('approve');let sig='';
+function render(a){const j=JSON.stringify(a||null);if(j===sig)return;sig=j;box.textContent='';box.classList.toggle('on',!!a);if(!a)return;
+ const b=document.createElement('b');b.textContent=a.title||'APPROVE?';const p=document.createElement('p');p.textContent=a.detail||'';
+ const row=document.createElement('div');row.className='a';
+ const y=document.createElement('button');y.textContent=a.ok||'APPROVE';y.onclick=()=>{send({type:'approval',id:a.id,ok:true});render(null);};
+ const n=document.createElement('button');n.className='s';n.textContent='DENY';n.onclick=()=>{send({type:'approval',id:a.id,ok:false});render(null);};
+ row.append(y,n);box.append(b,p,row);}
+function btnAt(){if(!box.classList.contains('on')||!P.inside)return null;const r=stg.getBoundingClientRect();const e=document.elementFromPoint(P.x*view.c+view.ox+r.left,P.y*view.c+r.top);return e&&e.closest?e.closest('#approve button'):null;}
+let armed=null;
+const d0=R.down.bind(R),u0=R.up.bind(R);
+R.down=function(){if(P.src==='hand'){const b=btnAt();if(b){armed=b;b.classList.add('hot');return;}}d0();};
+R.up=function(){if(armed){const b=armed;armed=null;b.classList.remove('hot');if(btnAt()===b)b.click();return;}u0();};
+const prev=apply;
+apply=function(s){prev(s);if(s&&'approval' in s)render(s.approval);};
 })();
 
 </script>
