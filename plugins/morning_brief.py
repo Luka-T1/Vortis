@@ -106,6 +106,34 @@ def build(language: str = "Serbian", drafts: bool = True, timeout: float = 420) 
     return text
 
 
+def today_path() -> Path:
+    return BRIEFS / f"{time.strftime('%Y-%m-%d')}.md"
+
+
+def _read_mark() -> Path:
+    return BRIEFS / f"{time.strftime('%Y-%m-%d')}.read"
+
+
+def was_read() -> bool:
+    return _read_mark().exists()
+
+
+def mark_read() -> None:
+    BRIEFS.mkdir(parents=True, exist_ok=True)
+    _read_mark().touch()
+
+
+def split(text: str) -> tuple:
+    spoken, _, detail = text.partition("\n---")
+    return spoken.strip() or detail.strip()[:1500], detail.strip() or text
+
+
+def read_instruction(language: str, spoken: str) -> str:
+    return ("The morning brief is ready and is on the screen. Read it to the user now, in "
+            f"{language or 'Serbian'}, word for word and all the way to the end. Do not shorten, "
+            "summarize, skip or add anything, and do not stop before the last sentence: " + spoken)
+
+
 def _say(player, instruction: str) -> None:
     say = getattr(player, "request_say", None) if player else None
     if callable(say):
@@ -115,14 +143,14 @@ def _say(player, instruction: str) -> None:
 def _work(language: str, drafts: bool, player) -> None:
     lang = language or "Serbian"
     text = build(lang, drafts)
-    spoken, _, detail = text.partition("\n---")
+    spoken, detail = split(text)
     if player:
         try:
-            player.show_content("Morning brief", detail.strip() or text)
+            player.show_content("Morning brief", detail)
         except Exception:
             pass
-    _say(player, ("The morning brief is ready and is on the screen. Read this to the user now, "
-                  f"naturally, in {lang}, without adding to it: {(spoken.strip() or detail[:600])}"))
+    _say(player, read_instruction(lang, spoken))
+    mark_read()
 
 
 def start(language: str, drafts: bool, player):
