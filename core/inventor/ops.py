@@ -13,7 +13,6 @@ from typing import Any, Iterable, Optional
 PART_DOCUMENT = 12290
 JOIN, CUT, INTERSECT, NEW_BODY = 20481, 20482, 20483, 20485
 POSITIVE, NEGATIVE, SYMMETRIC = 20993, 20994, 20995
-SHELL_INSIDE = 24321
 MILLIMETER = 11269
 OPERATIONS = {"join": JOIN, "cut": CUT, "intersect": INTERSECT, "new_body": NEW_BODY}
 DIRECTIONS = {"up": POSITIVE, "positive": POSITIVE, "down": NEGATIVE, "negative": NEGATIVE,
@@ -334,11 +333,11 @@ def shell(app, p: dict) -> str:
             target = hi[2] if open_face == "top" else lo[2]
             for i in range(1, body.Faces.Count + 1):
                 f = body.Faces.Item(i)
-                r = f.RangeBox
+                r = f.Evaluator.RangeBox
                 if r.MaxPoint.Z - r.MinPoint.Z < 1e-3 and abs(r.MinPoint.Z - target) < 1e-3:
                     faces.Add(f)
         feats = cd.Features.ShellFeatures
-        definition = feats.CreateShellDefinition(faces, expr(p["thickness"]), SHELL_INSIDE)
+        definition = feats.CreateShellDefinition(faces, expr(p["thickness"]))
         feats.Add(definition)
     return f"shell {expr(p['thickness'])}"
 
