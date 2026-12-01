@@ -2355,6 +2355,10 @@ class JarvisLive:
                                 print("[JARVIS] 🔗 Session resumption armed")
                             self._resume_handle = _sru.new_handle
 
+                    if getattr(response, "go_away", None) is not None:
+                        print("[JARVIS] 🔁 Server asked to reconnect — resuming the session")
+                        raise _ReconnectSignal(keep_context=True)
+
                     if response.data:
                         self._last_reply_at = time.monotonic()
                         if self._interrupted and time.monotonic() < self._interrupted_until:
@@ -2491,6 +2495,8 @@ class JarvisLive:
                         )
                         self._tool_responses_sent(fn_responses)
                         await self._flush_pending_vision()
+        except _ReconnectSignal:
+            raise
         except Exception as e:
             print(f"[JARVIS] ❌ Recv: {e}")
             traceback.print_exc()
