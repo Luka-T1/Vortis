@@ -22,7 +22,8 @@ END_SILENCE = 0.7
 MAX_CLIP = 4.0
 MIN_CLIP = 0.5
 UNLOAD_AFTER = 900.0
-CANDIDATE = 0.01
+CANDIDATE = 0.02
+COMMAND_MAX = 3.2
 PORT = 47653
 
 _PHRASE = re.compile(r"^(?:(?:hey|ok|okay) )?jarvis (?:startup|start up)$")
@@ -186,7 +187,10 @@ class Hybrid:
             return None
         peak = max(self.recent, default=0.0)
         self.recent.clear()
-        return clip if peak >= self.candidate else None
+        if peak < self.candidate or len(clip) / RATE > COMMAND_MAX:
+            return None
+        print(f"[Listener] {time.strftime('%H:%M:%S')} candidate score {peak:.2f}")
+        return clip
 
     def confirm(self, clip, transcribe) -> bool:
         began = time.monotonic()
