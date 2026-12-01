@@ -278,7 +278,9 @@ class Router:
     air_mouse: bool = False
     pinch_on: float = 0.62
     pinch_off: float = 0.38
+    release_frames: int = 3
     _pinched: bool = False
+    _below: int = 0
     _fx: OneEuro = field(default_factory=OneEuro)
     _fy: OneEuro = field(default_factory=OneEuro)
     _grip: Optional[tuple] = None
@@ -335,10 +337,16 @@ class Router:
             points = hands[0][0]
             pinch = pinch_amount(points)
             if self._pinched and pinch < self.pinch_off:
-                self._pinched = False
-            elif not self._pinched and pinch > self.pinch_on:
-                self._pinched = True
+                self._below += 1
+                if self.mode != "hud" or self._below >= self.release_frames:
+                    self._pinched, self._below = False, 0
+            else:
+                self._below = 0
+                if not self._pinched and pinch > self.pinch_on:
+                    self._pinched = True
             tip = points[8]
+            if self.mode == "hud":
+                tip = ((points[4][0] + points[8][0]) / 2, (points[4][1] + points[8][1]) / 2)
             ux, uy = to_unit(tip[0], tip[1])
             ux, uy = self._fx(ux, now), self._fy(uy, now)
             if self.hud:
@@ -355,7 +363,7 @@ class Router:
     def _lost(self) -> None:
         self._end_stroke()
         self._end_pair()
-        self._pinched = False
+        self._pinched, self._below = False, 0
         self._grip, self._spread = None, None
         self._fx.reset()
         self._fy.reset()
