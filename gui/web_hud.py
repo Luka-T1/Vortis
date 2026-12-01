@@ -864,6 +864,9 @@ def on_action(win, payload: dict) -> None:
     if kind != "menu":
         return
     item = payload.get("item")
+    from core import revolver
+
+    item = revolver.hud_item(revolver.current_kind(), str(item or "")) or item
     if RADIAL.handle(str(item or "")):
         return
     if item in ("HUD", "APP"):
