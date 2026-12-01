@@ -18,6 +18,7 @@ MODELING = {"new_part", "pull", "resize", "extrude", "hole", "revolve", "fillet"
             "parameter", "undo", "redo", "mirror", "lighten", "plan"}
 PROPOSED = {"fillet": ("radius", sizes.fillet), "chamfer": ("distance", sizes.chamfer),
             "shell": ("thickness", sizes.wall)}
+RUN_TIMEOUT = 120
 
 
 class InventorService:
@@ -258,12 +259,15 @@ class InventorService:
         launch = action in ("new_part", "air_draw")
         self._active += 1
         try:
-            text = self.worker.call(lambda app: self._run(app, action, params), launch=launch, timeout=120)
+            text = self.worker.call(lambda app: self._run(app, action, params), launch=launch, timeout=RUN_TIMEOUT)
             self.connected = True
         except InventorUnavailable as e:
             return f"{e}."
         except ops.ModelError as e:
             return f"Not done: {e}."
+        except TimeoutError:
+            return (f"Inventor is still busy with {action.replace('_', ' ')} after {RUN_TIMEOUT // 60} minutes; "
+                    "check the model before the next command.")
         except Exception as e:
             return f"Inventor refused the command: {_com_message(e)}."
         finally:

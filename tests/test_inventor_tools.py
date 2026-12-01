@@ -162,6 +162,15 @@ class ToolsTest(unittest.TestCase):
         cd = type("CD", (), {"SurfaceBodies": bodies})()
         self.assertEqual(ops.cut_regions(cd), [(20, 10, 28, 18), (-10, -10, 10, 10)])
 
+    def test_timeout_says_inventor_is_still_busy(self):
+        def slow(*a, **k):
+            raise TimeoutError()
+
+        self.svc.worker.call = slow
+        out = self.svc.run("fillet", {"edges": "vertical"})
+        self.assertIn("Inventor is still busy with fillet after 2 minutes", out)
+        self.assertNotIn("refused", out)
+
     def test_mass_reads_centre_of_mass(self):
         out = self.svc.run("mass")
         self.assertIn("centre of mass 10 / 20 / 5 mm", out)
