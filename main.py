@@ -73,6 +73,7 @@ from memory.memory_manager import (
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
 from core import outcome
+from core import habits
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
 from actions.system_monitor    import SystemMonitor, get_system_status
@@ -105,6 +106,7 @@ from core.wake_word            import (
 # again (wake-word mode only).
 WAKE_SLEEP_TIMEOUT = 120.0   # seconds (2 minutes)
 BRIEF_AFTER_INTRO = 4.0
+HABIT_SKIP = {"save_memory", "recall_memory", "recall"}
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
@@ -477,7 +479,9 @@ TOOL_DECLARATIONS = [
         "description": (
             "Save an important personal fact about the user to long-term memory. "
             "Call this silently whenever the user reveals something worth remembering: "
-            "name, age, city, job, preferences, hobbies, relationships, projects, or future plans. "
+            "name, age, city, job, preferences, hobbies, relationships, projects, studies, "
+            "health, daily routine, how they like you to work, or future plans. "
+            "Also save a correction the moment they correct you. "
             "Do NOT call for: weather, reminders, searches, or one-time commands. "
             "Do NOT announce that you are saving — just call it silently. "
             "Values must be in English regardless of the conversation language."
@@ -493,7 +497,11 @@ TOOL_DECLARATIONS = [
                         "projects — active projects, goals, things being built | "
                         "relationships — friends, family, partner, colleagues | "
                         "wishes — future plans, things to buy, travel dreams | "
-                        "notes — habits, schedule, anything else worth remembering"
+                        "studies — faculty, courses, exams, deadlines | "
+                        "health — training, sleep, wellbeing goals | "
+                        "routine — when they wake, work, study, train | "
+                        "work_style — how they want you to answer and act | "
+                        "notes — anything else worth remembering"
                     )
                 },
                 "key":   {"type": "STRING", "description": "Short snake_case key (e.g. name, favorite_food, sister_name)"},
@@ -1930,6 +1938,10 @@ class JarvisLive:
 
         print(f"[JARVIS] 🔧 {name}  {args}")
         _t_tool = time.monotonic()
+        if name not in HABIT_SKIP:
+            _target = args.get("app_name") or args.get("name") or args.get("action") or ""
+            threading.Thread(target=habits.record, args=(f"{name} {_target}".strip(),),
+                             daemon=True).start()
         self.ui.set_state("THINKING")
 
 
