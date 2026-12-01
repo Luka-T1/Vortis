@@ -262,11 +262,18 @@ class Backdrop:
             print(f"[HUD] camera tee: {e}")
         threading.Thread(target=self._pump, daemon=True, name="hud-cam").start()
 
+    def send(self, data: str) -> None:
+        if not self.emit:
+            return
+        try:
+            self.emit(data)
+        except Exception as e:
+            print(f"[HUD] camera frame: {e}")
+
     def release_page(self) -> None:
         if self.page_cam:
             self.page_cam = False
-            if self.emit:
-                self.emit("release")
+            self.send("release")
             time.sleep(0.8)
 
     def _encode(self, frame) -> str:
@@ -306,12 +313,11 @@ class Backdrop:
             if frame is not None and at != seen:
                 seen, last, idled = at, now, False
                 data = self._encode(frame)
-                if data and self.emit:
-                    self.emit(data)
+                if data:
+                    self.send(data)
             elif not idled and now - last > 1.5:
                 idled = True
-                if self.emit:
-                    self.emit("idle")
+                self.send("idle")
             time.sleep(1.0 / CAM_FPS)
 
 
