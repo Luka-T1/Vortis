@@ -45,7 +45,9 @@ def brief(task: str, file: str = "", fmt: str = "") -> str:
         f"`& '{py}' '<script>'`, and use only the numbers it prints. For tables you may write a JSON "
         f"spec and run `& '{py}' -m core.doctools xlsx <spec.json> <out.xlsx>` with cwd {REPO} "
         "(spec: {\"sheets\": [{\"name\": ..., \"rows\": [[header...], [values...]], \"totals\": true, "
-        "\"number_format\": \"#,##0.00\"}]}), or `docx` with {\"title\": ..., \"blocks\": [{\"h\": ...}, "
+        "\"number_format\": \"#,##0.00\", \"chart\": {\"type\": \"bar|line|pie|scatter\", \"title\": ..., "
+        "\"x\": <category column number>, \"y\": [<value column numbers>]}}]}; add a chart whenever the "
+        "user asks for a graph or the data is a trend or comparison), or `docx` with {\"title\": ..., \"blocks\": [{\"h\": ...}, "
         "{\"p\": ...}, {\"bullets\": [...]}, {\"table\": [[...]]}]}. In Excel keep totals as formulas so "
         "the sheet stays live. When finished, open the file with open_target and put the key figures "
         "on the screen as a table.")
