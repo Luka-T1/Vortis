@@ -295,7 +295,8 @@ def format_memory_for_prompt(memory: dict | None) -> str:
             core_lines.append(f"{label}:")
             core_lines.extend(shown[cat])
 
-    if not core_lines and not indexed:
+    sessions = [s for s in (memory.get("sessions") or []) if isinstance(s, dict) and s.get("summary")]
+    if not core_lines and not indexed and not sessions:
         return ""
 
     out = [
@@ -320,6 +321,12 @@ def format_memory_for_prompt(memory: dict | None) -> str:
             out.append(", ".join(names)
                        + (f" (+{len(indexed) - len(names)} more)"
                           if len(indexed) > len(names) else ""))
+
+    if sessions:
+        out.append("")
+        out.append("[RECENT CONVERSATIONS — for anything older or more detailed, call recall "
+                   "with a few key words]")
+        out.extend(f"{s.get('date', '')}: {s['summary']}" for s in sessions[-PROMPT_SESSIONS:])
 
     return "\n".join(out) + "\n"
 
@@ -425,7 +432,8 @@ forget_memory = forget
 
 # ── Session memory ─────────────────────────────────────────────────────────────
 
-_SESSION_MAX = 3   # safety cap — in practice 0-1 entries after pop
+_SESSION_MAX = 30
+PROMPT_SESSIONS = 3
 
 
 def save_session_summary(summary: str, language: str = "") -> None:
@@ -455,10 +463,9 @@ def save_session_summary(summary: str, language: str = "") -> None:
 
 
 def pop_last_session() -> dict | None:
-    """
-    Return AND remove the most recent session entry.
-    Calling this consumes the entry so it is never repeated in future briefings.
-    """
+    """Return the most recent session not yet mentioned in a greeting and mark it told.
+
+    The entry stays in the history so later sessions still know about it."""
     with _lock:
         if not MEMORY_PATH.exists():
             return None
@@ -467,8 +474,10 @@ def pop_last_session() -> dict | None:
             sessions = memory.get("sessions", [])
             if not isinstance(sessions, list) or not sessions:
                 return None
-            entry = sessions.pop()          # remove the last entry
-            memory["sessions"] = sessions
+            entry = sessions[-1]
+            if not isinstance(entry, dict) or entry.get("told"):
+                return None
+            entry["told"] = True
             MEMORY_PATH.write_text(
                 json.dumps(memory, indent=2, ensure_ascii=False),
                 encoding="utf-8",
