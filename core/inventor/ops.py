@@ -414,7 +414,7 @@ def mirror(app, p: dict) -> str:
 MATERIALS = {
     "al7075": ("aluminium 7075-T6", ("Aluminum 7075-T6", "Aluminum 7075", "Aluminium 7075-T6", "Aluminum 6061")),
     "ti64": ("titanium 6Al-4V", ("Titanium 6Al-4V", "Titanium Alloy", "Titanium")),
-    "cfrp": ("carbon fibre", ("Carbon Fiber", "Carbon Fibre", "Composite, Carbon Fiber", "Carbon")),
+    "cfrp": ("carbon fibre", ("Carbon Fiber", "Carbon Fibre", "Composite, Carbon Fiber")),
     "steel4340": ("steel 4340", ("Steel AISI 4340", "Steel, Alloy", "Steel, High Strength Low Alloy", "Steel")),
 }
 
@@ -452,7 +452,10 @@ def set_material(app, p: dict) -> str:
     with Transaction(app, doc, f"material {label}"):
         doc.ActiveMaterial = asset
         doc.Update()
-    return f"material {label}"
+    used = str(getattr(asset, "DisplayName", "") or names[0])
+    if used.lower() == names[0].lower():
+        return f"material {used}"
+    return f"material {used}, the closest to {label} in this library"
 
 
 def image_underlay(app, p: dict) -> str:
