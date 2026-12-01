@@ -69,3 +69,11 @@ def test_confirmation_fires_only_on_the_phrase():
     assert not h.confirm(clip, lambda c: "Jars and bottles")
     assert h.confirm(clip, lambda c: "Jarvis, start up.")
     assert la.why == ["speech recognition"]
+
+
+def test_long_running_speech_is_not_transcribed():
+    frames = _speech(seconds=5)
+    scores = [0.0] * len(frames)
+    scores[40] = 0.5
+    h = sl.Hybrid(FakeSpotter(scores), FakeLauncher())
+    assert _run(h, frames) == []
