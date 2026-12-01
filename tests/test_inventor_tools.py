@@ -46,7 +46,10 @@ class Rig(Model):
             def CreateDefinition(self, parents, plane):
                 return ("def", parents.Count, plane)
 
-            def Add(self, d):
+            def Add(self, *a):
+                raise TypeError("Type mismatch.")
+
+            def AddByDefinition(self, d):
                 rig.log.append(("mirror", d))
                 rig.ActiveDocument.ComponentDefinition.Features.append(d)
 
