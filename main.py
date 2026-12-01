@@ -700,6 +700,8 @@ class JarvisLive:
         self._sys_monitor      = SystemMonitor()  # persistent cooldown state
         self._proactive        = ProactiveEngine()
         self._last_user_speech = time.monotonic()  # updated on every user utterance
+        from core.shutdown_guard import Heard
+        self._heard = Heard()
         self._session_log: list[str] = []          # conversation turns for end-of-session summary
 
         self._enhanced_live = True  # proactive audio; auto-disabled if the server rejects it
@@ -2051,6 +2053,10 @@ class JarvisLive:
                 else:
                     result = "Specify action (add/remove/list) and a topic."
 
+            elif name == "shutdown_jarvis" and not self._heard.asked_to_quit():
+                print("[JARVIS] shutdown_jarvis refused: the user did not ask to shut down")
+                result = "Not done: the user did not ask to shut down. Keep running."
+
             elif name == "shutdown_jarvis":
                 self.ui.write_log("SYS: Shutdown requested.")
                 async def _do_shutdown():
@@ -2439,6 +2445,7 @@ class JarvisLive:
                                 if not in_buf:
                                     lifecycle.registry().user_turn(txt)
                                 in_buf.append(txt)
+                                self._heard.add(txt)
                                 self._last_user_speech = time.monotonic()
                                 from core import killphrase
 
