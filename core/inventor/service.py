@@ -110,8 +110,16 @@ class InventorService:
             layout = sizes.lighten(x1 - x0, y1 - y0, info["size_mm"][2], ((x0 + x1) / 2, (y0 + y1) / 2))
         except ValueError as e:
             raise ops.ModelError(str(e)) from e
-        done = ops.holes(app, {"points": layout["points"], "diameter": layout["diameter"], "depth": "through"})
-        return f"{done} in {layout['cols']} x {layout['rows']}, about {layout['removed'] * 100:.0f}% of the top face"
+        _, cd = ops.part(app)
+        gap = max(sizes.MIN_LIGAMENT, layout["diameter"] * 0.5)
+        points = sizes.clear_of(layout["points"], layout["diameter"], ops.cut_regions(cd), gap)
+        if not points:
+            raise ops.ModelError("no room for lightening holes clear of the existing cuts")
+        left = len(layout["points"]) - len(points)
+        done = ops.holes(app, {"points": points, "diameter": layout["diameter"], "depth": "through"})
+        share = layout["removed"] * len(points) / len(layout["points"])
+        note = f", {left} left out to stay clear of existing cuts" if left else ""
+        return f"{done} in {layout['cols']} x {layout['rows']}{note}, about {share * 100:.0f}% of the top face"
 
     def _model(self, app, action: str, p: dict) -> str:
         p = self._propose(app, action, p)

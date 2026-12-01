@@ -126,6 +126,16 @@ class ToolsTest(unittest.TestCase):
         self.assertEqual(self.app.ActiveDocument.ActiveMaterial.DisplayName, "Titanium 6Al-4V")
         self.assertIn("Not done", self.svc.run("material", {"material": "wood"}))
 
+    def test_material_names_the_fallback_it_used(self):
+        out = self.svc.run("material", {"material": "steel4340"})
+        self.assertIn("Material Steel, the closest to steel 4340 in this library", out)
+
+    def test_material_does_not_take_carbon_steel_for_carbon_fibre(self):
+        lib = self.app.ActiveMaterialLibrary.MaterialAssets
+        lib.append(type(lib[0])("Steel, Carbon"))
+        out = self.svc.run("material", {"material": "cfrp"})
+        self.assertIn("Not done: carbon fibre is not in the material library", out)
+
     def test_bounds_follow_the_bodies_not_sketch_images(self):
         def box(lo, hi):
             return type("B", (), {"MinPoint": type("P", (), dict(zip("XYZ", lo)))(),
@@ -136,15 +146,21 @@ class ToolsTest(unittest.TestCase):
         cd = type("CD", (), {"SurfaceBodies": bodies, "RangeBox": box((-6, -4, 0), (10.6, 6, 1))})()
         self.assertEqual(ops.bounds(cd), ((-6, -4, 0), (6, 4, 1)))
 
-    def test_material_names_the_fallback_it_used(self):
-        out = self.svc.run("material", {"material": "steel4340"})
-        self.assertIn("Material Steel, the closest to steel 4340 in this library", out)
+    def test_cut_regions_skip_the_outer_faces(self):
+        def box(lo, hi):
+            return type("B", (), {"MinPoint": type("P", (), dict(zip("XYZ", lo)))(),
+                                  "MaxPoint": type("P", (), dict(zip("XYZ", hi)))()})()
 
-    def test_material_does_not_take_carbon_steel_for_carbon_fibre(self):
-        lib = self.app.ActiveMaterialLibrary.MaterialAssets
-        lib.append(type(lib[0])("Steel, Carbon"))
-        out = self.svc.run("material", {"material": "cfrp"})
-        self.assertIn("Not done: carbon fibre is not in the material library", out)
+        def face(lo, hi):
+            return type("F", (), {"Evaluator": type("E", (), {"RangeBox": box(lo, hi)})()})()
+
+        faces = [face((-6, -4, 1), (6, 4, 1)), face((-6, -4, 0), (-6, 4, 1)),
+                 face((2, 1, 0), (2.8, 1.8, 1)), face((-1, -1, 0.4), (1, 1, 0.4))]
+        coll = type("Faces", (), {"Count": len(faces), "Item": lambda self, i: faces[i - 1]})()
+        body = type("Body", (), {"RangeBox": box((-6, -4, 0), (6, 4, 1)), "Faces": coll})()
+        bodies = type("Bodies", (), {"Count": 1, "Item": lambda self, i: body})()
+        cd = type("CD", (), {"SurfaceBodies": bodies})()
+        self.assertEqual(ops.cut_regions(cd), [(20, 10, 28, 18), (-10, -10, 10, 10)])
 
     def test_mass_reads_centre_of_mass(self):
         out = self.svc.run("mass")
