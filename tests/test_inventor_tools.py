@@ -122,7 +122,7 @@ class ToolsTest(unittest.TestCase):
 
     def test_material_copies_from_the_library(self):
         out = self.svc.run("material", {"material": "ti64"})
-        self.assertIn("Material titanium 6Al-4V", out)
+        self.assertIn("Material Titanium 6Al-4V.", out)
         self.assertEqual(self.app.ActiveDocument.ActiveMaterial.DisplayName, "Titanium 6Al-4V")
         self.assertIn("Not done", self.svc.run("material", {"material": "wood"}))
 
@@ -135,6 +135,16 @@ class ToolsTest(unittest.TestCase):
         bodies = type("Bodies", (), {"Count": 1, "Item": lambda self, i: body})()
         cd = type("CD", (), {"SurfaceBodies": bodies, "RangeBox": box((-6, -4, 0), (10.6, 6, 1))})()
         self.assertEqual(ops.bounds(cd), ((-6, -4, 0), (6, 4, 1)))
+
+    def test_material_names_the_fallback_it_used(self):
+        out = self.svc.run("material", {"material": "steel4340"})
+        self.assertIn("Material Steel, the closest to steel 4340 in this library", out)
+
+    def test_material_does_not_take_carbon_steel_for_carbon_fibre(self):
+        lib = self.app.ActiveMaterialLibrary.MaterialAssets
+        lib.append(type(lib[0])("Steel, Carbon"))
+        out = self.svc.run("material", {"material": "cfrp"})
+        self.assertIn("Not done: carbon fibre is not in the material library", out)
 
     def test_mass_reads_centre_of_mass(self):
         out = self.svc.run("mass")
