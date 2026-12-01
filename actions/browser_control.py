@@ -1214,6 +1214,14 @@ def browser_control(
     # user had opened it themselves. A controlled window with about:blank never
     # opens here. The only exception: if an automation flow is already running,
     # navigation continues in that window (so multi-step tasks aren't split).
+    if action in ("go_to", "new_tab") and params.get("url"):
+        from core import mailguard
+
+        blocked = mailguard.check_nav(str(params.get("url")))
+        if blocked:
+            _log(player, blocked)
+            return blocked
+
     if action in ("go_to", "search", "new_tab"):
         if _registry.has(browser):
             sess = _registry.get(browser)
@@ -1267,6 +1275,21 @@ def browser_control(
                 sess.run(sess.go_to(last))
             except Exception as e:
                 print(f"[Browser] Could not resume last page ({last}): {e}")
+
+        from core import mailguard
+
+        if action in mailguard.WRITE | mailguard.READ:
+            try:
+                here = sess.run(sess.get_url())
+            except Exception:
+                here = ""
+            detail = " ".join(str(params.get(k) or "") for k in ("description", "text", "selector", "key"))
+            if params.get("fields"):
+                detail += " " + ", ".join(map(str, dict(params.get("fields")).keys()))
+            blocked = mailguard.check_action(action, here, detail.strip())
+            if blocked:
+                _log(player, blocked)
+                return blocked
 
         if action == "click":
             result = sess.run(sess.click(params.get("selector"), params.get("text")))
