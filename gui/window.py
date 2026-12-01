@@ -507,6 +507,8 @@ class MainWindow(QMainWindow):
     def _cam_loop(self) -> None:
         try:
             import cv2
+
+            from core import webcam
             # Reuse camera index detected by screen_processor (cached in api_keys.json)
             cam_idx = 0
             try:
@@ -530,6 +532,7 @@ class MainWindow(QMainWindow):
             while not self._cam_stop.wait(0.033) and cap.isOpened():
                 ret, frame = cap.read()
                 if ret and frame is not None:
+                    webcam.publish(frame)
                     _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 65])
                     self._cam_frame_sig.emit(buf.tobytes())
             cap.release()
