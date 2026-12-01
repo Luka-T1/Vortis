@@ -8,14 +8,16 @@ from pathlib import Path
 from typing import Optional
 
 from core.copilot import copilot
-from core.inventor import mesh, ops
+from core.inventor import mesh, ops, plan, sizes
 from core.inventor.com import ComWorker, InventorUnavailable
 
 EXPORT_DIR = Path.home() / "Documents" / "Vortis" / "Inventor"
 SHAPES = {"box": "rectangle", "rectangle": "rectangle", "cylinder": "circle", "circle": "circle",
           "polygon": "polygon", "slot": "slot"}
 MODELING = {"new_part", "pull", "resize", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
-            "parameter", "undo", "redo"}
+            "parameter", "undo", "redo", "mirror", "lighten", "plan"}
+PROPOSED = {"fillet": ("radius", sizes.fillet), "chamfer": ("distance", sizes.chamfer),
+            "shell": ("thickness", sizes.wall)}
 
 
 class InventorService:
@@ -79,7 +81,46 @@ class InventorService:
         else:
             self.worker.submit(lambda app: ops.set_view(app, name))
 
+    def _propose(self, app, action: str, p: dict) -> dict:
+        key, rule = PROPOSED.get(action, (None, None))
+        if key and not p.get(key):
+            p = dict(p, **{key: rule(ops.summary(app).get("size_mm"))})
+        return p
+
+    def _plan(self, app, p: dict) -> str:
+        info = ops.summary(app)
+        if not info.get("bodies"):
+            raise ops.ModelError("open a part with a body first")
+        shape = plan.shape_of(p.get("points") or [], float(p.get("grid") or 0))
+        if shape is None:
+            raise ops.ModelError("the drawing is not a circle, rectangle, slot or point")
+        try:
+            act, q, text = plan.to_call(shape, str(p.get("tool") or "draw"), info["size_mm"][2])
+        except ValueError as e:
+            raise ops.ModelError(str(e)) from e
+        self._model(app, act, q)
+        return text
+
+    def _lighten(self, app, p: dict) -> str:
+        info = ops.summary(app)
+        if not info.get("bodies"):
+            raise ops.ModelError("open a part with a body first")
+        (x0, y0, _), (x1, y1, _) = info["box_mm"]
+        try:
+            layout = sizes.lighten(x1 - x0, y1 - y0, info["size_mm"][2], ((x0 + x1) / 2, (y0 + y1) / 2))
+        except ValueError as e:
+            raise ops.ModelError(str(e)) from e
+        done = ops.holes(app, {"points": layout["points"], "diameter": layout["diameter"], "depth": "through"})
+        return f"{done} in {layout['cols']} x {layout['rows']}, about {layout['removed'] * 100:.0f}% of the top face"
+
     def _model(self, app, action: str, p: dict) -> str:
+        p = self._propose(app, action, p)
+        if action == "mirror":
+            return ops.mirror(app, p)
+        if action == "lighten":
+            return self._lighten(app, p)
+        if action == "plan":
+            return self._plan(app, p)
         if action == "new_part":
             return ops.new_part(app, p.get("name") or "")
         if action == "extrude":
@@ -173,6 +214,17 @@ class InventorService:
             return "Skipped." if copilot().dismiss(p.get("id") or p.get("index")) else "Nothing to skip."
         if action == "view":
             return ops.set_view(app, (p.get("view") or "iso").lower()).capitalize() + "."
+        if action == "material":
+            done = ops.set_material(app, p)
+            return f"{done[:1].upper()}{done[1:]}. {ops.describe(ops.summary(app))}."
+        if action == "image":
+            done = ops.image_underlay(app, p)
+            return f"{done[:1].upper()}{done[1:]}."
+        if action == "mass":
+            m = ops.mass_props(app)
+            cog = m.get("cog_mm")
+            at = f", centre of mass {cog[0]:g} / {cog[1]:g} / {cog[2]:g} mm" if cog else ""
+            return f"Mass {m['mass_g']:g} g, volume {m['volume_cm3']:g} cm3{at}."
         if action == "status":
             info = ops.summary(app)
             self.last = info
