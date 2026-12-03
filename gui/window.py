@@ -24,7 +24,7 @@ from PyQt6.QtCore import (
 from PyQt6.QtGui import (
     QBrush, QColor, QConicalGradient, QDragEnterEvent, QDropEvent, QFont,
     QFontDatabase, QKeySequence, QLinearGradient, QPainter, QPainterPath,
-    QPen, QPixmap, QRadialGradient, QShortcut,
+    QMovie, QPen, QPixmap, QRadialGradient, QShortcut,
 )
 from PyQt6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
@@ -567,6 +567,7 @@ class MainWindow(QMainWindow):
         self._video_paused = False
         # A picture may be on the surface; the two share it and only one can
         # be visible.
+        self._stop_image_movie()
         self._image_item.setVisible(False)
         self._image_item.setPixmap(QPixmap())
         if self._video_item is not None:
@@ -623,7 +624,15 @@ class MainWindow(QMainWindow):
 
         if self._video_item is not None:
             self._video_item.setVisible(False)
+        self._stop_image_movie()
         self._image_item.setPixmap(pixmap)
+        if path.lower().endswith(".gif"):
+            movie = QMovie(path)
+            if movie.isValid() and movie.frameCount() != 1:
+                movie.frameChanged.connect(
+                    lambda _i, m=movie: self._image_item.setPixmap(m.currentPixmap()))
+                self._image_movie = movie
+                movie.start()
         self._image_item.setVisible(True)
         self._video_title.setText(f"◧  {(title[:44] if title else 'PICTURE')}")
         self._hud_cam_stack.setCurrentIndex(2)
@@ -631,6 +640,13 @@ class MainWindow(QMainWindow):
         self._sync_mic_for_video()
         self._fit_video()
         self._bring_forward()
+
+    def _stop_image_movie(self) -> None:
+        movie = getattr(self, "_image_movie", None)
+        self._image_movie = None
+        if movie is not None:
+            movie.stop()
+            movie.deleteLater()
 
     def _bring_forward(self) -> None:
         if self.isMinimized():
@@ -687,6 +703,7 @@ class MainWindow(QMainWindow):
         self._video_split = False
         self._video_on = False
         self._video_kind = ""
+        self._stop_image_movie()
         self._image_item.setVisible(False)
         self._image_item.setPixmap(QPixmap())   # a full-resolution photo is MB
         if self._video_item is not None:
