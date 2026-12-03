@@ -212,7 +212,39 @@ def ollama_config(cfg: dict) -> dict:
         out.setdefault("base_url", "")
         out["base_url"] = out["base_url"] or (url if url.rstrip("/").endswith("/v1") else url.rstrip("/") + "/v1")
         out["model"] = out.get("model") or model
+    installed = ollama_installed(out["base_url"])
+    if installed and out.get("model") and not _has_model(installed, out["model"]):
+        out["model"] = installed[0]
     return out
+
+
+_installed: dict[str, tuple[float, list[str]]] = {}
+
+
+def _has_model(installed: list[str], name: str) -> bool:
+    name = str(name or "")
+    return name in installed or (":" not in name and f"{name}:latest" in installed)
+
+
+def ollama_installed(base: str) -> list[str]:
+    root = str(base or "").rstrip("/")
+    root = root[:-3] if root.endswith("/v1") else root
+    hit = _installed.get(root)
+    now = time.monotonic()
+    if hit and now - hit[0] < 300:
+        return hit[1]
+    names: list[str] = []
+    try:
+        import httpx
+
+        with httpx.Client(timeout=1.5, trust_env=False) as cl:
+            r = cl.get(root + "/api/tags")
+            if r.status_code < 400:
+                names = [str(m.get("name") or "") for m in r.json().get("models") or [] if m.get("name")]
+    except Exception:
+        names = []
+    _installed[root] = (now, names)
+    return names
 
 
 def extra_names(cfg: dict) -> tuple[str, ...]:
