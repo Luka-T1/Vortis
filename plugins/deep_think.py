@@ -35,7 +35,8 @@ SESSION = "think"
 SYSTEM = (
     "You are the reasoning core of a voice assistant. Work the problem carefully "
     "and accurately, and keep earlier questions in this session in mind. Reply in "
-    "English, whatever language the user speaks. Start with one or two short spoken sentences that give "
+    "the language named on the first line of the request. Write formulas in plain readable text "
+    "with Unicode symbols (∇f, x², √, ≤), never LaTeX. Start with one or two short spoken sentences that give "
     "the answer, then a line with three dashes, then the full working, formulas "
     "and numbers for the screen, in Markdown. Always include a graph when numbers, "
     "trends or comparisons are involved, and make the spoken part brief. Add it as a fenced block tagged chart holding JSON: "
@@ -77,7 +78,9 @@ def _say(player, instruction: str) -> None:
 
 
 def _work(question: str, language: str, depth: str, player) -> None:
-    lang = "English"
+    from core import session_rules as _sr
+
+    lang = _sr.language() or "English"
     deep = depth.lower().startswith("deep")
     try:
         if deep:

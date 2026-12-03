@@ -307,7 +307,13 @@ class TaskEngine:
                  f"(the user's local time)"]
         if ctx.get("user_name"):
             lines.append(f"[USER] Call the user {ctx['user_name']}.")
-        if ctx.get("language"):
+        from core import session_rules as _sr
+        _sess_lang = _sr.language()
+        if _sess_lang:
+            lines.append(f"[LANGUAGE] The user works in {_sess_lang} this session. Write the whole "
+                         f"result in {_sess_lang}, whatever language the task or sources are in. Write "
+                         f"formulas as plain readable text, not LaTeX.")
+        elif ctx.get("language"):
             lines.append(f"[LANGUAGE] If the task does not make its language clear, write in "
                          f"{ctx['language']}.")
         budget = task["budget"]
