@@ -138,7 +138,10 @@ class Router:
                  session: str | None = None, level: str = "", skip: tuple[str, ...] = ()):
         from core.models import TRACKER, note_rung
 
-        strong = str(model or "").lower() == "opus" or str(effort or "").lower() == "high"
+        from core import usage
+
+        strong = (str(model or "").lower() == "opus" or str(effort or "").lower() == "high") \
+            and not usage.over_budget()
         if strong:
             with TRACKER.run("claude", str(model or ""), self.label):
                 out = self.claude().complete(messages, tools, timeout=timeout, temperature=temperature,
