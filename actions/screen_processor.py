@@ -100,6 +100,17 @@ def _capture_screen() -> tuple[bytes, str]:
         shot     = sct.grab(target)
         png      = mss.tools.to_png(shot.rgb, shot.size)
 
+    from core import privacy
+
+    if privacy.settings()["screen"] != "off":
+        try:
+            png, hidden = privacy.redact_screen(png, (target["left"], target["top"]))
+            if hidden:
+                print(f"[Vision] 🔒 {hidden} private area(s) blurred before sending")
+        except Exception as e:
+            print(f"[Vision] ⚠️  Could not check the screen for private areas ({e}); not sending it")
+            raise RuntimeError("the screen could not be checked for private information") from e
+
     return _compress(png, "PNG")
 
 
@@ -165,6 +176,14 @@ def _capture_camera() -> tuple[bytes, str]:
         frame = webcam.frames(1)[0]
     except cv2.error as e:
         raise RuntimeError(f"the PC webcam failed to deliver a picture ({e})") from e
+
+    from core import privacy
+
+    if privacy.settings()["camera_faces"] != "send":
+        try:
+            frame = privacy.hide_faces(frame)
+        except Exception as e:
+            raise RuntimeError(f"faces could not be hidden, so the picture was not sent ({e})") from e
 
     if _PIL:
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
