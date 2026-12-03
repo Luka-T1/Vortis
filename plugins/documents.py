@@ -12,7 +12,9 @@ PLUGIN = {
         "Create or work on spreadsheets and Word documents: a table of expenses, a budget, a "
         "comparison, a report, a calculation sheet, or reading and fixing an existing .xlsx, "
         ".docx or .csv file. Every number is computed by running Python, never guessed. Saves to "
-        "Documents\\Vortis and opens the result. Returns at once and works in the background."),
+        "Documents\\Vortis and opens the result. Returns at once and works in the background. Only "
+        "for a file the user asked for; to show text, a plan or notes on screen use show_text. "
+        "It makes xlsx, docx or csv, never PDF."),
     "parameters": {
         "type": "OBJECT",
         "properties": {
