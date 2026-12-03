@@ -29,7 +29,7 @@ def function_spec(expressions: str, x_from=None, x_to=None, title: str = "", poi
     n = max(20, min(MAX_POINTS, int(points or 300)))
     xs = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
     series = []
-    for text in [p for p in re.split(r"[;|]", expressions or "") if p.strip()][:5]:
+    for text in _parts(expressions)[:5]:
         f = safe_expr.compile_expr(text, ("x",))
         ys = []
         for x in xs:
@@ -43,7 +43,101 @@ def function_spec(expressions: str, x_from=None, x_to=None, title: str = "", poi
     return {"type": "line", "title": title or "y = " + series[0]["name"], "x_label": "x", "series": series}
 
 
+def _parts(expressions: str) -> list[str]:
+    out = []
+    for p in re.split(r"[;|]", expressions or ""):
+        p = p.strip()
+        m = re.match(r"^(?:y|f\(x\))\s*=(.+)$", p)
+        if m and not re.search(r"\by\b", m.group(1)):
+            p = m.group(1).strip()
+        if p:
+            out.append(p)
+    return out[:6]
+
+
+def is_surface(expressions: str) -> bool:
+    return any("=" in p or re.search(r"\by\b", p) for p in _parts(expressions))
+
+
+def contour_groups(expressions: str) -> list[tuple[str, list[float]]]:
+    groups: dict[str, list[float]] = {}
+    for part in _parts(expressions):
+        lhs, _, rhs = part.partition("=")
+        lhs = lhs.strip()
+        if lhs.lower().startswith(("z", "f(x,y)", "f(x, y)")) and rhs and re.search(r"\b[xy]\b", rhs):
+            lhs, rhs = rhs, ""
+        safe_expr.compile_expr(lhs, ("x", "y"))
+        levels = groups.setdefault(lhs, [])
+        if rhs.strip():
+            levels.append(safe_expr.compile_expr(rhs, ())())
+    if not groups:
+        raise ValueError("no formula given")
+    return list(groups.items())
+
+
+def plot_contour(expressions: str, x_from=None, x_to=None, title: str = "") -> Path:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    lo, hi = _range(x_from, x_to)
+    groups = contour_groups(expressions)
+    xs = np.linspace(lo, hi, 161)
+    gx, gy = np.meshgrid(xs, xs)
+    fig, ax = plt.subplots(figsize=(6.4, 5.6), dpi=90)
+    fig.patch.set_facecolor(BACKGROUND)
+    ax.set_facecolor(BACKGROUND)
+    for spine in ax.spines.values():
+        spine.set_color(GRID)
+    ax.grid(True, color=GRID, linewidth=0.5)
+    ax.tick_params(colors=TEXT)
+    ax.set_xlabel("x", color=TEXT)
+    ax.set_ylabel("y", color=TEXT)
+    for i, (expr, levels) in enumerate(groups):
+        f = safe_expr.compile_expr(expr, ("x", "y"))
+        z = np.full(gx.shape, np.nan)
+        for idx in np.ndindex(gx.shape):
+            try:
+                z[idx] = f(x=float(gx[idx]), y=float(gy[idx]))
+            except (ValueError, ZeroDivisionError, OverflowError):
+                pass
+        finite = z[np.isfinite(z)]
+        if not finite.size:
+            raise ValueError(f"{expr} has no real values between {lo:g} and {hi:g}")
+        lv = sorted(set(levels)) or 10
+        if len(groups) == 1:
+            if not levels:
+                ax.contourf(gx, gy, z, levels=24, cmap="viridis", alpha=0.35)
+            cs = ax.contour(gx, gy, z, levels=lv, cmap="cool", linewidths=1.6)
+        else:
+            cs = ax.contour(gx, gy, z, levels=lv, colors=PALETTE[i % len(PALETTE)], linewidths=1.6)
+        ax.clabel(cs, inline=True, fontsize=8, fmt="%g", colors=TEXT)
+    ax.set_aspect("equal")
+    ax.set_title(title or "Level curves of " + groups[0][0], color=TEXT, loc="left")
+    fig.tight_layout()
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    path = IMAGE_DIR / f"contour-{int(time.time() * 1000)}.png"
+    fig.savefig(path, facecolor=BACKGROUND)
+    plt.close(fig)
+    return path
+
+
+def check_function(expressions: str) -> None:
+    if is_surface(expressions):
+        contour_groups(expressions)
+        return
+    parts = _parts(expressions)
+    if not parts:
+        raise ValueError("no formula given")
+    for p in parts:
+        safe_expr.compile_expr(p, ("x",))
+
+
 def plot_function(expressions: str, x_from=None, x_to=None, title: str = "") -> Path:
+    if is_surface(expressions):
+        return plot_contour(expressions, x_from, x_to, title)
     return render(function_spec(expressions, x_from, x_to, title))
 
 
