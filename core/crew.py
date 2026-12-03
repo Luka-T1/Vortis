@@ -13,6 +13,13 @@ PARALLEL = 3
 ROUNDS = 2
 CONTEXT_CHARS = 6000
 
+
+def _lang() -> str:
+    from core import session_rules
+
+    return session_rules.lang_line()
+
+
 LEAD = (
     "You lead a team of specialist agents inside Vortis, a voice assistant for an engineer. Split the "
     "user's goal into at most {n} steps and give each step to the one specialist that fits it best. A step "
@@ -236,7 +243,7 @@ class Crew:
         if len([s for s in steps if s.status == "done"]) == 1 and len(steps) == 1:
             return steps[0].answer
         try:
-            return self.cascade.text(FINAL, f"Goal: {goal}\nPlan: {summary}\n\nTeam results:\n\n{merged}",
+            return self.cascade.text(FINAL + (" " + _lang() if _lang() else ""), f"Goal: {goal}\nPlan: {summary}\n\nTeam results:\n\n{merged}",
                                      level=models.grade(goal), job="crew answer", timeout=300)
         except Exception as e:
             self.log(f"[Crew] the final answer could not be written: {str(e)[:160]}")
