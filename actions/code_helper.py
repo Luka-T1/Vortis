@@ -557,6 +557,12 @@ def code_helper(
         print(f"[Code] 🤖 Auto-detected: {action}")
 
     if action == "write":
+        if code and not description:
+            path = _resolve_save_path(output_path, language)
+            saved = _save_file(path, code + "\n")
+            if saved.startswith("Could not"):
+                return saved
+            return f"Code written. {saved}\n\nPreview:\n{_preview(code)}"
         return _write_action(description, language, output_path, player)
 
     elif action == "edit":
