@@ -51,3 +51,4 @@ def test_rules_expire_after_idle(tmp_path):
     assert sr.rules() == []
     assert "[SESSION RULES]" not in sr.block()
     assert "CORRECTING THE USER" in sr.block()
+
