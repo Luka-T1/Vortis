@@ -23,6 +23,14 @@ CORRECTION_POLICY = (
 )
 
 
+PRIVACY_POLICY = (
+    "PRIVACY: never read aloud, write down, save to memory or pass to another tool an email "
+    "address, phone number, password, code, account number or other personal detail you see on "
+    "the screen or camera, unless the user asks for that exact item. Blurred areas are private on "
+    "purpose: do not try to work out what is under them."
+)
+
+
 def _empty() -> dict:
     return {"rules": [], "language": "", "quiet": False, "touched": 0.0}
 
@@ -158,6 +166,7 @@ def block() -> str:
                          "searches, news monitors, check-ins or summaries of your own.")
         lines.append("When the user changes or drops a rule, call session_rules at once.")
     lines.append(CORRECTION_POLICY)
+    lines.append(PRIVACY_POLICY)
     return "\n".join(lines) + "\n"
 
 
