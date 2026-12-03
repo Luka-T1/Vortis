@@ -15,6 +15,15 @@ from providers.base import FunctionCall
 EASY, NORMAL, HARD = "easy", "normal", "hard"
 GRADES = (EASY, NORMAL, HARD)
 CHEAP = ("gemini", "deepseek", "ollama")
+EXTRA = {
+    "groq": {"base_url": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile",
+             "strong_model": "", "key_env": "GROQ_API_KEY", "timeout": 60},
+    "openrouter": {"base_url": "https://openrouter.ai/api/v1", "model": "openrouter/free",
+                   "strong_model": "", "key_env": "OPENROUTER_API_KEY", "timeout": 120},
+    "mistral": {"base_url": "https://api.mistral.ai/v1", "model": "mistral-small-latest",
+                "strong_model": "mistral-large-latest", "key_env": "MISTRAL_API_KEY", "timeout": 90},
+}
+DEFAULT_ORDER = ("gemini", "deepseek", "groq", "openrouter", "mistral", "ollama")
 TITLES = {"gemini": "GEMINI", "deepseek": "DEEPSEEK", "ollama": "OLLAMA", "claude": "CLAUDE", "manus": "MANUS"}
 KEYS_FILE = Path.home() / ".vortis" / "cloud-keys.env"
 QUOTA_COOL = 600.0
@@ -24,7 +33,7 @@ THINK = re.compile(r"<think>.*?</think>\s*", re.S)
 QUOTA = ("429", "quota", "rate limit", "resource_exhausted", "insufficient balance", "402")
 
 DEFAULTS = {
-    "order": list(CHEAP),
+    "order": list(DEFAULT_ORDER),
     "claude": "hard",
     "gemini": {},
     "deepseek": {"base_url": "https://api.deepseek.com/v1", "model": "deepseek-flash",
@@ -206,6 +215,25 @@ def ollama_config(cfg: dict) -> dict:
     return out
 
 
+def extra_names(cfg: dict) -> tuple[str, ...]:
+    names = list(EXTRA)
+    for k, v in (cfg.get("extra") or {}).items():
+        if isinstance(v, dict) and k not in names and k not in CHEAP:
+            names.append(k)
+    return tuple(names)
+
+
+def extra_config(rung: str, cfg: dict) -> dict:
+    out = dict(EXTRA.get(rung) or {})
+    out.update((cfg.get("extra") or {}).get(rung) or {})
+    out["api_key"] = (out.get("api_key") or secret(str(out.get("key_env") or f"{rung.upper()}_API_KEY"))).strip()
+    return out
+
+
+def known(cfg: dict) -> tuple[str, ...]:
+    return CHEAP + extra_names(cfg)
+
+
 def deepseek_config(cfg: dict) -> dict:
     out = dict(cfg.get("deepseek") or {})
     out["api_key"] = (out.get("api_key") or secret("DEEPSEEK_API_KEY")).strip()
@@ -250,7 +278,14 @@ def configured(rung: str, cfg: dict | None = None, probe: bool = True) -> bool:
         return _ollama_up(oc["base_url"])
     if rung == "manus":
         return bool((cfg.get("manus") or {}).get("api_key") or secret("MANUS_API_KEY"))
-    return rung == "claude"
+    if rung in extra_names(cfg):
+        conf = extra_config(rung, cfg)
+        return bool(conf.get("api_key") and conf.get("base_url") and conf.get("model"))
+    if rung == "claude":
+        from core import usage
+
+        return not usage.over_budget()
+    return False
 
 
 def model_of(rung: str, level: str, cfg: dict) -> str:
@@ -261,15 +296,19 @@ def model_of(rung: str, level: str, cfg: dict) -> str:
         return str(ollama_config(cfg).get("model") or "")
     if rung == "gemini":
         return "smart"
+    if rung in extra_names(cfg):
+        ec = extra_config(rung, cfg)
+        return str((ec.get("strong_model") if level == HARD else "") or ec.get("model") or "")
     return ""
 
 
 def ladder(level: str, cfg: dict | None = None) -> list[str]:
     cfg = cfg or settings()
-    order = [r for r in (cfg.get("order") or []) if r in CHEAP] or list(CHEAP)
+    names = known(cfg)
+    order = [r for r in (cfg.get("order") or []) if r in names] or list(DEFAULT_ORDER)
     rungs = [r for r in dict.fromkeys(order) if not cooling(r) and configured(r, cfg)]
     mode = str(cfg.get("claude") or "hard").lower()
-    if mode == "always" or (mode != "never" and level == HARD):
+    if (mode == "always" or (mode != "never" and level == HARD)) and configured("claude", cfg):
         rungs.append("claude")
     return rungs
 
@@ -371,7 +410,12 @@ class Cascade:
                 text, calls = self.claude().complete(msgs, schema_openai(decls), timeout=timeout,
                                                      temperature=temperature)
         else:
-            conf = deepseek_config(cfg) if rung == "deepseek" else ollama_config(cfg)
+            if rung == "deepseek":
+                conf = deepseek_config(cfg)
+            elif rung == "ollama":
+                conf = ollama_config(cfg)
+            else:
+                conf = extra_config(rung, cfg)
             conf = dict(conf, model=model_of(rung, level, cfg))
             text, calls = _compat(conf).complete(msgs, tools=schema_openai(decls),
                                                  timeout=timeout or float(conf.get("timeout") or 120),
