@@ -303,6 +303,8 @@ class JarvisUI:
             except Exception:
                 pass
         self._win._content_sig.emit(title[:48], text[:4000])
+        self._check_shown(f"a text panel titled '{title[:48]}'",
+                          lambda: self._win._content_sig.emit(title[:48], text[:4000]))
 
     def show_code_job(self, job: dict) -> None:
         """Thread-safe: draw the coding agent's live progress in the panel."""
@@ -374,6 +376,16 @@ class JarvisUI:
         folder.
         """
         self._win._image_open_sig.emit(str(path or ""), str(title or ""))
+        self._check_shown(f"a picture or chart titled '{str(title or '')[:60]}', drawn properly",
+                          lambda: self._win._image_open_sig.emit(str(path or ""), str(title or "")))
+
+    def _check_shown(self, what: str, retry) -> None:
+        try:
+            from core import verify
+
+            verify.after_show(what, self, retry=retry)
+        except Exception as e:
+            print(f"[Verify] {e}")
 
     def stop_video(self) -> None:
         """Thread-safe: close the video and give the HUD back to the avatar."""
