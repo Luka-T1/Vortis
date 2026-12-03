@@ -9,7 +9,11 @@ PLUGIN = {
         "functions, trends, physics. kind=chart draws a bar, line or scatter chart from data you "
         "provide in chart (JSON: {\"type\":\"line|bar|scatter\",\"title\":str,\"x_label\":str,"
         "\"y_label\":str,\"series\":[{\"name\":str,\"x\":[...],\"y\":[...]}]}). kind=function plots "
-        "formulas of x, separated by semicolons, for example expressions='sin(x); x^2/10'. "
+        "formulas of x, separated by semicolons, for example expressions='sin(x); x^2/10'. A formula "
+        "of x and y draws its level curves (izohipse, contour lines) on a coloured map, for example "
+        "expressions='x^2 + y^2'; to draw chosen levels write equations, for example "
+        "'x^2 + y^2 = 1; x^2 + y^2 = 4'. For any maths concept (gradient, level curves, extrema, "
+        "convergence) draw the real function with kind=function, never kind=image. "
         "kind=animation animates a formula of x and t, for example expression='sin(x - t)' for a "
         "travelling wave. kind=image finds a real picture of the query on the web and shows it; "
         "set where to browser to open an image search in the browser, or paint to open the picture "
@@ -81,12 +85,34 @@ def _work(p: dict, player) -> None:
         _log(player, f"SYS: visual failed: {e}")
 
 
+def _check(kind: str, p: dict) -> None:
+    from core import visual
+
+    if kind == "chart":
+        spec = p.get("chart")
+        spec = json.loads(spec) if isinstance(spec, str) else spec
+        if not isinstance(spec, dict) or not spec.get("series"):
+            raise ValueError("chart needs JSON with a series list")
+    elif kind == "function":
+        visual.check_function(str(p.get("expressions") or ""))
+        visual._range(p.get("x_from"), p.get("x_to"))
+    elif kind == "animation":
+        from core import safe_expr
+
+        safe_expr.compile_expr(str(p.get("expression") or ""), ("x", "t"))
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     kind = str(parameters.get("kind") or "").lower()
     if kind not in ("chart", "function", "animation", "image"):
         return "kind must be chart, function, animation or image."
     if kind == "image" and not str(parameters.get("query") or parameters.get("title") or "").strip():
         return "I need to know what to find a picture of."
+    try:
+        _check(kind, parameters)
+    except Exception as e:
+        return (f"Nothing was drawn: {e}. Fix the input and call show_visual again; do not tell "
+                "the user it is on screen.")
     threading.Thread(target=_work, args=(dict(parameters), player), daemon=True, name="visual").start()
     return ("Drawing it on the screen now. Say one short sentence about what the picture shows; "
             "do not read out data or explain at length unless the user asks.")
