@@ -159,3 +159,12 @@ def block() -> str:
         lines.append("When the user changes or drops a rule, call session_rules at once.")
     lines.append(CORRECTION_POLICY)
     return "\n".join(lines) + "\n"
+
+
+def lang_line() -> str:
+    lang = language()
+    if not lang or lang.lower() in ("english", "en"):
+        return ""
+    return (f"LANGUAGE: the user works in {lang} this session. Write everything in {lang}, "
+            f"overriding any instruction above to use English. Write formulas as plain readable "
+            f"text with Unicode symbols, never LaTeX.")
