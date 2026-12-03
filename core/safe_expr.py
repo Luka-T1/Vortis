@@ -15,8 +15,19 @@ OPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod, ast.FloorDiv)
 MAX_LEN = 200
 
 
+UNICODE = {"²": "^2", "³": "^3", "⁴": "^4", "·": "*", "×": "*", "÷": "/", "−": "-", "–": "-",
+           "√": "sqrt", "π": "pi", "≈": "="}
+
+
+def normalize(text: str) -> str:
+    text = str(text or "").strip()
+    for k, v in UNICODE.items():
+        text = text.replace(k, v)
+    return text
+
+
 def compile_expr(text: str, names: tuple[str, ...] = ("x", "t")):
-    text = str(text or "").strip().replace("^", "**")
+    text = normalize(text).replace("^", "**")
     if not text or len(text) > MAX_LEN:
         raise ValueError("empty or too long expression")
     tree = ast.parse(text, mode="eval")

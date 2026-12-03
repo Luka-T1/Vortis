@@ -45,7 +45,7 @@ def function_spec(expressions: str, x_from=None, x_to=None, title: str = "", poi
 
 def _parts(expressions: str) -> list[str]:
     out = []
-    for p in re.split(r"[;|]", expressions or ""):
+    for p in re.split(r"[;|]", safe_expr.normalize(expressions or "")):
         p = p.strip()
         m = re.match(r"^(?:y|f\(x\))\s*=(.+)$", p)
         if m and not re.search(r"\by\b", m.group(1)):
