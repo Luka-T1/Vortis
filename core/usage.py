@@ -9,6 +9,7 @@ from typing import Callable
 
 LOG = Path.home() / ".vortis" / "usage.jsonl"
 ASK_ABOVE = 30000
+DAILY_CAP = 150000
 CONTEXT_CAP = 22000
 WEIGHT = {"opus": 5.0, "sonnet": 1.0, "haiku": 0.3}
 GUESS = {
@@ -114,6 +115,24 @@ def today() -> dict:
     return out
 
 
+def daily_cap() -> int:
+    try:
+        from core import models
+
+        return max(0, int(models.settings().get("claude_daily_tokens") or DAILY_CAP))
+    except Exception:
+        return DAILY_CAP
+
+
+def spent_today() -> int:
+    with _lock:
+        return sum(today().values())
+
+
+def over_budget(extra: int = 0) -> bool:
+    return spent_today() + max(0, int(extra or 0)) > daily_cap()
+
+
 def summary() -> str:
     data = today()
     if not data:
@@ -143,6 +162,8 @@ def banal(text: str, limit: int = 6) -> bool:
 
 def gate(label: str, model: str, tokens: int, what: str, run: Callable[[], str],
          approved: bool = False) -> str:
+    if over_budget(tokens):
+        return run()
     if approved or tokens < ASK_ABOVE:
         return run()
     from core import confirm
