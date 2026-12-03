@@ -359,7 +359,11 @@ def screen_image(args: dict) -> str:
 
     from PIL import ImageGrab
 
+    from core import privacy
+
     shot = ImageGrab.grab()
+    if privacy.settings()["screen"] != "off":
+        privacy.blur_regions(shot, privacy.sensitive_rects() + privacy.password_rects())
     if args.get("width") and args.get("height"):
         x, y = int(args.get("x") or 0), int(args.get("y") or 0)
         shot = shot.crop((x, y, x + int(args["width"]), y + int(args["height"])))
@@ -373,8 +377,14 @@ def screen_image(args: dict) -> str:
 def screen_look(args: dict) -> str:
     from core import screenview
 
+    from core import privacy
+
     view = screenview.look()
     _view["last"] = view
+    if privacy.settings()["screen"] != "off" and privacy.sensitive(
+            {"title": getattr(view, "title", ""), "exe": getattr(view, "app", "")}):
+        return ("The window in front is private (mail, messages, passwords or banking), so its "
+                "contents are not read. Ask the user to bring the right window forward.")
     return clip(view.to_model_block(), 7000)
 
 
