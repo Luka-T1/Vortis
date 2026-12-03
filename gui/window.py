@@ -630,6 +630,23 @@ class MainWindow(QMainWindow):
         self._video_on = True
         self._sync_mic_for_video()
         self._fit_video()
+        self._bring_forward()
+
+    def _bring_forward(self) -> None:
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        if sys.platform == "win32":
+            try:
+                import ctypes
+
+                hwnd = int(self.winId())
+                flags = 0x0001 | 0x0002 | 0x0040
+                ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, flags)
+                ctypes.windll.user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, flags)
+            except Exception:
+                pass
 
     def _fit_video(self, *_a) -> None:
         """Size whatever is on the surface to the panel, keeping its shape."""
@@ -2014,6 +2031,7 @@ class MainWindow(QMainWindow):
         # The panel opens below the head, so the head looks down at it. It is a
         # tiny thing that answers "did that land?" before you read a word.
         self.hud.glance(0.0, -0.85, hold=1.3)
+        self._bring_forward()
         # Only the app's own label is upper-cased ("NEWS — …"); what follows the
         # dash is a search or a name in the user's language, and str.upper()
         # applies English rules to it (Turkish "istanbul" -> "ISTANBUL").
@@ -2111,6 +2129,7 @@ class MainWindow(QMainWindow):
         bar.setValue(keep)
         if first:
             self.hud.glance(0.0, -0.85, hold=1.3)
+            self._bring_forward()
         self._reveal_below_hud(self._content_panel, 260)
 
     # ── document review ──────────────────────────────────────────────────────
@@ -2181,6 +2200,7 @@ class MainWindow(QMainWindow):
 
         import time as _time
         self.hud.glance(0.0, -0.85, hold=1.3)
+        self._bring_forward()
         # Left as written, not upper-cased. The other content-panel titles are
         # the app's own English labels, but this one is the document's name in
         # the user's language, and str.upper() applies English casing rules to
@@ -2272,6 +2292,7 @@ class MainWindow(QMainWindow):
         }
         self._quiz_title_lbl.setText((topic or "quiz").upper()[:48])
         self.hud.glance(0.0, -0.85, hold=1.3)
+        self._bring_forward()
         self._reveal_below_hud(self._quiz_panel, 250)
         self._quiz_render()
 
