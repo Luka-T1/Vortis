@@ -57,10 +57,12 @@ def _is_limit(error: Exception) -> bool:
 async def _loop(task: str, language: str, model: str, log: Callable[[str], None]) -> str:
     llm = _llm(model)
     llm.model = llm.fast_model = model
-    system = "\n\n".join(x for x in (SYSTEM, profile.block()) if x)
+    from core import session_rules as _sr
+
+    system = "\n\n".join(x for x in (SYSTEM, profile.block(), _sr.lang_line()) if x)
     messages = [
         {"role": "system", "content": system},
-        {"role": "user", "content": f"Language: English.\n\nTask: {task}"},
+        {"role": "user", "content": f"Language: {_sr.language() or 'English'}.\n\nTask: {task}"},
     ]
     declared = tools.DECLARATIONS
     text = ""
@@ -98,10 +100,12 @@ def _cheap(task: str, plan: str, log: Callable[[str], None]) -> str:
     from core import router
     from core.models import Cascade
 
+    from core import session_rules as _sr
+
     system = "\n\n".join(x for x in (
-        SYSTEM, profile.block(), f"Plan from the planner:\n{plan}" if plan else "") if x)
+        SYSTEM, profile.block(), f"Plan from the planner:\n{plan}" if plan else "", _sr.lang_line()) if x)
     decls = router.declarations([t for t in tools.DECLARATIONS if t["name"] not in NO_CHEAP])
-    turns = [{"role": "user", "text": f"Language: English.\n\nTask: {task}"}]
+    turns = [{"role": "user", "text": f"Language: {_sr.language() or 'English'}.\n\nTask: {task}"}]
     cascade = Cascade(log=lambda m: log(f"SYS: {m}"), label="operate")
     level = "hard" if plan else "normal"
     for _ in range(MAX_STEPS):

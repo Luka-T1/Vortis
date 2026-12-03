@@ -167,7 +167,9 @@ def pick(question: str, roster: dict[str, Specialist], k: int = 1) -> list[str]:
 
 
 def system_for(spec: Specialist, extra: str = "") -> str:
-    parts = [RULES, f"Your field: {spec.title}. {spec.description}".strip(), spec.instructions]
+    from core import session_rules as _sr
+
+    parts = [RULES, f"Your field: {spec.title}. {spec.description}".strip(), spec.instructions, _sr.lang_line()]
     if extra:
         parts.append(extra)
     return "\n\n".join(p for p in parts if p)
@@ -274,6 +276,10 @@ class Desk:
             "then Markdown with: the agreed answer, every point where they disagree and which view the "
             "evidence supports, open questions, and a short section per specialist. Do not invent numbers "
             "that no specialist computed. Reply in English.")
+        from core import session_rules as _sr
+
+        if _sr.lang_line():
+            moderator += " " + _sr.lang_line()
         msgs = [{"role": "system", "content": moderator},
                 {"role": "user", "content": f"Question: {question}\n\nPanel answers:\n\n{body}"}]
         try:
