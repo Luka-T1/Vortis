@@ -694,6 +694,8 @@ class JarvisLive:
         # conversation that never ends never produces a summary, and the
         # "yesterday we talked about…" line silently disappears.
         self._resume_handle: str | None = None
+        from core import session_rules as _sr
+        _sr.on_change(self._session_rules_changed)
         self._turn_done_event: asyncio.Event | None = None
         self._dashboard     = None
         self._briefing_sent    = False          # morning briefing fires once per process
@@ -1267,9 +1269,37 @@ class JarvisLive:
             raise ValueError(f"unknown built-in routine '{name}'")
         asyncio.run_coroutine_threadsafe(coro, loop)
 
+    def _session_rules_changed(self) -> None:
+        loop = getattr(self, "_loop", None)
+        if not loop or not self.session:
+            return
+
+        async def _push():
+            session = self.session
+            if session is None:
+                return
+            try:
+                cfg = self._build_config()
+                text = getattr(cfg, "system_instruction", None)
+                if text is None and isinstance(cfg, dict):
+                    text = cfg.get("system_instruction")
+                await session.send_context_update(system_instruction=text)
+                print("[JARVIS] Session rules applied to the live session")
+            except Exception as e:
+                print(f"[JARVIS] Session rules could not be applied live ({e}); reconnecting")
+                self.request_reconnect(keep_context=True, reason="session rules")
+
+        try:
+            asyncio.run_coroutine_threadsafe(_push(), loop)
+        except Exception as e:
+            print(f"[JARVIS] Session rules: {e}")
+
     async def _routine_checkin(self, options: dict) -> None:
         """The proactive check-in, when the routine says the moment has come."""
         if not self.session:
+            return
+        from core import session_rules as _sr
+        if _sr.quiet():
             return
         self._proactive.mark_triggered()
         try:
@@ -1292,6 +1322,9 @@ class JarvisLive:
 
     async def _routine_news_watch(self) -> None:
         """New headlines on the watched topics, said aloud — one routine run."""
+        from core import session_rules as _sr
+        if _sr.quiet():
+            return
         try:
             alerts = await asyncio.to_thread(monitor_check_all)
             if not alerts:
@@ -1731,12 +1764,25 @@ class JarvisLive:
                       'language. Never an archaic or aristocratic form, and never '
                       'the form from a different language than the one you are '
                       'speaking in this sentence.')
+        from core import session_rules as _session_rules
+        _sess_lang = _session_rules.language()
+        if _sess_lang and _sess_lang.lower() not in ("english", "en"):
+            _voice_line = (f"VOICE: The user chose {_sess_lang} for this session. Speak only {_sess_lang}, "
+                           f"with natural native pronunciation, calm and composed. Every answer, "
+                           f"summary and result you pass on is in {_sess_lang}, whatever language a "
+                           f"tool returns. Keep replies short.")
+        else:
+            _voice_line = ("VOICE: Speak only English, in a calm, dry, refined British accent (Received "
+                           "Pronunciation), like the film J.A.R.V.I.S. Keep replies short and composed. "
+                           "If the user speaks another language, understand it and still answer in "
+                           "English, unless the user asks to work in another language this session: then "
+                           "call session_rules with action language.")
         identity_ctx = (
             f"[IDENTITY]\n"
             f"Your name is {self._asst_name}. "
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n"
-            f"VOICE: Speak only English, in a calm, dry, refined British accent (Received Pronunciation), like the film J.A.R.V.I.S. Keep replies short and composed. If the user speaks another language, understand it and still answer in English.\n"
+            f"{_voice_line}\n"
             f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects such as AID to dev_assist; 'what can you do' to capabilities. Say numbers, dates, times and units the way a British speaker reads them aloud: 'the twenty-fifth of November', 'half past three', 'three point five millimetres', 'one thousand two hundred euros'; never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST: answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
         )
 
@@ -1786,7 +1832,7 @@ class JarvisLive:
             ),
         })
 
-        parts = [time_ctx, identity_ctx]
+        parts = [time_ctx, identity_ctx, _session_rules.block()]
         from core import profile as _profile
         if _profile.block():
             parts.append(_profile.block())
@@ -2484,6 +2530,8 @@ class JarvisLive:
                                 self.ui.write_log(f"You: {full_in}")
                                 self._session_log.append(f"User: {full_in}")
                                 _recall_add("user", full_in)
+                                from core import session_rules as _sr
+                                _sr.touch()
                                 if self._dashboard:
                                     asyncio.create_task(self._dashboard.broadcast({
                                         "type": "log", "speaker": "user",
