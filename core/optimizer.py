@@ -41,11 +41,18 @@ class Finding:
 
 
 class Sampler:
-    def __init__(self, psutil_module=None):
+    def __init__(self, psutil_module=None, snapshot=None, clock=time.monotonic):
         if psutil_module is None:
             import psutil as psutil_module
         self.ps = psutil_module
-        self.procs: dict[int, object] = {}
+        if snapshot is None:
+            from core import procsnap
+
+            snapshot = lambda: procsnap.processes(self.ps)
+        self.snapshot = snapshot
+        self.clock = clock
+        self.seen: dict[int, float] = {}
+        self.at = 0.0
         self.cpu = deque(maxlen=WINDOW)
         self.ram = deque(maxlen=WINDOW)
         self.top_cpu: deque = deque(maxlen=WINDOW)
@@ -61,32 +68,27 @@ class Sampler:
         self.cpu.append(ps.cpu_percent(None))
         vm = ps.virtual_memory()
         self.ram.append(vm.percent)
-        alive, usage, mem = {}, {}, {}
+        now = self.clock()
+        span = now - self.at if self.at else 0.0
+        seen, usage, mem = {}, {}, {}
         browser, ollama = 0.0, 0.0
-        for p in ps.process_iter(["name", "memory_info"]):
-            try:
-                pid = p.pid
-                proc = self.procs.get(pid) or p
-                if pid not in self.procs:
-                    proc.cpu_percent(None)
-                    share = 0.0
-                else:
-                    share = proc.cpu_percent(None) / self.cores
-                alive[pid] = proc
-                name = str(p.info.get("name") or "?")
-                if name.lower() in IGNORED:
-                    continue
-                mb = (p.info.get("memory_info").rss if p.info.get("memory_info") else 0) / 1048576.0
-                usage[name] = usage.get(name, 0.0) + share
-                mem[name] = mem.get(name, 0.0) + mb
-                low = name.lower()
-                if low in BROWSERS:
-                    browser += mb
-                if low.startswith("ollama"):
-                    ollama += mb
-            except Exception:
+        for pid, name, cpu_s, rss in self.snapshot():
+            seen[pid] = cpu_s
+            if name.lower() in IGNORED:
                 continue
-        self.procs = alive
+            before = self.seen.get(pid)
+            share = 0.0
+            if before is not None and span > 0:
+                share = max(0.0, cpu_s - before) / span * 100.0 / self.cores
+            mb = rss / 1048576.0
+            usage[name] = usage.get(name, 0.0) + share
+            mem[name] = mem.get(name, 0.0) + mb
+            low = name.lower()
+            if low in BROWSERS:
+                browser += mb
+            if low.startswith("ollama"):
+                ollama += mb
+        self.seen, self.at = seen, now
         self.top_cpu.append(usage)
         self.top_ram = sorted(mem.items(), key=lambda kv: -kv[1])[:8]
         self.browser_mb, self.ollama_mb = browser, ollama

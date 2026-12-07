@@ -8,11 +8,7 @@ from core import export, optimizer
 
 class Proc:
     def __init__(self, pid, name, cpu, mb):
-        self.pid, self._cpu = pid, cpu
-        self.info = {"name": name, "memory_info": types.SimpleNamespace(rss=int(mb * 1048576))}
-
-    def cpu_percent(self, _=None):
-        return self._cpu
+        self.pid, self.name, self.cpu, self.rss, self.total = pid, name, cpu, mb * 1048576, 0.0
 
 
 class FakePs:
@@ -28,15 +24,27 @@ class FakePs:
     def virtual_memory(self):
         return types.SimpleNamespace(percent=self.ram)
 
-    def process_iter(self, attrs):
-        return list(self.procs)
-
     def sensors_battery(self):
         return self.battery
 
 
+def sampler(ps):
+    clock = {"t": 0.0}
+
+    def tick():
+        clock["t"] += 30.0
+        return clock["t"]
+
+    def snapshot():
+        for p in ps.procs:
+            p.total += p.cpu / 100.0 * 30.0
+        return [(p.pid, p.name, p.total, p.rss) for p in ps.procs]
+
+    return optimizer.Sampler(ps, snapshot=snapshot, clock=tick)
+
+
 def _sampled(ps, n=optimizer.WINDOW + 1):
-    s = optimizer.Sampler(ps)
+    s = sampler(ps)
     for _ in range(n):
         s.sample()
     return s
@@ -44,7 +52,7 @@ def _sampled(ps, n=optimizer.WINDOW + 1):
 
 def test_hog_needs_the_whole_window_and_ignores_idle():
     procs = [Proc(1, "System Idle Process", 380, 0), Proc(2, "stuck.exe", 320, 300), Proc(3, "calm.exe", 8, 100)]
-    s = optimizer.Sampler(FakePs(procs))
+    s = sampler(FakePs(procs))
     for _ in range(3):
         s.sample()
     assert s.hogs() == []
@@ -81,7 +89,7 @@ def test_slow_checks_disk_and_downloads(tmp_path, monkeypatch):
 def make(tmp_path, procs, **kw):
     clock = {"t": 10_000.0}
     said = []
-    o = optimizer.Optimizer(optimizer.Sampler(FakePs(procs)), tmp_path / "opt.json", ready=lambda: True,
+    o = optimizer.Optimizer(sampler(FakePs(procs)), tmp_path / "opt.json", ready=lambda: True,
                             idle=lambda: 600.0, prompt=said.append, log=lambda m: None, clock=lambda: clock["t"], **kw)
     return o, clock, said
 
@@ -121,7 +129,7 @@ def test_resolved_findings_disappear(tmp_path, monkeypatch):
     for _ in range(optimizer.WINDOW + 1):
         o.scan(slow=False)
     assert o.active()
-    procs[0]._cpu = 0
+    procs[0].cpu = 0
     for _ in range(optimizer.WINDOW):
         o.scan(slow=False)
     assert o.active() == []
