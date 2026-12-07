@@ -23,6 +23,19 @@ CORRECTION_POLICY = (
 )
 
 
+DEFAULT_LANGUAGE = "Serbian"
+
+SERBIAN_RULES = (
+    "Serbian means standard Serbian as spoken in Belgrade: ekavian, never ijekavian, and never "
+    "Croatian or Bosnian words. Say mleko, vreme, hleb, reka, dete, lepo, voz, hiljada, tačno, "
+    "šta, ko, nedelja, porodica, kafa, računar, sprat, univerzitet, opština, uslov, "
+    "never mlijeko, vrijeme, kruh, rijeka, dijete, lijepo, vlak, tisuća, točno, što, tko, tjedan, "
+    "obitelj, kava, računalo, kat, sveučilište, općina, uvjet. Prefer 'da' with the present tense "
+    "(moram da proverim). Months are januar, februar, mart, never siječanj or veljača. Any written "
+    "text is in Serbian Latin script."
+)
+
+
 PRIVACY_POLICY = (
     "PRIVACY: never read aloud, write down, save to memory or pass to another tool an email "
     "address, phone number, password, code, account number or other personal detail you see on "
@@ -80,8 +93,27 @@ def rules() -> list[str]:
     return state()["rules"]
 
 
+def default_language() -> str:
+    try:
+        from memory.config_manager import load_api_keys
+
+        lang = str(load_api_keys().get("language") or "").strip()
+    except Exception:
+        lang = ""
+    return lang or DEFAULT_LANGUAGE
+
+
 def language() -> str:
-    return state()["language"]
+    return state()["language"] or default_language()
+
+
+def is_serbian(lang: str | None = None) -> bool:
+    return (lang if lang is not None else language()).strip().lower() in (
+        "serbian", "srpski", "sr", "sr-rs", "српски")
+
+
+def speech_code(lang: str | None = None) -> str:
+    return "sr-RS" if is_serbian(lang) else ""
 
 
 def quiet() -> bool:
@@ -140,7 +172,7 @@ def set_language(lang: str) -> None:
     lang = " ".join(str(lang or "").split())[:40]
     with _lock:
         data = _load()
-        data["language"] = "" if lang.lower() in ("", "default", "english default") else lang
+        data["language"] = "" if lang.lower() in ("", "default") else lang
         _save(data)
     _changed()
 
@@ -176,4 +208,4 @@ def lang_line() -> str:
         return ""
     return (f"LANGUAGE: the user works in {lang} this session. Write everything in {lang}, "
             f"overriding any instruction above to use English. Write formulas as plain readable "
-            f"text with Unicode symbols, never LaTeX.")
+            f"text with Unicode symbols, never LaTeX." + (" " + SERBIAN_RULES if is_serbian(lang) else ""))
