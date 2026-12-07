@@ -2708,6 +2708,18 @@ class JarvisLive:
 
                 try:
                     await asyncio.to_thread(stream.write, bytes(batch))
+                except sd.PortAudioError as _e:
+                    print(f"[JARVIS] 🔊 Speaker stream lost ({_e}); reopening it")
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
+                    _spk_dev = audio_devices.resolve(_spk_name, "output")
+                    try:
+                        stream = _open_spk(_spk_dev)
+                    except Exception:
+                        stream = _open_spk(None)
+                    await asyncio.to_thread(stream.write, bytes(batch))
                 except (RuntimeError, asyncio.CancelledError):
                     break   # executor shutting down — exit cleanly
         except Exception as e:
