@@ -139,7 +139,7 @@ const S={status:'CONNECTING',level:0,name:'VORTIS',mark:'',
  menu:['INVENTOR','TV','PHONE','CAMERA','HACKATHONS','VIEW','MEMORY']};
 let send=()=>{};
 const DRAG={kind:'',el:null,ox:0,oy:0,sx:0,sy:0,cx:0,cy:0,hot:null,moved:false,px:0,py:0,keys:null,l0:'',t0:''};
-const CAM={on:false,img:null,stream:null,video:null,cv:null,timer:0,busy:false},CAM_OK=!location.protocol.startsWith('http');
+const CAM={on:false,img:null},CAM_OK=!location.protocol.startsWith('http');
 let lastToast='',lastScroll='',docKey='',panelsDirty=true;
 const PANEL_KEYS=new Set(['log','errors','devices','models','tasks','name','mark','menu','menu_app','inbox','views','holo_desk','dock']);
 const GREEN='#46f08c',AMBER='#ffb020',VPOS={},VD={k:'',ox:0,oy:0,sel:'',selT:0};
@@ -187,30 +187,9 @@ function apply(s){if(!s)return;for(const k in s){if(PANEL_KEYS.has(k)){const j=J
  if(S.scroll&&S.scroll.id!==lastScroll){lastScroll=S.scroll.id;docBody.scrollBy({top:S.scroll.dy*docBody.clientHeight*.8,behavior:'smooth'});}
  const p=S.pointer;if(p&&p.on){P.src='hand';P.inside=true;const x=p.x*W,y=p.y*H;P.vx=x-P.x;P.vy=y-P.y;P.x=x;P.y=y;if(p.down&&!P.down){P.down=true;R.down();}else if(!p.down&&P.down){P.down=false;R.up();}}
  else if(P.src==='hand'){P.src='mouse';P.inside=false;if(P.down){P.down=false;R.up();}}}
-const CAM_BAD=/tv|android|fox|droidcam|virtual|obs|scrcpy/i;
-function camStop(){if(CAM.timer){clearInterval(CAM.timer);CAM.timer=0;}if(CAM.stream){CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;if(CAM.video)CAM.video.srcObject=null;send({type:'camera_local',on:false});}}
-function camSet(on){if(on===CAM.on)return;CAM.on=on;if(!on){camStop();CAM.img=null;R.camNew=true;}}
-function camGet(id){return navigator.mediaDevices.getUserMedia({video:Object.assign({width:{ideal:480},height:{ideal:270},frameRate:{max:10}},id?{deviceId:{exact:id}}:{}),audio:false});}
-function camStart(st){CAM.stream=st;
- if(!CAM.video){const v=document.createElement('video');v.muted=true;v.playsInline=true;CAM.video=v;CAM.cv=document.createElement('canvas');CAM.cv.width=480;CAM.cv.height=270;}
- const v=CAM.video,x=CAM.cv.getContext('2d');v.srcObject=st;v.play().catch(()=>{});
- CAM.timer=setInterval(()=>{if(v.readyState<2||!v.videoWidth)return;const s=Math.max(480/v.videoWidth,270/v.videoHeight),dw=v.videoWidth*s,dh=v.videoHeight*s;x.setTransform(-1,0,0,1,480,0);x.drawImage(v,(480-dw)/2,(270-dh)/2,dw,dh);CAM.img=CAM.cv;R.camNew=true;},100);
- send({type:'camera_local',on:true});}
-async function camLocal(){
- if(CAM.stream||CAM.busy||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;CAM.busy=true;
- try{let st=await camGet();
-  if(CAM_BAD.test(st.getVideoTracks()[0].label||'')){st.getTracks().forEach(t=>t.stop());st=null;
-   const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!CAM_BAD.test(d.label||''));
-   if(ds.length)st=await camGet(ds[0].deviceId);}
-  if(!st){toast('NO PC CAMERA');return;}
-  if(!CAM.on){st.getTracks().forEach(t=>t.stop());return;}
-  camStart(st);
- }catch(e){toast('CAMERA BUSY');}finally{CAM.busy=false;}}
+function camSet(on){if(on===CAM.on)return;CAM.on=on;if(!on){CAM.img=null;R.camNew=true;}}
 function camFrame(d){
- if(d==='release'){camStop();return;}
- if(d==='idle'){if(CAM.on&&window.qt&&!CAM.stream)camLocal();return;}
- if(!CAM.on)return;
- if(CAM.stream)camStop();
+ if(d==='idle'||!CAM.on)return;
  const im=new Image();im.src=d;im.decode().then(()=>{if(CAM.on){CAM.img=im;R.camNew=true;}}).catch(()=>{});}
 window.VORTIS={apply,send:m=>send(m),camFrame};
 function wordStatus(){return STATUS[S.status]||S.status||'';}

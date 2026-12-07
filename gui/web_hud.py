@@ -108,16 +108,9 @@ def make_view(parent=None):
     s.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
     s.setAttribute(QWebEngineSettings.WebAttribute.ShowScrollBars, False)
     try:
-        from PyQt6.QtWebEngineCore import QWebEnginePermission
-
-        def _permission(perm):
-            if (perm.permissionType() == QWebEnginePermission.PermissionType.MediaVideoCapture
-                    and perm.origin().scheme() == "file"):
-                perm.grant()
-
-        page.permissionRequested.connect(_permission)
+        page.permissionRequested.connect(lambda perm: perm.deny())
     except Exception as e:
-        print(f"[HUD] camera permission: {e}")
+        print(f"[HUD] permissions: {e}")
     f = QFile(":/qtwebchannel/qwebchannel.js")
     if f.open(QIODevice.OpenModeFlag.ReadOnly):
         script = QWebEngineScript()
@@ -204,62 +197,16 @@ def Qt_black():
     return QColor("#010309")
 
 
-class _TeeCam:
-    def __init__(self, cam, sink):
-        self._cam = cam
-        self._sink = sink
-
-    def read(self):
-        ok, frame = self._cam.read()
-        if ok and frame is not None:
-            from core import webcam
-
-            webcam.publish(frame)
-        return ok, frame
-
-    def __getattr__(self, name):
-        return getattr(self._cam, name)
-
-
 class Backdrop:
     def __init__(self):
-        self.on = False
-        self.frame = None
-        self.at = 0.0
-        self.page_cam = False
         self.emit = None
         self._started = False
-
-    def take(self, frame) -> None:
-        if self.on:
-            self.frame = frame
-            self.at = time.monotonic()
 
     def install(self, emit) -> None:
         self.emit = emit
         if self._started:
             return
         self._started = True
-        from core import webcam
-
-        webcam.subscribe(self.take)
-        webcam.on_borrow(self.release_page)
-        try:
-            from core.gesture_service import GestureService
-
-            if not getattr(GestureService, "_hud_tee", False):
-                original = GestureService._open_camera
-                sink = self
-
-                def _open_camera(svc):
-                    sink.release_page()
-                    cam = original(svc)
-                    return _TeeCam(cam, sink) if cam is not None else None
-
-                GestureService._open_camera = _open_camera
-                GestureService._hud_tee = True
-        except Exception as e:
-            print(f"[HUD] camera tee: {e}")
         threading.Thread(target=self._pump, daemon=True, name="hud-cam").start()
 
     def send(self, data: str) -> None:
@@ -269,12 +216,6 @@ class Backdrop:
             self.emit(data)
         except Exception as e:
             print(f"[HUD] camera frame: {e}")
-
-    def release_page(self) -> None:
-        if self.page_cam:
-            self.page_cam = False
-            self.send("release")
-            time.sleep(0.8)
 
     def _encode(self, frame) -> str:
         try:
@@ -291,34 +232,37 @@ class Backdrop:
             return ""
 
     def _pump(self) -> None:
+        from core import webcam
+
         was = False
-        seen = 0.0
-        last = 0.0
+        seq = 0
         idled = False
         while True:
             on = bool(STATE.get("camera_backdrop"))
             if on != was:
                 was = on
-                self.on = on
-                self.frame = None
-                self.at = 0.0
-                seen = 0.0
                 idled = False
-                last = time.monotonic()
+                if on:
+                    webcam.need("backdrop", CAM_FPS)
+                else:
+                    webcam.drop("backdrop")
             if not on:
                 time.sleep(0.25)
                 continue
-            now = time.monotonic()
-            frame, at = self.frame, self.at
-            if frame is not None and at != seen:
-                seen, last, idled = at, now, False
-                data = self._encode(frame)
-                if data:
-                    self.send(data)
-            elif not idled and now - last > 1.5:
-                idled = True
-                self.send("idle")
-            time.sleep(1.0 / CAM_FPS)
+            tick = time.monotonic()
+            seq, frame = webcam.latest(seq, 1.5)
+            if frame is None:
+                if not idled:
+                    idled = True
+                    self.send("idle")
+                continue
+            idled = False
+            data = self._encode(frame)
+            if data:
+                self.send(data)
+            spare = 1.0 / CAM_FPS - (time.monotonic() - tick)
+            if spare > 0:
+                time.sleep(spare)
 
 
 BACKDROP = Backdrop()
@@ -813,9 +757,6 @@ def on_action(win, payload: dict) -> None:
     kind = payload.get("type")
     if kind == "camera":
         camera_backdrop(payload.get("on"))
-        return
-    if kind == "camera_local":
-        BACKDROP.page_cam = bool(payload.get("on"))
         return
     if kind == "card_drop":
         _bg(_drop, win, str(payload.get("card") or ""), str(payload.get("target") or ""))

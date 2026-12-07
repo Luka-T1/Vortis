@@ -1,7 +1,7 @@
 """Webcam hand tracking that turns gestures into assistant actions.
 
-Runs on its own thread with MediaPipe's gesture recognizer on the CPU. The
-camera is released whenever the assistant needs it for vision.
+Runs on its own thread with MediaPipe's gesture recognizer on the CPU and
+reads frames from the shared camera in core.webcam.
 """
 from __future__ import annotations
 
@@ -11,16 +11,17 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
+from core import webcam
 from core.gesture_modes import Router, router
 from core.gestures import Frame, Interpreter, load_bindings
 
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/gesture_recognizer/"
              "gesture_recognizer/float16/1/gesture_recognizer.task")
 MODEL_PATH = Path.home() / ".vortis" / "models" / "gesture_recognizer.task"
-FRAME_SIZE = (640, 360)
 TARGET_FPS = 15
 IDLE_FPS = 4
 IDLE_AFTER = 1.5
+RETRY = 3.0
 
 
 def ensure_model() -> Path:
@@ -42,7 +43,7 @@ def available() -> bool:
 class GestureService:
     def __init__(self, on_action: Callable[[str, str], None],
                  on_pointer: Optional[Callable[[float, float], None]] = None,
-                 camera_index: int = 0, log: Callable[[str], None] = print,
+                 log: Callable[[str], None] = print,
                  on_status: Optional[Callable[[int, str, float, bool], None]] = None,
                  on_drag: Optional[Callable[[float, float], None]] = None):
         self.on_action = on_action
@@ -51,11 +52,9 @@ class GestureService:
         self.on_drag = on_drag
         self._status_t = 0.0
         self._grip: Optional[tuple] = None
-        self.camera_index = camera_index
         self.log = log
         self.bindings = load_bindings()
         self.router: Router = router()
-        self._paused = threading.Event()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -73,12 +72,6 @@ class GestureService:
     def stop(self) -> None:
         self._stop.set()
 
-    def pause(self) -> None:
-        self._paused.set()
-
-    def resume(self) -> None:
-        self._paused.clear()
-
     def _recognizer(self):
         import mediapipe as mp
         from mediapipe.tasks.python import BaseOptions, vision
@@ -92,19 +85,8 @@ class GestureService:
         )
         return mp, vision.GestureRecognizer.create_from_options(options)
 
-    def _open_camera(self):
-        import cv2
-
-        backend = cv2.CAP_DSHOW if hasattr(cv2, "CAP_DSHOW") else cv2.CAP_ANY
-        cam = cv2.VideoCapture(self.camera_index, backend)
-        cam.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_SIZE[0])
-        cam.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_SIZE[1])
-        return cam if cam.isOpened() else None
-
     def _run(self) -> None:
         import cv2
-
-        from core import lowprio
 
         try:
             mp, recognizer = self._recognizer()
@@ -112,55 +94,48 @@ class GestureService:
             self.log(f"SYS: hand gestures unavailable: {e}")
             return
         interpreter = Interpreter()
-        cam = None
         start = time.monotonic()
         last_ts = 0
         seen = time.monotonic()
         lowered = False
+        seq = 0
+        fps = 0.0
         self.log("SYS: hand gestures on.")
-        while not self._stop.is_set():
-            if self._paused.is_set():
-                if cam is not None:
-                    cam.release()
-                    cam = None
-                time.sleep(0.2)
-                continue
-            if cam is None:
-                cam = self._open_camera()
-                if cam is None:
-                    time.sleep(3)
+        try:
+            while not self._stop.is_set():
+                want = TARGET_FPS if time.monotonic() - seen < IDLE_AFTER else IDLE_FPS
+                if want != fps:
+                    fps = want
+                    webcam.need("gestures", fps)
+                tick = time.monotonic()
+                seq, frame = webcam.latest(seq, 3.0)
+                if frame is None:
+                    if webcam.error():
+                        self._stop.wait(RETRY)
                     continue
-            tick = time.monotonic()
-            ok, frame = cam.read()
-            if not ok:
-                cam.release()
-                cam = None
-                time.sleep(1)
-                continue
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            ts = max(last_ts + 1, int((time.monotonic() - start) * 1000))
-            last_ts = ts
-            try:
-                result = recognizer.recognize_for_video(
-                    mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
-            except Exception as e:
-                self.log(f"SYS: gesture frame failed: {e}")
-                time.sleep(1)
-                continue
-            self._handle(interpreter, result, ts)
-            now = time.monotonic()
-            if not lowered and now - start > 8:
-                lowered = True
-                threading.Thread(target=self._demote, daemon=True, name="demote").start()
-            if result.hand_landmarks:
-                seen = now
-            fps = TARGET_FPS if now - seen < IDLE_AFTER else IDLE_FPS
-            spare = 1.0 / fps - (now - tick)
-            if spare > 0:
-                time.sleep(spare)
-        if cam is not None:
-            cam.release()
-        recognizer.close()
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                ts = max(last_ts + 1, int((time.monotonic() - start) * 1000))
+                last_ts = ts
+                try:
+                    result = recognizer.recognize_for_video(
+                        mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
+                except Exception as e:
+                    self.log(f"SYS: gesture frame failed: {e}")
+                    time.sleep(1)
+                    continue
+                self._handle(interpreter, result, ts)
+                now = time.monotonic()
+                if not lowered and now - start > 8:
+                    lowered = True
+                    threading.Thread(target=self._demote, daemon=True, name="demote").start()
+                if result.hand_landmarks:
+                    seen = now
+                spare = 1.0 / fps - (time.monotonic() - tick)
+                if spare > 0:
+                    self._stop.wait(spare)
+        finally:
+            webcam.drop("gestures")
+            recognizer.close()
 
     def _demote(self) -> None:
         from core import lowprio

@@ -2041,15 +2041,10 @@ class JarvisLive:
                     angle     = args.get("angle", "screen").lower()
                     user_text = args.get("text", "What do you see?")
                     if angle == "camera":
-                        if self._gestures:
-                            self._gestures.pause()
-                            await asyncio.sleep(0.4)
                         try:
                             img_b, mime_t = await loop.run_in_executor(None, _capture_camera)
                         except Exception:
                             self._vision_busy = False
-                            if self._gestures:
-                                self._gestures.resume()
                             raise
                         self.ui.start_camera_stream()
                         self._vision_cam_active = True
@@ -2078,8 +2073,6 @@ class JarvisLive:
 
             elif name == "close_camera":
                 self.ui.stop_camera_stream()
-                if self._gestures:
-                    self._gestures.resume()
                 result = "Camera closed."
 
             elif name == "system_status":
@@ -2567,8 +2560,6 @@ class JarvisLive:
                                 async def _cam_close():
                                     await asyncio.sleep(2.0)
                                     self.ui.stop_camera_stream()
-                                    if self._gestures:
-                                        self._gestures.resume()
                                 self._keep_task(asyncio.create_task(_cam_close()))
 
                     if response.tool_call:

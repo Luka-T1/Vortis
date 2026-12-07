@@ -1,106 +1,190 @@
 from __future__ import annotations
 
-import gc
 import threading
 import time
-from contextlib import contextmanager
 from pathlib import Path
 
-CAMERA_INDEX = 0
-_lock = threading.Lock()
-_service = {"ref": None, "looked": False}
-_live = {"frame": None, "at": 0.0}
-LIVE_FRESH = 2.0
-_listeners: list = []
-_releasers: list = []
+FRAME_SIZE = (640, 360)
+WARMUP = 5
+LINGER = 4.0
+RETRY = 3.0
+FRESH = 0.5
 
 
-def _gestures():
-    if not _service["looked"]:
-        _service["looked"] = True
-        try:
-            from core.gesture_service import GestureService
-            _service["ref"] = next((o for o in gc.get_objects() if isinstance(o, GestureService)), None)
-        except Exception:
-            _service["ref"] = None
-    return _service["ref"]
+def _index() -> int:
+    try:
+        from memory.config_manager import load_api_keys
+
+        return int(load_api_keys().get("camera_index", 0))
+    except Exception:
+        return 0
 
 
-def subscribe(fn) -> None:
-    if fn not in _listeners:
-        _listeners.append(fn)
+class _Hub:
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._needs: dict[str, float] = {}
+        self._thread: threading.Thread | None = None
+        self._frame = None
+        self._seq = 0
+        self._at = 0.0
+        self._fails = 0
+        self.error = ""
 
+    def need(self, name: str, fps: float) -> None:
+        with self._cond:
+            self._needs[name] = max(0.5, float(fps))
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, daemon=True, name="camera")
+                self._thread.start()
+            self._cond.notify_all()
 
-def on_borrow(fn) -> None:
-    if fn not in _releasers:
-        _releasers.append(fn)
+    def drop(self, name: str) -> None:
+        with self._cond:
+            if self._needs.pop(name, None) is not None:
+                self._cond.notify_all()
 
+    def mark(self, fresh: float = FRESH) -> int:
+        with self._cond:
+            if self._frame is not None and time.monotonic() - self._at < fresh:
+                return self._seq - 1
+            return self._seq
 
-def release_others() -> None:
-    for fn in list(_releasers):
-        try:
-            fn()
-        except Exception as e:
-            print(f"[Camera] release: {e}")
+    def latest(self, after: int, timeout: float) -> tuple[int, object]:
+        end = time.monotonic() + timeout
+        with self._cond:
+            fails = self._fails
+            while self._seq <= after and self._fails == fails:
+                left = end - time.monotonic()
+                if left <= 0:
+                    break
+                self._cond.wait(left)
+            if self._seq > after:
+                return self._seq, self._frame
+            return after, None
 
+    def _fps(self) -> float:
+        return max(self._needs.values(), default=0.0)
 
-@contextmanager
-def borrowed():
-    import cv2
+    def _open(self):
+        import cv2
 
-    with _lock:
-        release_others()
-        svc = _gestures()
-        if svc is not None:
-            svc.pause()
-            time.sleep(0.6)
         backend = cv2.CAP_DSHOW if hasattr(cv2, "CAP_DSHOW") else cv2.CAP_ANY
-        cam = cv2.VideoCapture(CAMERA_INDEX, backend)
-        try:
-            if not cam.isOpened():
-                raise RuntimeError("the PC webcam is not available")
-            for _ in range(6):
-                cam.read()
-            yield cam
-        finally:
+        cam = cv2.VideoCapture(_index(), backend)
+        if not cam.isOpened():
             cam.release()
-            if svc is not None:
-                svc.resume()
+            return None
+        cam.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_SIZE[0])
+        cam.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_SIZE[1])
+        cam.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        for _ in range(WARMUP):
+            cam.read()
+        return cam
 
+    def _fail(self, why: str) -> None:
+        with self._cond:
+            self.error = why
+            self._fails += 1
+            self._cond.notify_all()
 
-def publish(frame) -> None:
-    _live["frame"], _live["at"] = frame, time.monotonic()
-    for fn in list(_listeners):
+    def _publish(self, frame) -> None:
+        with self._cond:
+            self._frame, self._at = frame, time.monotonic()
+            self._seq += 1
+            self.error = ""
+            self._cond.notify_all()
+
+    def _run(self) -> None:
+        cam = None
+        idle = None
         try:
-            fn(frame)
-        except Exception as e:
-            print(f"[Camera] listener: {e}")
+            while True:
+                with self._cond:
+                    fps = self._fps()
+                    if fps <= 0 and cam is not None:
+                        now = time.monotonic()
+                        idle = idle or now
+                        if now - idle < LINGER:
+                            self._cond.wait(LINGER - (now - idle))
+                            continue
+                if fps <= 0:
+                    if cam is not None:
+                        cam.release()
+                        cam = None
+                    with self._cond:
+                        if self._fps() <= 0:
+                            self._thread = None
+                            return
+                    continue
+                idle = None
+                if cam is None:
+                    cam = self._open()
+                    if cam is None:
+                        self._fail("the PC webcam is not available")
+                        with self._cond:
+                            self._cond.wait(RETRY)
+                        continue
+                tick = time.monotonic()
+                ok, frame = cam.read()
+                if not ok or frame is None:
+                    cam.release()
+                    cam = None
+                    self._fail("the webcam gave no picture")
+                    time.sleep(1.0)
+                    continue
+                self._publish(frame)
+                spare = 1.0 / fps - (time.monotonic() - tick)
+                if spare > 0:
+                    with self._cond:
+                        self._cond.wait(spare)
+        finally:
+            if cam is not None:
+                cam.release()
+            with self._cond:
+                if self._thread is threading.current_thread():
+                    self._thread = None
 
 
-def _streamed():
-    if _live["frame"] is not None and time.monotonic() - _live["at"] < LIVE_FRESH:
-        return _live["frame"]
-    return None
+HUB = _Hub()
+
+
+def need(name: str, fps: float = 15.0) -> None:
+    HUB.need(name, fps)
+
+
+def drop(name: str) -> None:
+    HUB.drop(name)
+
+
+def mark(fresh: float = FRESH) -> int:
+    return HUB.mark(fresh)
+
+
+def latest(after: int = 0, timeout: float = 5.0):
+    return HUB.latest(after, timeout)
+
+
+def error() -> str:
+    return HUB.error
 
 
 def frames(count: int = 1, gap: float = 0.15) -> list:
-    if _streamed() is not None:
-        out = []
-        for i in range(count):
-            out.append(_streamed().copy())
-            if i + 1 < count:
-                time.sleep(gap)
-        return out
+    name = f"snapshot-{threading.get_ident()}"
+    need(name, 15.0)
     out = []
-    with borrowed() as cam:
+    try:
+        seq = mark()
         for i in range(count):
-            ok, frame = cam.read()
-            if ok:
-                out.append(frame)
+            seq, frame = latest(seq, 8.0)
+            if frame is None:
+                break
+            out.append(frame.copy())
             if i + 1 < count:
                 time.sleep(gap)
+    finally:
+        drop(name)
     if not out:
-        raise RuntimeError("the webcam gave no picture")
+        raise RuntimeError(error() or "the webcam gave no picture")
     return out
 
 

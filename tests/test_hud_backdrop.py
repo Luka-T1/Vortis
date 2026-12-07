@@ -7,57 +7,17 @@ from core.hud_state import STATE
 web_hud = pytest.importorskip("gui.web_hud")
 
 
-class _Cam:
-    def __init__(self):
-        self.released = False
-
-    def read(self):
-        return True, "frame"
-
-    def isOpened(self):
-        return True
-
-    def release(self):
-        self.released = True
-
-
-class _Sink:
-    def __init__(self, on):
-        self.on = on
-        self.frame = None
-        self.at = 0.0
-
-
 def test_default_backdrop_is_off():
     from core.hud_state import HudState
 
     assert HudState().get("camera_backdrop") is False
 
 
-def test_tee_feeds_the_backdrop_only_while_on():
-    from core import webcam
+def test_hud_page_never_opens_the_camera_itself():
+    from pathlib import Path
 
-    sink = web_hud.Backdrop()
-    webcam.subscribe(sink.take)
-    try:
-        cam = web_hud._TeeCam(_Cam(), sink)
-        assert cam.read() == (True, "frame")
-        assert sink.frame is None
-        sink.on = True
-        before = time.monotonic()
-        assert cam.read() == (True, "frame")
-        assert sink.frame == "frame"
-        assert sink.at >= before
-    finally:
-        webcam._listeners.remove(sink.take)
-
-
-def test_tee_delegates_to_the_camera():
-    inner = _Cam()
-    cam = web_hud._TeeCam(inner, _Sink(True))
-    assert cam.isOpened()
-    cam.release()
-    assert inner.released
+    page = (Path(web_hud.__file__).parent / "web_hud" / "hud.html").read_text(encoding="utf-8")
+    assert "getUserMedia" not in page
 
 
 def test_camera_backdrop_toggles_and_sets():
