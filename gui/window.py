@@ -38,7 +38,6 @@ from gui.theme import (
     APP_PROTOCOL,
     APP_VERSION,
     C,
-    CONFIG_DIR,
     DEFAULT_UI_COLOR,
     HAVE_VIDEO,
     QAudioOutput,
@@ -505,41 +504,26 @@ class MainWindow(QMainWindow):
         t.start()
 
     def _cam_loop(self) -> None:
+        from core import webcam
+
+        webcam.need("stream", 15.0)
         try:
             import cv2
 
-            from core import webcam
-            # Reuse camera index detected by screen_processor (cached in api_keys.json)
-            cam_idx = 0
-            try:
-                import json as _j
-                cfg = _j.loads((CONFIG_DIR / "api_keys.json").read_text())
-                cam_idx = int(cfg.get("camera_index", 0))
-            except Exception:
-                pass
-            try:
-                backend = cv2.CAP_DSHOW if _OS == "Windows" else cv2.CAP_ANY
-            except AttributeError:
-                backend = 0
-            webcam.release_others()
-            cap = cv2.VideoCapture(cam_idx, backend)
-            if not cap.isOpened():
-                cap = cv2.VideoCapture(0)
-            if not cap.isOpened():
-                return
-            # warm-up frames
-            for _ in range(5):
-                cap.read()
-            while not self._cam_stop.wait(0.033) and cap.isOpened():
-                ret, frame = cap.read()
-                if ret and frame is not None:
-                    webcam.publish(frame)
-                    _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 65])
+            seq = 0
+            while not self._cam_stop.is_set():
+                seq, frame = webcam.latest(seq, 1.0)
+                if frame is None:
+                    if webcam.error():
+                        break
+                    continue
+                ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 65])
+                if ok:
                     self._cam_frame_sig.emit(buf.tobytes())
-            cap.release()
         except Exception as e:
             print(f"[Camera] Stream error: {e}")
         finally:
+            webcam.drop("stream")
             self._cam_stream_sig.emit(False)
 
     def stop_camera_stream(self) -> None:
