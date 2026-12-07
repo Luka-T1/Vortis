@@ -579,6 +579,17 @@ class _ReconnectSignal(Exception):
         self.keep_context = keep_context
 
 
+_GOAWAY_MARGIN = 3.0
+_GOAWAY_QUIET = 1.5
+
+
+def _seconds(text, default: float) -> float:
+    try:
+        return float(str(text).strip().rstrip("s"))
+    except (TypeError, ValueError):
+        return default
+
+
 def _is_reconnect_signal(exc: BaseException) -> bool:
     """True if `exc` is a _ReconnectSignal, or a(n) (Base)ExceptionGroup that
     wraps one — TaskGroup bundles child exceptions into a group."""
@@ -647,6 +658,7 @@ class JarvisLive:
         # None means nothing is outstanding. Armed by the send sites, cleared by
         # the first frame of ANY response, watched by _watch_stall().
         self._rx_deadline          = None
+        self._goaway_by            = None
         # Transcript-driven mouth shapes for the avatar. Fed from the receive
         # loop as words arrive, drained by the playback loop against the audio.
         self._visemes              = VisemeStream()
@@ -1518,6 +1530,24 @@ class JarvisLive:
                 loop._executor_shutdown_called = False
             loop.set_default_executor(
                 ThreadPoolExecutor(max_workers=32, thread_name_prefix="jarvis"))
+
+    def _between_turns(self) -> bool:
+        with self._speaking_lock:
+            speaking = self._is_speaking
+        return (not speaking
+                and self.audio_in_queue is not None and self.audio_in_queue.empty()
+                and self._tool_job is None
+                and self._rx_deadline is None
+                and time.monotonic() - self._last_reply_at > _GOAWAY_QUIET)
+
+    async def _watch_goaway(self):
+        while True:
+            await asyncio.sleep(0.2)
+            by = self._goaway_by
+            if by is None:
+                continue
+            if time.monotonic() >= by or self._between_turns():
+                raise _ReconnectSignal(keep_context=True)
 
     async def _watch_reconnect(self):
         """Session-scoped task: when a voluntary reconnect is requested, raise a
@@ -2435,9 +2465,11 @@ class JarvisLive:
                                 print("[JARVIS] 🔗 Session resumption armed")
                             self._resume_handle = _sru.new_handle
 
-                    if getattr(response, "go_away", None) is not None:
-                        print("[JARVIS] 🔁 Server asked to reconnect — resuming the session")
-                        raise _ReconnectSignal(keep_context=True)
+                    if getattr(response, "go_away", None) is not None and self._goaway_by is None:
+                        left = _seconds(getattr(response.go_away, "time_left", None), 10.0)
+                        self._goaway_by = time.monotonic() + max(0.0, left - _GOAWAY_MARGIN)
+                        print(f"[JARVIS] 🔁 Server asked to reconnect within {left:.0f}s — "
+                              f"resuming once the current reply has finished")
 
                     if response.data:
                         self._last_reply_at = time.monotonic()
@@ -3300,6 +3332,7 @@ class JarvisLive:
                     self.out_queue        = asyncio.Queue(maxsize=200)
                     self._turn_done_event = asyncio.Event()
                     self._rx_deadline     = None
+                    self._goaway_by       = None
 
                     # Reset transient state that must not carry over from a previous session
                     self._pending_vision       = None
@@ -3371,6 +3404,7 @@ class JarvisLive:
 
                     self._reconnect_event.clear()  # ignore requests from before this session
                     tg.create_task(self._watch_reconnect())
+                    tg.create_task(self._watch_goaway())
                     tg.create_task(self._watch_stall())
                     tg.create_task(self._send_realtime())
                     tg.create_task(self._listen_audio())
