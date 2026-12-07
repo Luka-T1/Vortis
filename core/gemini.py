@@ -200,6 +200,14 @@ LIVE_MODELS = (
     "models/gemini-2.5-flash-native-audio-preview-12-2025",
 )
 
+def speaks_locale(model: str) -> bool:
+    return "native-audio" not in str(model)
+
+
+def realtime_text(model: str) -> bool:
+    return "native-audio" not in str(model)
+
+
 # The Live model to use for one-shot calls. main.py owns the real one; this is
 # only the fallback for when this module is imported without it (tests).
 _LIVE_FALLBACK = "models/gemini-3.1-flash-live-preview"

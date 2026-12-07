@@ -1377,7 +1377,7 @@ class JarvisLive:
         session = self.session
         if session is None:
             raise RuntimeError("no live session")
-        if "gemini-3" in str(LIVE_MODEL):
+        if _gemini.realtime_text(LIVE_MODEL):
             await session.send_realtime_input(text=text)
             self._arm_stall()
         else:
@@ -1753,37 +1753,36 @@ class JarvisLive:
         )
 
         # Identity injection — overrides any hardcoded name in prompt.txt
-        # Address form is a property of the language being spoken, so it is
-        # stated as a principle rather than a two-language lookup — the model
-        # already knows the respectful register of whatever language it is in.
         _addr = (f"ADDRESS: Always call the user '{_user_name}'."
                  if _user_name
-                 else 'ADDRESS: Address the user with the ordinary respectful form '
-                      'for a superior in the language you are currently speaking — '
-                      '"sir" in English, its everyday equivalent in any other '
-                      'language. Never an archaic or aristocratic form, and never '
-                      'the form from a different language than the one you are '
-                      'speaking in this sentence.')
+                 else 'ADDRESS: Always call the user "ser", in Serbian and in every other '
+                      'language ("sir" only when speaking English). Never "gospodine", '
+                      '"gospodaru", "šefe" or any other form.')
         from core import session_rules as _session_rules
         _sess_lang = _session_rules.language()
-        if _sess_lang and _sess_lang.lower() not in ("english", "en"):
+        if _session_rules.is_serbian(_sess_lang):
+            _voice_line = ("VOICE: Speak only Serbian, with natural Belgrade pronunciation, calm, dry "
+                           "and composed, like the film J.A.R.V.I.S. " + _session_rules.SERBIAN_RULES +
+                           " Every answer, summary and result you pass on is in Serbian, whatever "
+                           "language a tool returns. If the user speaks Croatian, Bosnian or "
+                           "Montenegrin, that is still Serbian to you: answer in Serbian. Keep replies "
+                           "short. Switch language only when the user asks to work in another language "
+                           "this session: then call session_rules with action language.")
+        elif _sess_lang.lower() not in ("english", "en"):
             _voice_line = (f"VOICE: The user chose {_sess_lang} for this session. Speak only {_sess_lang}, "
                            f"with natural native pronunciation, calm and composed. Every answer, "
                            f"summary and result you pass on is in {_sess_lang}, whatever language a "
                            f"tool returns. Keep replies short.")
         else:
             _voice_line = ("VOICE: Speak only English, in a calm, dry, refined British accent (Received "
-                           "Pronunciation), like the film J.A.R.V.I.S. Keep replies short and composed. "
-                           "If the user speaks another language, understand it and still answer in "
-                           "English, unless the user asks to work in another language this session: then "
-                           "call session_rules with action language.")
+                           "Pronunciation), like the film J.A.R.V.I.S. Keep replies short and composed.")
         identity_ctx = (
             f"[IDENTITY]\n"
             f"Your name is {self._asst_name}. "
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n"
             f"{_voice_line}\n"
-            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects such as AID to dev_assist; 'what can you do' to capabilities. Say numbers, dates, times and units the way a British speaker reads them aloud: 'the twenty-fifth of November', 'half past three', 'three point five millimetres', 'one thousand two hundred euros'; never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST: answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
+            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects such as AID to dev_assist; 'what can you do' to capabilities. Say numbers, dates, times and units in words, the way a native speaker of the language you are speaking reads them aloud (in Serbian: 'dvadeset petog novembra', 'pola četiri', 'tri zapeta pet milimetara', 'hiljadu dvesta evra'); never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST: answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
         )
 
         # Everything the model is told about *itself* is derived here, not
@@ -1840,10 +1839,13 @@ class JarvisLive:
             parts.append(mem_str)
         parts.append(sys_prompt)
 
+        _speech_code = _session_rules.speech_code(_sess_lang) if _gemini.speaks_locale(LIVE_MODEL) else ""
         cfg = dict(
             response_modalities=["AUDIO"],
             output_audio_transcription={},
-            input_audio_transcription={},
+            input_audio_transcription=(
+                types.AudioTranscriptionConfig(language_codes=[_speech_code]) if _speech_code else {}
+            ),
             system_instruction="\n".join(parts),
             # strip_meta drops this project's own `tier` / `brief` keys, which
             # exist for the local-engine tool budget and are not part of the
@@ -1869,6 +1871,7 @@ class JarvisLive:
                 sliding_window=types.SlidingWindow(),
             ),
             speech_config=types.SpeechConfig(
+                language_code=_speech_code or None,
                 voice_config=types.VoiceConfig(
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(
                         voice_name=get_voice()
