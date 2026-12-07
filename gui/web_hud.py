@@ -201,6 +201,7 @@ class Backdrop:
     def __init__(self):
         self.emit = None
         self._started = False
+        self.paused = False
 
     def install(self, emit) -> None:
         self.emit = emit
@@ -238,7 +239,7 @@ class Backdrop:
         seq = 0
         idled = False
         while True:
-            on = bool(STATE.get("camera_backdrop"))
+            on = bool(STATE.get("camera_backdrop")) and not self.paused
             if on != was:
                 was = on
                 idled = False
@@ -266,6 +267,37 @@ class Backdrop:
 
 
 BACKDROP = Backdrop()
+
+
+class Cover(QObject):
+    PERIOD_MS = 400
+
+    def __init__(self, view):
+        super().__init__(view)
+        from PyQt6.QtGui import QGuiApplication
+
+        self.view = view
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.check)
+        self.timer.start(self.PERIOD_MS)
+        QGuiApplication.instance().focusWindowChanged.connect(lambda _w: self.check())
+
+    def check(self) -> None:
+        from core import occlusion
+
+        view = self.view
+        win = view.window()
+        if not view.isVisible() or win.isMinimized():
+            return
+        try:
+            seen = not occlusion.covered(int(win.winId()))
+        except Exception as e:
+            print(f"[HUD] occlusion check: {e}")
+            seen = True
+        page = view.page()
+        if page.isVisible() != seen:
+            page.setVisible(seen)
+        BACKDROP.paused = not seen
 INTRO_MS = 3500
 
 
@@ -589,6 +621,7 @@ def attach(win) -> bool:
     fast.timeout.connect(bridge.push)
     fast.start(50)
     win._web_timers = (slow, fast)
+    win._web_cover = Cover(view)
     feeder.tick()
     QTimer.singleShot(INTRO_MS, enter_home)
     from core import approval
