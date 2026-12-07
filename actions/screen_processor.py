@@ -9,18 +9,12 @@ main Gemini Live session; there is no separate vision session here.
 from __future__ import annotations
 
 import io
-import json
-import sys
-from pathlib import Path
-
-import numpy as np
 
 from core.lazyimport import LazyModule, installed
 
 # OpenCV is 224 ms and is only ever touched by the webcam path — see
 # core/lazyimport.py. Screen capture, which is what this action does on almost
-# every call, never reaches it. numpy above stays eager: main.py already
-# imports it for audio, so it is in memory before this file is read.
+# every call, never reaches it.
 _CV2 = installed("cv2")
 
 cv2 = LazyModule("cv2")
@@ -37,36 +31,6 @@ try:
     _PIL = True
 except ImportError:
     _PIL = False
-
-
-def _base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
-
-
-_BASE        = _base_dir()
-_CONFIG_PATH = _BASE / "config" / "api_keys.json"
-
-
-def _load_config() -> dict:
-    try:
-        return json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
-
-
-def _save_config_key(key: str, value) -> None:
-    try:
-        cfg = _load_config()
-        cfg[key] = value
-        _CONFIG_PATH.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
-    except Exception as e:
-        print(f"[Vision] ⚠️  Could not save config key '{key}': {e}")
-
-
-def _get_os() -> str:
-    return _load_config().get("os_system", "windows").lower()
 
 
 _IMG_MAX_W = 1280
@@ -112,58 +76,6 @@ def _capture_screen() -> tuple[bytes, str]:
             raise RuntimeError("the screen could not be checked for private information") from e
 
     return _compress(png, "PNG")
-
-
-def _cv2_backend() -> int:
-    """Return the best OpenCV camera backend for the current OS."""
-    if not _CV2:
-        return 0
-    os_name = _get_os()
-    if os_name == "windows":
-        return cv2.CAP_DSHOW
-    if os_name == "mac":
-        return cv2.CAP_AVFOUNDATION
-    return cv2.CAP_ANY
-
-
-def _probe_camera(index: int, backend: int, warmup: int = 5) -> bool:
-
-    if not _CV2:
-        return False
-    cap = cv2.VideoCapture(index, backend)
-    if not cap.isOpened():
-        cap.release()
-        return False
-    for _ in range(warmup):
-        cap.read()
-    ret, frame = cap.read()
-    cap.release()
-    if not ret or frame is None:
-        return False
-    return bool(np.mean(frame) > 8)
-
-
-def _detect_camera_index() -> int:
-
-    backend = _cv2_backend()
-    print("[Vision] 🔍 Auto-detecting camera...")
-    for idx in range(6):
-        if _probe_camera(idx, backend):
-            print(f"[Vision] ✅ Camera found at index {idx}")
-            _save_config_key("camera_index", idx)
-            return idx
-        print(f"[Vision] ⚠️  Camera index {idx}: no usable frame")
-
-    print("[Vision] ⚠️  No camera found — defaulting to index 0")
-    _save_config_key("camera_index", 0)
-    return 0
-
-
-def _get_camera_index() -> int:
-    cfg = _load_config()
-    if "camera_index" in cfg:
-        return int(cfg["camera_index"])
-    return _detect_camera_index()
 
 
 def _capture_camera() -> tuple[bytes, str]:
