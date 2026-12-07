@@ -55,7 +55,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             if not lang:
                 return "Which language?"
             sr.set_language(lang)
-            return f"From now on speak {sr.language() or 'English'} for this session."
+            return f"From now on speak {sr.language()} for this session."
         if action == "list":
             st = sr.state()
             if not st["rules"] and not st["language"] and not st["quiet"]:
