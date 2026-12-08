@@ -500,7 +500,13 @@ class SystemBuilder:
             tools = []
         tools += [
             all_tools[n]
-            for n in [*plugin_tool_names, "show_on_screen", "simulate", "study_cards"]
+            for n in [
+                *plugin_tool_names,
+                "show_on_screen",
+                "simulate",
+                "study_cards",
+                "session_rules",
+            ]
             if n in all_tools and n not in (tool_names or [])
         ]
 
