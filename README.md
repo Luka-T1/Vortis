@@ -1,0 +1,113 @@
+# Vortis
+
+Vortis is a local-first desktop assistant with a camera-driven HUD. It listens, speaks, sees the screen, follows hand gestures from your webcam and operates the computer on your behalf. The assistant runs on your machine, keeps its memory in local files and lets you choose which speech, language-model and voice providers it talks to, including fully local ones.
+
+It runs on Windows, macOS and Linux. The Windows build has the most features (global hotkey, tray autostart, Autodesk Inventor control).
+
+## Features
+
+- **Voice.** Streaming voice conversation with a wake word, mute and sleep commands, and a configurable speech-to-text and text-to-speech engine (cloud or local).
+- **Reactor HUD.** A web-based heads-up display inside the app window showing assistant state, system load, models, events, devices and tasks. The same HUD can be opened on a TV or a phone over the local network.
+- **Hand gestures.** The webcam is tracked with MediaPipe. Gestures drive the HUD, the desktop (air mouse, scrolling, dragging) and 3D modelling. A radial "revolver" menu opens on a held pinch and offers context-sensitive actions for the foreground app.
+- **Providers.** Gemini Live for native audio, OpenAI-compatible endpoints, Ollama and other local servers, DeepSeek, a Claude account, Whisper for local speech recognition and Piper or system voices for local speech. Requests go to the cheapest suitable model first and escalate only for hard tasks.
+- **Plugins and actions.** Around forty plugins and a set of computer-control actions: files, browser, windows and settings, reminders and routines, documents and spreadsheets, charts, study mode, a morning brief and a hackathon radar that scores open hackathons against your project profile.
+- **Background tasks.** Long research and drafting jobs run as checkpointed background agents that survive restarts and produce cited Markdown reports.
+- **Specialists.** Domain specialists defined as Markdown files in `specialists/` (engineering, software, maths, business and more) that can be combined into a team for multi-step goals.
+- **Privacy controls.** Screens are blurred before they are sent to a model when sensitive windows are open, destructive actions need confirmation, and content from outside (web pages, mail) is marked as untrusted.
+
+See [VORTIS.md](VORTIS.md) for the feature guide (HUD, gestures, revolver, Inventor, models, team mode).
+
+## Requirements
+
+- Python 3.11, 3.12 or 3.13
+- A microphone and speakers for voice interaction; a webcam for hand gestures
+- Windows 10/11, macOS or Linux (on Linux use an X11 session; Wayland does not allow synthetic input or screen capture)
+- An API key for the engine you choose. A fully local setup (Whisper, Ollama, Piper or system voice) needs no key and no account.
+- No GPU is required.
+
+## Install and run
+
+On Windows, from the project folder:
+
+```
+Vortis.cmd
+```
+
+or
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\install-vortis.ps1
+```
+
+The script creates a `.venv`, installs `requirements.txt`, and adds a desktop and Start menu shortcut, a global `Ctrl+Alt+J` hotkey and optional autostart. `scripts\install-vortis.ps1 -Uninstall` removes them again.
+
+On any platform you can install and start it by hand:
+
+```
+python setup.py        # installs the dependencies for your operating system
+python main.py
+```
+
+`pip install -r requirements.txt` also works. Optional components (wake word, local speech recognition, local voice) are installed from the settings panel inside the app.
+
+## Configuration
+
+Settings are stored under `config/` and `~/.vortis/`. API keys and provider credentials go in `config/api_keys.json`, which is created on first run and is listed in `.gitignore`. Never commit it. Keys for the optional model cascade go in `~/.vortis/cloud-keys.env`.
+
+Minimal example:
+
+```json
+{
+  "gemini_api_key": "YOUR_KEY",
+  "cascade": {
+    "order": ["gemini", "deepseek", "ollama"],
+    "claude": "hard"
+  }
+}
+```
+
+Engines, voices, languages and the wake word are chosen in the app under the settings panel (ENGINE & PROVIDERS, WAKE WORD). The default assistant language is English; say "let's work in Serbian" (or any other language) to change it for a session.
+
+## Your data
+
+Everything stays on your machine unless you choose a hosted provider. There is no Vortis server and no telemetry.
+
+| What | Where |
+|---|---|
+| API keys and provider credentials (plaintext) | `config/api_keys.json` |
+| Dashboard TLS certificate and key | `config/certs/` |
+| What the assistant remembers | `memory/long_term.json` |
+| Background tasks and checkpoints | `memory/tasks/` |
+| Task reports | `reports/` |
+| Routines and quiet hours | `memory/routines.json` |
+
+All of these are ignored by git. If you ever commit a key, revoke it; deleting the file in a later commit does not remove it from history.
+
+## Testing
+
+```
+python -m pytest -q
+```
+
+The suite runs without a microphone, camera or network access. Add `-x` to stop at the first failure.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `main.py`, `ui.py` | Application entry point and Qt window |
+| `core/` | Voice session, routing, memory, gestures, HUD state, task engine |
+| `gui/` | Qt widgets and the web HUD (`gui/web_hud/`) |
+| `providers/` | Speech, language-model and voice provider adapters |
+| `plugins/`, `actions/` | Tools the assistant can call |
+| `specialists/`, `agents/` | Specialist and background-agent definitions |
+| `dashboard/` | Phone and TV dashboard server |
+| `tests/` | pytest suite |
+
+Contributor rules for code changes are in [AGENTS.md](AGENTS.md).
+
+## License
+
+Vortis is based on Mark LVII by FatihMakes and is licensed under CC BY-NC 4.0 (non-commercial use only). `core/face_model.obj` comes from MediaPipe (Apache 2.0).
+
+See [LICENSE](LICENSE) and [NOTICE](NOTICE).
