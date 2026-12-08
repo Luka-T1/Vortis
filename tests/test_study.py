@@ -6,15 +6,15 @@ from core import study
 from plugins import study as plugin
 
 LESSON = {
-    "title": "Pamćenje",
+    "title": "Memory",
     "steps": [
-        {"title": "Tok informacija", "text": "Informacija ide od čula do memorije.", "say": "Krenimo od toka.",
-         "check": "Šta je prvo?", "visual": {"kind": "diagram", "title": "Tok",
-                                             "nodes": ["Čula", "Kratkoročna", "Dugoročna"],
-                                             "edges": [["Čula", "Kratkoročna"], ["Kratkoročna", "Dugoročna", "ponavljanje"]]}},
-        {"title": "Izohipse", "text": "Krive istog nivoa.", "say": "Pogledaj krive.", "check": "Gde je vrh?",
+        {"title": "Information flow", "text": "Information flows from the senses to memory.", "say": "Let us start with the flow.",
+         "check": "What comes first?", "visual": {"kind": "diagram", "title": "Flow",
+                                             "nodes": ["Senses", "Short-term", "Long-term"],
+                                             "edges": [["Senses", "Short-term"], ["Short-term", "Long-term", "rehearsal"]]}},
+        {"title": "Contours", "text": "Curves of equal level.", "say": "Look at the curves.", "check": "Where is the peak?",
          "visual": {"kind": "function", "expressions": "x^2 + y^2", "x_from": -3, "x_to": 3}},
-        {"title": "Bez slike", "text": "Rezime.", "say": "Rezime.", "check": "", "visual": {"kind": "none"}},
+        {"title": "No picture", "text": "Summary.", "say": "Summary.", "check": "", "visual": {"kind": "none"}},
     ],
 }
 
@@ -41,13 +41,13 @@ def _reset():
 
 
 def test_lesson_is_parsed_and_each_visual_is_drawn():
-    lesson = study.make("pamćenje", ask=lambda s, p: json.dumps(LESSON))
-    assert [s["title"] for s in lesson["steps"]] == ["Tok informacija", "Izohipse", "Bez slike"]
+    lesson = study.make("memory", ask=lambda s, p: json.dumps(LESSON))
+    assert [s["title"] for s in lesson["steps"]] == ["Information flow", "Contours", "No picture"]
     study.set_lesson(lesson)
     p = Player()
     out = study.show(p)
     assert out.startswith("Step 1 of 3") and p.images[-1].endswith(".gif")
-    assert "Šta je prvo?" in p.panels[-1][1]
+    assert "What comes first?" in p.panels[-1][1]
     assert plugin.run({"action": "next"}, p).startswith("Step 2 of 3")
     assert p.images[-1].endswith(".png")
     plugin.run({"action": "next"}, p)

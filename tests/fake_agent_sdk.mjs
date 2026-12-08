@@ -28,22 +28,22 @@ export function query({ prompt, options }) {
       record.models.push(model);
       save();
       const server = options.mcpServers.mark;
-      if (text.includes("otvori")) {
+      if (text.includes("open")) {
         await rpc(server, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
         const listed = await rpc(server, { jsonrpc: "2.0", id: 2, method: "tools/list" });
         record.tools = listed.result.tools.map((t) => t.name);
         save();
         yield start;
-        yield delta("Otvaram. ");
+        yield delta("Opening. ");
         const call = await rpc(server, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "open_app", arguments: { app_name: "Notepad" } } });
         const got = call.result.content[0].text;
         yield start;
-        yield delta(`Rezultat: ${got}.`);
+        yield delta(`Result: ${got}.`);
         yield { type: "result", subtype: "success", is_error: false, result: "" };
       } else {
         yield start;
-        yield delta("Zdravo, ");
-        yield delta("Luka.");
+        yield delta("Hello, ");
+        yield delta("there.");
         yield { type: "result", subtype: "success", is_error: false, result: "" };
       }
     }
