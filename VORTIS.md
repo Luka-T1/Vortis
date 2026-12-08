@@ -1,82 +1,82 @@
-# Vortis (Mark LIX)
+# Vortis feature guide
 
-Vortis je nadogradnja Mark LVII: reaktor HUD „Haos jezgro“, upravljanje rukama, Inventor bez miša i dnevni radar hakatona za AID.
+Vortis is an extension of Mark LVII: the "Chaos core" reactor HUD, hand-gesture control, mouse-free Inventor modelling and a daily hackathon radar.
 
-## Instalacija i pokretanje
+## Install and launch
 
-Jednom, iz foldera projekta:
+Once, from the project folder:
 
 ```
 Vortis.cmd
 ```
 
-ili `powershell -ExecutionPolicy Bypass -File scripts\install-vortis.ps1`. Skripta pravi `.venv`, instalira zavisnosti, prečice i autostart.
+or `powershell -ExecutionPolicy Bypass -File scripts\install-vortis.ps1`. The script creates `.venv`, installs the dependencies, shortcuts and autostart.
 
-Posle toga Vortis se pokreće na bilo koji od ovih načina:
+After that, Vortis can be started in any of these ways:
 
-| Način | Šta radi |
+| Way | What it does |
 |---|---|
-| `Ctrl+Alt+J` | bilo gde u Windowsu: otvara Vortis ili ga vraća u prvi plan i budi |
-| `Win+R` → `vortis` | isto, a radi i u svakom terminalu |
-| ikonica Vortis | radna površina i Start meni |
-| prijava u Windows | Vortis se pali skriven u tray-u i čeka reč za buđenje |
+| `Ctrl+Alt+J` | anywhere in Windows: opens Vortis, or brings it to the front and wakes it |
+| `Win+R` then `vortis` | the same, and it works from any terminal too |
+| Vortis icon | desktop and Start menu |
+| Windows sign-in | Vortis starts hidden in the tray and waits for the wake word |
 
-Uvek radi samo jedna kopija; svako sledeće pokretanje samo prikaže prozor. `vortis --quit` gasi Vortis, `scripts\install-vortis.ps1 -Uninstall` uklanja prečice i autostart.
+Only one copy runs at a time; every later launch just shows the window. `vortis --quit` shuts Vortis down, `scripts\install-vortis.ps1 -Uninstall` removes the shortcuts and autostart.
 
 ## HUD
 
-Početni ekran je reaktor HUD (`gui/web_hud/hud.html`) u prozoru aplikacije. Pokazuje stanje (slušam, razmišljam, govorim, spavam), opterećenje po jezgru, mrežu, događaje, uređaje, modele, praćenje ruke i zadatke. Dok Vortis govori vrtlog ubrzava i jezgro pulsira grimizno.
+The home screen is the reactor HUD (`gui/web_hud/hud.html`) inside the app window. It shows the state (listening, thinking, speaking, asleep), per-core load, network, events, devices, models, hand tracking and tasks. While Vortis speaks, the vortex speeds up and the core pulses crimson.
 
-Držanje klika ili štipanje otvara revolver aplikacije koja je u prvom planu (vidi „Revolver“). Dvoklik na reaktor = slušaj.
+Holding a click or a pinch opens the revolver of the foreground app (see "Revolver"). Double-click the reactor to listen.
 
-Isti HUD je na mreži za TV i telefon: `http://<ip-računara>:8766/?k=<ključ>` (ključ je u `~/.vortis/hud_key`, a link se vidi iz menija „Telefon“). Za automatsko otvaranje na Fox Android TV-u uključi mrežno debagovanje na TV-u i u `config/api_keys.json` dodaj `"tv_adb": "<ip-tv-a>"`. Kamera i mikrofon TV-a se nikad ne koriste. `"hud_web": false` vraća stari ekran.
+The same HUD is available on the network for a TV and a phone: `http://<computer-ip>:8766/?k=<key>` (the key is in `~/.vortis/hud_key`, and the link is shown in the "Phone" menu). To open it automatically on a Fox Android TV, enable network debugging on the TV and add `"tv_adb": "<tv-ip>"` to `config/api_keys.json`. The TV's camera and microphone are never used. `"hud_web": false` brings back the old screen.
 
-## Ruke
+## Hands
 
-Kamera računara, MediaPipe, tri režima. Režim prati prozor u prvom planu (Inventor → Inventor, Vortis → HUD, ostalo → desktop), a glas ga zaključava: „ruke na Inventor“, „gestovi za desktop“, „vazdušni miš“, „gestovi automatski“. Glas uvek ima prednost nad gestom.
+Computer camera, MediaPipe, three modes. The mode follows the foreground window (Inventor selects Inventor, Vortis selects HUD, anything else selects desktop), and a voice command locks it: "hands on Inventor", "gestures for desktop", "air mouse", "gestures automatic". Voice always takes priority over a gesture.
 
-| Režim | Pokret |
+| Mode | Gestures |
 |---|---|
-| HUD | kažiprst vodi nišan, štipanje otvara meni, puštanje bira |
-| desktop | znak V pali vazdušni miš, kažiprst vodi kursor, štipanje je klik, držanje štipanja je prevlačenje |
-| Inventor | pesnica okreće model, štipanje pomera, dve ruke zumiraju, otvoren dlan = ceo model, V = izometrija |
+| HUD | the index finger steers the crosshair, a pinch opens the menu, releasing selects |
+| desktop | a V sign turns on the air mouse, the index finger moves the cursor, a pinch is a click, holding a pinch is a drag |
+| Inventor | a fist rotates the model, a pinch pans, two hands zoom, an open palm fits the whole model, V gives the isometric view |
 
-Gestovi su promenljivi u `~/.vortis/gestures.json`, a po režimu pod ključem `"modes"`, npr. `{"modes": {"inventor": {"swipe_up": "inventor_top"}}}`.
+Gestures can be changed in `~/.vortis/gestures.json`, per mode under the `"modes"` key, for example `{"modes": {"inventor": {"swipe_up": "inventor_top"}}}`.
 
 ## Revolver
 
-Držanje prsta (ili klika) otvara cilindar sa komorama oko prsta. Prst na komori izbacuje njene metke, puštanje na metku ga ispaljuje, puštanje u centru odustaje. Sadržaj zavisi od aplikacije u prvom planu (`core/revolver.py`). Meci samo navigiraju i podešavaju aplikaciju; nijedan ne pokreće, ne otvara i ne zatvara aplikaciju, to ide samo glasom, a `revolver.check()` to proverava.
+Holding a finger (or a click) opens a cylinder with chambers around the finger. Moving the finger onto a chamber pops out its bullets, releasing on a bullet fires it, and releasing in the centre cancels. The content depends on the foreground app (`core/revolver.py`). Bullets only navigate and adjust the app; none of them launches, opens or closes an application, which is voice-only, and `revolver.check()` verifies this.
 
-| Inventor | Meci |
+| Inventor | Bullets |
 |---|---|
-| VIEW | ISO, TOP (ptičja perspektiva), FRONT, RIGHT, FIT, SECTION (presek X/Y/Z, pomera se sa čipa) |
-| PLAN | DRAW, HOLE, POCKET, SLOT, BOSS: hologram prelazi u pogled odozgo sa mrežom, prst crta po gornjoj površini i to postaje rupa, džep, žleb ili ispust na tom mestu; LIGHTEN: olakšavajuće rupe kroz gornju površinu |
-| SHAPE | PULL, FILLET, CHAMFER, SHELL, MIRROR (preko YZ), PATTERN (kružni, 4) |
-| MEASURE | DIMS (kote na hologramu, uključene stalno), MEASURE (dve tačke), MASS (masa, zapremina, težište), MATERIAL (Al 7075-T6 → Ti-6Al-4V → CFRP → 4340), PARAMS, CHECK |
-| REF | IMAGE (najnovija slika iz Pictures/Downloads/Desktop kao podloga na gornjoj ravni, širine dela), PHOTO (slika papirne skice kamerom), TRACE (Vortis čita mere sa slike i čeka tvoje da), SNAP (mreža 0,5/1/5/10 mm) |
+| VIEW | ISO, TOP (bird's-eye), FRONT, RIGHT, FIT, SECTION (X/Y/Z cut, moved from the chip) |
+| PLAN | DRAW, HOLE, POCKET, SLOT, BOSS: the hologram switches to a top-down view with a grid, the finger draws on the top face and it becomes a hole, pocket, slot or boss at that spot; LIGHTEN: lightening holes through the top face |
+| SHAPE | PULL, FILLET, CHAMFER, SHELL, MIRROR (across YZ), PATTERN (circular, 4) |
+| MEASURE | DIMS (dimensions on the hologram, always on), MEASURE (two points), MASS (mass, volume, centre of gravity), MATERIAL (Al 7075-T6 → Ti-6Al-4V → CFRP → 4340), PARAMS, CHECK |
+| REF | IMAGE (the newest picture from Pictures/Downloads/Desktop as a backdrop on the top plane, at the part's width), PHOTO (photograph a paper sketch with the camera), TRACE (Vortis reads the dimensions from the picture and waits for your yes), SNAP (grid 0.5/1/5/10 mm) |
 | OUT | UNDO, REDO, SAVE, STEP, STL, STATUS |
 
-Mere predlaže Vortis (`core/inventor/sizes.py`): rupe na ISO prolazne mere M2–M20 ili niz burgija, zid, radijus i oborena ivica iz najmanje dimenzije dela, džep ostavlja dno, olakšavajuće rupe drže razmak od ivice i između rupa.
+Vortis proposes the sizes (`core/inventor/sizes.py`): holes at ISO clearance sizes M2-M20 or a drill series, wall, radius and chamfer taken from the part's smallest dimension, a pocket leaves a floor, and lightening holes keep their distance from the edge and from each other.
 
 ## Inventor
 
-Glasom, bez dodira Inventora (Inventor 2023, COM preko pywin32). Primeri: „novi deo“, „kutija 60 puta 40, visina 20“, „rupa prečnika 8 na sredini“, „zaobli vertikalne ivice 3 milimetra“, „ljuska 2 milimetra otvorena gore“, „kružni niz 6 komada“, „parametar zid 4“, „pogled spreda“, „izvezi STL“, „preslikaj preko YZ“, „materijal titanijum“, „kolika je masa“, „olakšaj deo“. Svaka komanda je jedan korak i jedan undo; Vortis posle svakog koraka pročita iz modela dimenzije, zapreminu, masu i broj karakteristika. Izvozi idu u `Dokumenti\Vortis\Inventor`.
+By voice, without touching Inventor (Inventor 2023, COM through pywin32). Examples: "new part", "box 60 by 40, height 20", "hole diameter 8 in the centre", "fillet the vertical edges 3 millimetres", "shell 2 millimetres open at the top", "circular pattern of 6", "parameter wall 4", "front view", "export STL", "mirror across YZ", "material titanium", "what is the mass", "lighten the part". Every command is one step and one undo; after each step Vortis reads the dimensions, volume, mass and feature count back from the model. Exports go to `Documents\Vortis\Inventor`.
 
-## Radar hakatona za AID
+## Hackathon radar
 
-Svako jutro u 07:00 (ili pri prvom pokretanju posle toga ako je računar bio ugašen) Vortis skenira Devpost i Devfolio, oceni svaki hakaton prema profilu AID-a i pokaže najbolje na HUD-u. Profil je `~/.vortis/aid_profile.md`: ključne reči sa težinama, lokacije i izuzeci, slobodno ga menjaj. Glasom: „koji hakaton odgovara AID-u“, „skeniraj hakatone“.
+Every morning at 07:00 (or on the first launch after that if the computer was off) Vortis scans Devpost and Devfolio, scores each hackathon against your project profile and shows the best on the HUD. The profile is `~/.vortis/hackathon_profile.md`: keywords with weights, locations and exclusions. Edit it freely. By voice: "which hackathon fits my project", "scan hackathons".
 
-## Specijalisti
+## Specialists
 
-U `specialists/*.md` je po jedan specijalista (mehanika i CAD, strukture i FEA, aero, termika, elektro, embedded, upravljanje i robotika, materijali, neuro, softver, matematika, fizika, biznis, tutor, berza). Svoje dodaješ kao `.md` u `~/.vortis/specialists/`, isti oblik zaglavlja; isto ime zamenjuje ugrađenog. Glasom: „pitaj aero specijalistu ...“, ili samo pitanje pa Vortis bira; „pitaj panel ...“ šalje pitanje dvojici do četvorici odjednom i spaja odgovore. Svaki broj se računa u Python-u (`core/pycalc.py`), odgovor ide na ekran i izgovara se. Bez Claude naloga odgovara lokalni model, uz napomenu.
+`specialists/*.md` holds one specialist each (mechanics and CAD, structures and FEA, aero, thermal, electrical, embedded, control and robotics, materials, neuro, software, maths, physics, business, tutor, markets). Add your own as a `.md` in `~/.vortis/specialists/` with the same header format; the same name replaces the built-in one. By voice: "ask the aero specialist ...", or just ask and Vortis picks one; "ask the panel ..." sends the question to two to four at once and merges the answers. Every number is computed in Python (`core/pycalc.py`), and the answer is shown on screen and spoken. Without a Claude account a local model answers, with a note saying so.
 
-U `specialists/agency/` su još 22 specijaliste prilagođena iz [agency-agents](https://github.com/msitarzewski/agency-agents) (MIT, licenca u istom folderu): višeagentski sistemi, AI inženjer, softverski arhitekta, pregled koda, brzi prototip, promptovi, RAG, treniranje sopstvenog modela, IoT, tehnička dokumentacija, DevOps, bezbednost, provera realnosti, statističar, pregled literature, finansijski analitičar, investicije, građevina, poslovna strategija, grantovi, MCP serveri, vođenje projekta.
+`specialists/agency/` holds 22 more specialists adapted from [agency-agents](https://github.com/msitarzewski/agency-agents) (MIT, licence in the same folder): multi-agent systems, AI engineer, software architect, code review, rapid prototype, prompts, RAG, training your own model, IoT, technical writing, DevOps, security, reality check, statistician, literature review, financial analyst, investment, civil engineering, business strategy, grants, MCP servers, project management.
 
-## Modeli
+## Models
 
-Svaki posao prvo ide najjeftinijem modelu koji odgovara: Gemini, pa DeepSeek, pa lokalni Ollama. Claude dolazi poslednji i samo za teške zadatke (analiza, dizajn, dokaz, poređenje), ili kad tražiš „deep“. Prazan odgovor ili poziv alata koji ne postoji odmah ide sledećem modelu; model koji vrati grešku odmara 45 s, a posle limita (429, kvota) 10 min. Na HUD-u panel MODELS pokazuje koji model trenutno radi i na čemu, a satelit MIND isto to ukratko.
+Every job goes first to the cheapest model that fits: Gemini, then DeepSeek, then local Ollama. Claude comes last and only for hard tasks (analysis, design, proofs, comparisons), or when you ask for "deep". An empty answer or a call to a tool that does not exist goes straight to the next model; a model that returns an error rests for 45 s, and after a rate limit (429, quota) for 10 min. On the HUD, the MODELS panel shows which model is working and on what, and the MIND satellite shows the same in brief.
 
-Ključevi idu u `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` i `MANUS_API_KEY=...`. Ollama koristi adresu i model iz postojećih podešavanja (`llm_url`, `llm_model`). Sve ostalo je opciono, u `config/api_keys.json`:
+Keys go in `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` and `MANUS_API_KEY=...`. Ollama uses the address and model from the existing settings (`llm_url`, `llm_model`). Everything else is optional, in `config/api_keys.json`:
 
 ```json
 "cascade": {
@@ -88,20 +88,20 @@ Ključevi idu u `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` i `MANUS_API_
 }
 ```
 
-`claude` može biti `hard` (podrazumevano), `always` (Claude spasava i lake zadatke kad svi jeftini padnu) ili `never`. Za teške korake DeepSeek koristi `strong_model`.
+`claude` can be `hard` (default), `always` (Claude rescues easy tasks too when all the cheap models fail) or `never`. For hard steps DeepSeek uses `strong_model`.
 
-## Tim
+## Team
 
-„Napravi tim za ...“ ili bilo koji cilj koji traži više oblasti: vođa podeli cilj na najviše šest koraka i svaki da odgovarajućem specijalisti. Koraci koji ne zavise jedan od drugog rade istovremeno (do tri), zavisni čekaju rezultat prethodnog. Recenzent proveri rad; slab korak se vraća jednom, na težem nivou i drugom modelu. Na kraju jedan spojen odgovor ide na ekran i izgovara se. Vođa ocenjuje svaki korak kao lak, srednji ili težak, pa laki i srednji ostaju na jeftinim modelima. „Stop team“ prekida.
+"Build a team for ..." or any goal that spans several fields: a lead splits the goal into at most six steps and gives each to the matching specialist. Steps that do not depend on each other run at the same time (up to three); dependent ones wait for the previous result. A reviewer checks the work; a weak step is sent back once, at a harder tier and on another model. In the end one merged answer is shown on screen and spoken. The lead rates each step as easy, medium or hard, so easy and medium steps stay on cheap models. "Stop team" cancels.
 
-Za duge poslove na internetu (široko istraživanje, izveštaj, mala aplikacija) postoji Manus: radi u svom oblaku, Vortis prati tok i pokaže rezultat kad završi. „Stop Manus“ prekida.
+For long jobs on the internet (broad research, a report, a small app) there is Manus: it runs in its own cloud, Vortis follows the progress and shows the result when it finishes. "Stop Manus" cancels.
 
-## Berza
+## Markets
 
-Specijalista za berzu koristi alate iz [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill) (MIT, licenca u `core/market/tools/LICENSE`): skener, vesti, ulaz, izlaz, simulacija od 10.000 ponavljanja, budžet, rizik, upozorenja, izveštaji o zaradi. Podaci su javni i besplatni, radni folder je `~/.vortis/trader/`.
+The markets specialist uses the tools from [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill) (MIT, licence in `core/market/tools/LICENSE`): scanner, news, entry, exit, a 10,000-run simulation, budget, risk, alerts, earnings reports. The data is public and free, and the working folder is `~/.vortis/trader/`.
 
-- Samo Alpaca **paper** nalog. Ključeve upiši u `~/.vortis/trader.env` kao `APCA_API_KEY_ID=...` i `APCA_API_SECRET_KEY=...`.
-- Granice u `~/.vortis/trader/config.json` (podrazumevano budžet 500 USD, najviše 10 USD gubitka po trgovini, 25 USD dnevno, 2 trgovine dnevno). Proverava ih kod, ne model.
-- Nalog ide tek posle provere rizika i tvog CONFIRM na HUD-u. „Stop trading“ odmah gasi trgovanje i otkazuje otvorene naloge.
-- Pravi novac je isključen u kodu.
-- Nije finansijski savet; simulacija nije predviđanje.
+- Alpaca **paper** account only. Put the keys in `~/.vortis/trader.env` as `APCA_API_KEY_ID=...` and `APCA_API_SECRET_KEY=...`.
+- Limits live in `~/.vortis/trader/config.json` (by default a 500 USD budget, at most 10 USD loss per trade, 25 USD per day, 2 trades per day). The code enforces them, not the model.
+- An order goes out only after the risk check and your CONFIRM on the HUD. "Stop trading" immediately halts trading and cancels open orders.
+- Real money is disabled in the code.
+- This is not financial advice; a simulation is not a prediction.
