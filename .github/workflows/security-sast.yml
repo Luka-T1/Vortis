@@ -53,7 +53,7 @@ jobs:
           tool: cargo-deny
 
       - name: Render the advisory policy
-        run: python scripts/security/audit_dependencies.py cargo-config --lockfile "${{ matrix.lockfile }}" --output "$RUNNER_TEMP/deny.toml"
+        run: python scripts/security/audit_dependencies.py cargo-config --lockfile "${{ matrix.lockfile }}" --output "$(dirname "${{ matrix.manifest }}")/deny.toml"
 
       - name: Check advisories and sources
-        run: cargo deny --manifest-path "${{ matrix.manifest }}" check --config "$RUNNER_TEMP/deny.toml" advisories sources
+        run: cargo deny --manifest-path "${{ matrix.manifest }}" check advisories sources
