@@ -179,8 +179,8 @@ def test_single_file_plugin(tmp_path: Path):
     tool = ToolRegistry.create("hello_plugin")
     assert tool.spec.parameters["properties"]["who"]["type"] == "string"
     assert tool.spec.requires_confirmation
-    res = tool.execute(who="Milos")
-    assert res.metadata["outcome"] == "unverified" and "Milos" in res.content
+    res = tool.execute(who="Ana")
+    assert res.metadata["outcome"] == "unverified" and "Ana" in res.content
     errors = [p for p in loaded_plugins() if not p["loaded"]]
     assert len(errors) == 1 and "boom" in errors[0]["error"]
 
