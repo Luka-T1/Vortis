@@ -64,8 +64,8 @@ vortis memory list     # what the assistant remembers
 ## Using the TV
 
 1. Start the server on the LAN: `vortis serve --host 0.0.0.0` with `VORTIS_API_KEY` set.
-2. HUD, Uređaji, QR kod. On the TV open the shown address, type the code and tick "Ovo je TV".
-3. The TV now shows `/display`. Say "pošalji na TV", swipe up, or let the assistant use its `show_on_screen` tool.
+2. HUD, Devices, QR code. On the TV open the shown address, type the code and tick "This is a TV".
+3. The TV now shows `/display`. Say "send to TV", swipe up, or let the assistant use its `show_on_screen` tool.
 
 The TV is output only. Its camera and microphone are never used.
 

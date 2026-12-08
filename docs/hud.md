@@ -33,8 +33,8 @@ Default bindings (change any of them in HUD, Gestovi; saved per device):
 
 The HUD is voice only and listens all the time once the microphone is allowed.
 
-- Say "Jarvis" (or "Džarvis", "hej Jarvis") followed by the question:
-  "Jarvis, koliko je sati?".
+- Say "Jarvis" (or "hey Jarvis") followed by the question:
+  "Jarvis, what time is it?".
 - Saying only "Jarvis" plays a short tone and the next phrase within eight
   seconds is taken as the question.
 - After a spoken answer Jarvis keeps listening for seven seconds, so a
@@ -50,17 +50,17 @@ browser and recognized locally with faster-whisper (`small` model by default,
 speech extra: `uv sync --extra speech`).
 
 Replies are spoken while they are still being written, one sentence at a
-time. Units and symbols are read out ("20 m/s" becomes "20 metara u
-sekundi"). The server speaks with Piper and the Serbian voice
-`sr_RS-serbski_institut-medium`, downloaded once into `~/.vortis/voices`; it
-runs on the CPU without an account. A natural Serbian voice in Microsoft Edge
-is used instead when available. When neither exists the HUD says so instead
-of reading Serbian with a foreign voice.
+time. Units and symbols are read out ("20 m/s" becomes "20 meters per
+second"). The server speaks with Piper and the English voice
+`en_US-lessac-medium`, downloaded once into `~/.vortis/voices`; it runs on the
+CPU without an account. For Serbian replies, set `voice_id` to a Serbian Piper
+voice or use a Serbian voice in Microsoft Edge when available. When no Serbian
+voice exists the HUD says so instead of reading Serbian with a foreign voice.
 
 ```toml
 [speech]
 tts_backend = "piper"
-voice_id = "sr_RS-serbski_institut-medium"
+voice_id = "en_US-lessac-medium"
 voice_speed = 1.0
 ```
 
@@ -72,15 +72,17 @@ than five words is always treated as a question.
 
 | Say | Action |
 |---|---|
-| potvrdi, odobri / confirm | confirm |
-| odbij, otkaži / cancel | decline |
-| stani, stop, prekini, tišina | stop |
-| pošalji na TV, prikaži na TV / show on TV | send to the TV |
-| uvećaj / expand | expand |
-| skloni, zatvori / dismiss | dismiss |
-| ceo ekran / fullscreen | full screen |
-| sledeći panel, nazad | switch panel |
-| vazdušni miš / air mouse | air mouse |
+| confirm, approve | confirm |
+| cancel, deny | decline |
+| stop | stop |
+| send to TV, show on TV | send to the TV |
+| expand, zoom in | expand |
+| dismiss, clear, close | dismiss |
+| full screen, fullscreen | full screen |
+| next panel, previous panel | switch panel |
+| air mouse, pointer | air mouse |
+
+Serbian voice commands are also recognised.
 
 Every recognised gesture is also published as a `gesture_detected` event
 (`POST /v1/gestures`, WebSocket `/v1/agents/events`), so other devices and
@@ -90,7 +92,7 @@ agents can react to it.
 
 Tools whose spec sets `requires_confirmation` (shell, git commit, sending
 messages, plugins with `"confirm": True`...) now wait for a person to press
-**Potvrdi** in the UI. The model cannot approve itself: the button posts a
+**Confirm** in the UI. The model cannot approve itself: the button posts a
 one-time token that only the UI receives. No answer within 120 s means *no*.
 Set `[security] enforce_tool_confirmation = false` to return to the old
 auto-approve behaviour.
@@ -111,7 +113,7 @@ why anything failed.
 
 ## Pairing a phone or TV
 
-HUD → Uređaji → QR kod. Scan with the phone; it gets its own revocable token.
+HUD → Devices → QR code. Scan with the phone; it gets its own revocable token.
 The server must listen on the LAN (`vortis serve --host 0.0.0.0` with
 `VORTIS_API_KEY` set). Phones and TVs can use everything except pairing
 new devices. Browsers only allow the camera on `https://` or `localhost`, so
@@ -122,7 +124,7 @@ proxy); the rest of the HUD works over plain HTTP.
 
 `/display?screen=tv` is a full-screen output page for a TV browser. It never
 asks for the camera or microphone. Pair it once (open `/pair` on the TV, type
-the code, tick "Ovo je TV"); afterwards it shows whatever is pushed to it:
+the code, tick "This is a TV"); afterwards it shows whatever is pushed to it:
 
 - `POST /v1/display` with `title`, `markdown`, optional `chart`
   (`{type: line|bar|area|scatter|pie, x: [...], series: [{name, values}]}`)
@@ -145,11 +147,11 @@ side panel (right-most header button).
 
 ## Simulations
 
-Say "Jarvis, simuliraj kosi hitac" or "simuliraj otplatu kredita od
-10.000 € na 5 godina". The assistant calls the `simulate` tool with a small
+Say "Jarvis, simulate a projectile launch" or "simulate repaying a loan of
+10,000 € over 5 years". The assistant calls the `simulate` tool with a small
 declarative model; a window opens with a slider for every parameter, a live
 graph and the key numbers (peak, final value, where the peak happens).
-"Zadrži za poređenje" freezes the current curve as a dashed line so a change
+"Pin for comparison" freezes the current curve as a dashed line so a change
 can be compared against it.
 
 A model is one of three modes:
