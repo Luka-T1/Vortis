@@ -1,0 +1,59 @@
+name: Security audit
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Audit uv.lock against OSV
+        run: python scripts/security/audit_dependencies.py python --lockfile uv.lock --output python-audit.json
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-audit
+          path: python-audit.json
+          if-no-files-found: warn
+
+  rust-dependencies:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lockfile: rust/Cargo.lock
+            manifest: rust/Cargo.toml
+          - lockfile: frontend/src-tauri/Cargo.lock
+            manifest: frontend/src-tauri/Cargo.toml
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Render the advisory policy
+        run: python scripts/security/audit_dependencies.py cargo-config --lockfile "${{ matrix.lockfile }}" --output "$RUNNER_TEMP/deny.toml"
+
+      - name: Check advisories and sources
+        run: cargo deny --manifest-path "${{ matrix.manifest }}" check --config "$RUNNER_TEMP/deny.toml" advisories sources

@@ -15,11 +15,6 @@ rejects vulnerabilities, unsoundness, yanked releases, and unknown registry/Git
 sources. Existing upstream maintenance-only notices are listed as exact,
 expiring exceptions too; a new maintenance advisory is not automatically allowed.
 
-Semgrep rejects new static security findings relative to the trusted PR base
-or previous main commit. A manual workflow dispatch performs a full scan.
-Scanner/configuration failures are blocking, and reports are uploaded even on
-failure. The scanner image is pinned by version and digest.
-
 `advisory-exceptions.json` is a reviewed policy, not an automatically generated
 baseline. Every exception identifies a lockfile, package, exact version, exact
 advisory IDs, an upstream reference, a substantive reason, and a UTC expiry date
