@@ -10,6 +10,7 @@ It is local-first. A small model on the PC handles quick commands and keeps work
 - **Hand gestures.** In-browser hand tracking with remappable gestures: open palm, fist, thumbs up/down, V sign, pinch, swipes, grab, repulsor push, two-hand spread and collapse. Short voice commands trigger exactly the same actions.
 - **HUD.** A full-screen command centre with live tool activity, paired devices and gesture settings.
 - **Any screen.** Pair a phone or TV with a QR code or a six-digit code. The assistant can push text, tables and charts (line, bar, area, scatter, pie) to the TV.
+- **Everyday helpers.** Spaced-repetition study cards, a shopping list with spend tracking, Pomodoro focus blocks, and standing session rules (for example "always answer briefly" or "reply in Serbian") that stay in force across restarts.
 - **Safe by default.** Anything that changes files, sends messages or controls a device waits for a human confirmation that the model cannot forge. Tool results are reported as done, unverified or failed.
 - **Extensible.** Single-file plugins, skills, MCP servers and a large tool set (files, shell, git, browser, web search, calendar and mail connectors, memory).
 - **Hybrid models.** Ollama, llama.cpp, vLLM and other local engines, plus OpenAI, Anthropic, Google and OpenRouter in the cloud, with routing between them.
