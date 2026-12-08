@@ -269,6 +269,7 @@ class AgentExecutor:
             self._bus.subscribe(EventType.TOOL_CALL_END, _on_tool_end)
 
         tick_start = time.time()
+        tick_clock = time.perf_counter()
         result = None
         error_info = None
 
@@ -284,7 +285,7 @@ class AgentExecutor:
                 self._bus.unsubscribe(EventType.TOOL_CALL_START, _on_tool_start)
                 self._bus.unsubscribe(EventType.TOOL_CALL_END, _on_tool_end)
 
-            tick_duration = time.time() - tick_start
+            tick_duration = time.perf_counter() - tick_clock
             self._finalize_tick(agent_id, result, error_info, tick_duration)
 
             if self._trace_store:
@@ -685,7 +686,7 @@ class AgentExecutor:
             agent["name"],
             len(input_text),
         )
-        _t0 = time.time()
+        _t0 = time.perf_counter()
         try:
             result = agent_instance.run(input_text, context=agent_ctx)
 
@@ -702,7 +703,7 @@ class AgentExecutor:
         finally:
             resolved_toolkit.close()
 
-        _elapsed = time.time() - _t0
+        _elapsed = time.perf_counter() - _t0
         logger.info(
             "Agent %s: agent.run() completed in %.1fs, "
             "content_len=%d, turns=%d, tokens=%s",
