@@ -67,7 +67,6 @@ class SendBlueChannel(BaseChannel):
         self._handlers: List[ChannelHandler] = []
         self._status = ChannelStatus.DISCONNECTED
 
-
     def connect(self) -> None:
         """Validate credentials and mark as connected."""
         if not self._api_key_id or not self._api_secret_key:
@@ -79,7 +78,6 @@ class SendBlueChannel(BaseChannel):
     def disconnect(self) -> None:
         """Mark as disconnected."""
         self._status = ChannelStatus.DISCONNECTED
-
 
     def send(
         self,
@@ -188,7 +186,6 @@ class SendBlueChannel(BaseChannel):
         """Register a callback for incoming messages."""
         self._handlers.append(handler)
 
-
     @property
     def from_number(self) -> str:
         """The SendBlue phone number this channel sends from."""
@@ -205,7 +202,6 @@ class SendBlueChannel(BaseChannel):
     @property
     def webhook_secret(self) -> str:
         return self._webhook_secret
-
 
     def _publish_sent(self, channel: str, content: str, conversation_id: str) -> None:
         """Publish a CHANNEL_MESSAGE_SENT event on the bus."""

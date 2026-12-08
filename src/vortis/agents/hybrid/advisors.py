@@ -244,7 +244,6 @@ class AdvisorsAgent(LocalCloudAgent):
         }
         return final_answer, meta
 
-
     def _executor_search(
         self,
         *,
@@ -333,7 +332,6 @@ class AdvisorsAgent(LocalCloudAgent):
             f"web_search executor pass requested but cloud_endpoint="
             f"{self._cloud_endpoint!r} has no search wiring."
         )
-
 
     def _run_swe(
         self,

@@ -348,7 +348,6 @@ class NotionConnector(BaseConnector):
         self._last_sync: Optional[datetime] = None
         self._last_cursor: Optional[str] = None
 
-
     def _resolve_token(self) -> str:
         """Return the active token — direct > file."""
         if self._token:
@@ -357,7 +356,6 @@ class NotionConnector(BaseConnector):
         if tokens:
             return tokens.get("token", "")
         return ""
-
 
     def is_connected(self) -> bool:
         """Return ``True`` if a valid token is available."""
@@ -558,7 +556,6 @@ class NotionConnector(BaseConnector):
             last_sync=self._last_sync,
             cursor=self._last_cursor,
         )
-
 
     def mcp_tools(self) -> List[ToolSpec]:
         """Expose two MCP tool specs for real-time Notion queries."""

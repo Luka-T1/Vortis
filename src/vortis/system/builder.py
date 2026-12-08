@@ -586,9 +586,7 @@ class SystemBuilder:
         try:
             from vortis.scheduler.store import SchedulerStore
 
-            db_path = config.scheduler.db_path or str(
-                config.hardware.platform
-            )
+            db_path = config.scheduler.db_path or str(config.hardware.platform)
             if not config.scheduler.db_path:
                 from vortis.core.config import DEFAULT_CONFIG_DIR
 

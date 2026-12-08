@@ -93,7 +93,6 @@ class ObsidianConnector(BaseConnector):
         self._items_synced: int = 0
         self._items_total: int = 0
 
-
     def is_connected(self) -> bool:
         """Return ``True`` if vault_path is set and the directory exists."""
         return bool(self._vault_path) and Path(self._vault_path).is_dir()
@@ -176,7 +175,6 @@ class ObsidianConnector(BaseConnector):
             items_synced=self._items_synced,
             items_total=self._items_total,
         )
-
 
     def mcp_tools(self) -> List[ToolSpec]:
         """Expose a single ``obsidian_search_notes`` tool for agent queries."""

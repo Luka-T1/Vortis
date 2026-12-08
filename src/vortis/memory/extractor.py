@@ -88,7 +88,6 @@ class FactExtractor:
 
         return self._parse(content)
 
-
     def _parse(self, content: str) -> List[str]:
         """Parse model output into a clean, deduped, capped list of facts."""
         if not content or not content.strip():

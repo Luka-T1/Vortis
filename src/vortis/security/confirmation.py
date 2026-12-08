@@ -104,7 +104,6 @@ class ConfirmationBroker:
         self.enforce: bool = True
         self.timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
 
-
     def bind(
         self,
         bus: Optional[EventBus],
@@ -130,7 +129,6 @@ class ConfirmationBroker:
     @property
     def active(self) -> bool:
         return self._bus is not None
-
 
     def confirm(
         self,
@@ -181,7 +179,6 @@ class ConfirmationBroker:
     def callback_for(self, agent: str = "") -> Callable[[str], bool]:
         """A ``confirm_callback`` for ToolExecutor that routes through the UI."""
         return UIConfirmCallback(self, agent)
-
 
     def list_pending(self, *, include_token: bool = True) -> List[Dict[str, Any]]:
         with self._lock:

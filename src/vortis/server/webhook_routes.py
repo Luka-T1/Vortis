@@ -91,7 +91,6 @@ def create_webhook_router(
     """
     router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
-
     @router.post("/twilio")
     async def twilio_incoming(request: Request) -> Response:
         form = await request.form()
@@ -236,7 +235,6 @@ def create_webhook_router(
             media_type="application/xml",
         )
 
-
     @router.get("/whatsapp")
     async def whatsapp_verify(request: Request) -> Response:
         mode = request.query_params.get("hub.mode", "")
@@ -291,7 +289,6 @@ def create_webhook_router(
                     task.add_done_callback(_log_task_exception)
 
         return Response("OK", status_code=200)
-
 
     @router.post("/sendblue")
     async def sendblue_incoming(request: Request) -> Response:

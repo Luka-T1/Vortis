@@ -107,7 +107,6 @@ class TraceCollector:
         """Return the trace from the most recent ``run()``."""
         return self._last_trace
 
-
     def _subscribe(self) -> list[tuple]:
         if self._bus is None:
             return []

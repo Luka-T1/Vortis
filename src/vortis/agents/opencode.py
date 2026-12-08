@@ -227,7 +227,6 @@ class OpenCodeAgent(BaseAgent):
         self._base: str = ""
         self._config_dir: Optional[str] = None
 
-
     def _default_permission(self) -> dict:
         """Deterministic, hang-proof permission policy for headless use.
 
@@ -352,7 +351,6 @@ class OpenCodeAgent(BaseAgent):
         if self._config_dir:
             shutil.rmtree(self._config_dir, ignore_errors=True)
             self._config_dir = None
-
 
     def run(
         self,

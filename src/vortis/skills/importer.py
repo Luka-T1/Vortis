@@ -189,7 +189,6 @@ class SkillImporter:
 
         return result
 
-
     @staticmethod
     def _find_symlinks(root: Path) -> list[Path]:
         """Return symlinks below *root* without following them."""

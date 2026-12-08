@@ -68,7 +68,6 @@ class LearningOrchestrator:
         self._miner = TrainingDataMiner(trace_store, min_quality=min_quality)
         self._evolver = AgentConfigEvolver(trace_store, config_dir=self._config_dir)
 
-
     def run(self, *, agent_id: str | None = None) -> Dict[str, Any]:
         """Execute one learning cycle.
 
@@ -174,7 +173,6 @@ class LearningOrchestrator:
             result["status"] = "completed"
 
         return result
-
 
     def _try_lora_training(
         self, sft_pairs: list[Dict[str, Any]]

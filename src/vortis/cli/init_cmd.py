@@ -89,9 +89,7 @@ def _next_steps_text(engine: str, model: str = "") -> str:
         "ollama": (
             "Next steps:\n"
             "\n"
-            "  1. Install and start Ollama:\n"
-            + _ollama_install_text()
-            + "\n"
+            "  1. Install and start Ollama:\n" + _ollama_install_text() + "\n"
             f"  2. Pull a model:\n"
             f"     ollama pull {pull_model}\n"
             "\n"

@@ -299,7 +299,6 @@ class TestBuilderKwargsNewFields:
 
 
 class TestBuiltinRecipes:
-
     def test_twitter_sentinel_loads(self) -> None:
         r = resolve_recipe("twitter-sentinel")
         assert r is not None

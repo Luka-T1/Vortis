@@ -157,9 +157,7 @@ class TestCLI:
             result = CliRunner().invoke(cli, ["init", "--preset", "chat-simple"])
 
         assert result.exit_code == 0
-        assert "default_agent = \"simple\"" in config_path.read_text(
-            encoding="utf-8"
-        )
+        assert 'default_agent = "simple"' in config_path.read_text(encoding="utf-8")
 
     def test_preset_switch_requires_explicit_force(self, tmp_path: Path) -> None:
         config_dir = tmp_path / ".vortis"
@@ -188,9 +186,7 @@ class TestCLI:
         )
         assert confirmed.exit_code == 0
         assert config_path.read_text(encoding="utf-8") != original
-        assert "default_agent = \"simple\"" in config_path.read_text(
-            encoding="utf-8"
-        )
+        assert 'default_agent = "simple"' in config_path.read_text(encoding="utf-8")
 
 
 class TestStartupResilience:

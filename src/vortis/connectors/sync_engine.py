@@ -74,7 +74,6 @@ class SyncEngine:
     def __exit__(self, *exc_info: object) -> None:
         self.close()
 
-
     def sync(
         self,
         connector: BaseConnector,
@@ -222,7 +221,6 @@ class SyncEngine:
             ),
         )
         self._conn.commit()
-
 
     def _save_checkpoint(
         self,

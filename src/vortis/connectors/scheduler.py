@@ -51,7 +51,6 @@ class SyncScheduler:
         self._stop = threading.Event()
         self._connectors: List[BaseConnector] = []
 
-
     def add(self, connector: BaseConnector) -> None:
         """Register a connector for scheduled sync.
 
@@ -118,7 +117,6 @@ class SyncScheduler:
                         "run_once sync failed for %s: %s", conn.connector_id, exc
                     )
         return results
-
 
     def _loop(self) -> None:
         """Background thread body: wait *interval* seconds then sync."""

@@ -76,7 +76,6 @@ class AgentConfigEvolver:
         self._config_dir.mkdir(parents=True, exist_ok=True)
         self._history_dir.mkdir(parents=True, exist_ok=True)
 
-
     def analyze(self) -> List[Dict[str, Any]]:
         """Analyze traces, return recommendations per query class.
 
@@ -174,7 +173,6 @@ class AgentConfigEvolver:
             "sample_count": len(traces),
         }
 
-
     def write_config(
         self,
         agent_name: str,
@@ -205,7 +203,6 @@ class AgentConfigEvolver:
 
         _write_toml(config_path, data)
         return config_path
-
 
     def list_versions(self, agent_name: str) -> List[Dict[str, Any]]:
         """List all versions (including current) for *agent_name*.
@@ -239,7 +236,6 @@ class AgentConfigEvolver:
 
         return versions
 
-
     def rollback(self, agent_name: str, version: int) -> None:
         """Rollback to a specific version.
 
@@ -268,7 +264,6 @@ class AgentConfigEvolver:
             self._archive(agent_name, config_path)
 
         shutil.copy2(str(target_path), str(config_path))
-
 
     def _archive(self, agent_name: str, config_path: Path) -> Path:
         """Copy *config_path* into ``.history/`` with a version suffix."""

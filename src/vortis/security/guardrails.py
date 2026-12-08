@@ -63,12 +63,10 @@ class GuardrailsEngine(InferenceEngine):
         self._scan_output = scan_output
         self._bus = bus
 
-
     @property
     def engine_id(self) -> str:  # type: ignore[override]
         """Delegate to the wrapped engine."""
         return self._engine.engine_id
-
 
     def _scan_text(self, text: str) -> ScanResult:
         """Run all scanners on *text* and merge findings."""
@@ -183,7 +181,6 @@ class GuardrailsEngine(InferenceEngine):
             return processed
 
         return messages
-
 
     def generate(
         self,

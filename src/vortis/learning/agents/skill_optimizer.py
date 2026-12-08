@@ -67,7 +67,6 @@ class SkillOptimizer:
         self._min_traces = min_traces_per_skill
         self._optimizer = optimizer
 
-
     def optimize(
         self,
         trace_store: Any,
@@ -146,7 +145,6 @@ class SkillOptimizer:
 
         return results
 
-
     def _bucket_traces_by_skill(self, traces: List[Trace]) -> Dict[str, List[Trace]]:
         """Group traces by the skill names they invoked.
 
@@ -177,7 +175,6 @@ class SkillOptimizer:
             if skill_name and skill_name not in seen:
                 seen.append(skill_name)
         return seen
-
 
     def _run_dspy(
         self,

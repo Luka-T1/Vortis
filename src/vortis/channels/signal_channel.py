@@ -51,7 +51,6 @@ class SignalChannel(BaseChannel):
         self._handlers: List[ChannelHandler] = []
         self._status = ChannelStatus.DISCONNECTED
 
-
     def connect(self) -> None:
         """Mark as connected (send-only — no persistent connection)."""
         if not self._api_url:
@@ -63,7 +62,6 @@ class SignalChannel(BaseChannel):
     def disconnect(self) -> None:
         """Mark as disconnected."""
         self._status = ChannelStatus.DISCONNECTED
-
 
     def send(
         self,
@@ -112,7 +110,6 @@ class SignalChannel(BaseChannel):
     def on_message(self, handler: ChannelHandler) -> None:
         """Register a callback for incoming messages."""
         self._handlers.append(handler)
-
 
     def _publish_sent(self, channel: str, content: str, conversation_id: str) -> None:
         """Publish a CHANNEL_MESSAGE_SENT event on the bus."""

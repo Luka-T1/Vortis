@@ -8,9 +8,7 @@ import pytest
 
 from vortis.skills.loader import load_skill
 
-BUILTIN_DIR = (
-    Path(__file__).resolve().parents[2] / "src" / "vortis" / "skills" / "data"
-)
+BUILTIN_DIR = Path(__file__).resolve().parents[2] / "src" / "vortis" / "skills" / "data"
 
 _toml_files = sorted(BUILTIN_DIR.glob("*.toml")) if BUILTIN_DIR.is_dir() else []
 

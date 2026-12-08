@@ -54,7 +54,6 @@ class PairingStore:
         self._failed = 0
         self._devices: Optional[List[Dict[str, Any]]] = None
 
-
     def _load(self) -> List[Dict[str, Any]]:
         if self._devices is None:
             try:
@@ -76,7 +75,6 @@ class PairingStore:
         except OSError:
             pass
         tmp.replace(self._path)
-
 
     def new_code(self) -> Dict[str, Any]:
         code = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(8))
@@ -116,7 +114,6 @@ class PairingStore:
             self._load().append(device)
             self._save()
         return {"token": token, "device": _public(device)}
-
 
     def verify(self, token: str) -> bool:
         if not token or not token.startswith("vt_dev_"):
