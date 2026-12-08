@@ -6,6 +6,7 @@ from collections import deque
 
 WINDOW = 90.0
 
+# English phrases first; the Serbian (Latin and Cyrillic) alternatives after them are accepted spoken aliases.
 _ASK = re.compile(
     r"shut|turn (?:yourself |it )?off|power (?:off|down)|switch off|\bquit\b|\bexit\b|close (?:yourself|jarvis|vortis|the app)"
     r"|good ?bye|\bbye\b|good ?night|that'?s all|\bugasi|\bgasi|izgasi|isklju[cč]i|zatvori se|zatvori (?:jarvis|vortis|aplikaciju)"

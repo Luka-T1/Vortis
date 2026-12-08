@@ -35,6 +35,7 @@ def _source(src: str) -> tuple[str, str]:
     from core import read_aloud, reports
 
     s = (src or "").strip().strip('"')
+    # "ekran" and "ovo" are accepted spoken Serbian aliases for "screen" and "this".
     if not s or s.lower() in ("screen", "this", "ekran", "ovo"):
         return _screen_text()
     p = Path(s).expanduser()

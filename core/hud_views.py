@@ -5,6 +5,8 @@ from core.hud_state import STATE
 
 PANELS = ("logger", "devices", "models", "tasks", "hands")
 MAX_OPEN = 3
+# Spoken names for each panel. English first; "greske", "dogadjaji", "uredjaji", "modeli", "zadaci", "ruke"
+# and their diacritic spellings are accepted Serbian spoken aliases.
 ALIASES = {
     "log": "logger", "logs": "logger", "logger": "logger", "events": "logger", "errors": "logger",
     "greske": "logger", "greške": "logger", "dogadjaji": "logger", "događaji": "logger",

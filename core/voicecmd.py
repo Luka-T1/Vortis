@@ -6,9 +6,12 @@ from core import power
 
 MAX_WORDS = 6
 
+# Wake-name spellings: English first; the rest are Serbian/Cyrillic spoken aliases.
 _NAME = r"(?:jarvis|jarvise|džarvis|džarvise|dzarvis|dzarvise|джарвис|џарвис|џарвисе|жарвис)"
+# "molim te", "molim", "odmah", "sada" are spoken Serbian aliases of please/now.
 _POLITE = r"(?:please|molim te|molim|now|odmah|sada)"
 
+# Voice command phrases. English entries come first; the Serbian entries after them are accepted spoken aliases.
 _COMMANDS = {
     power.MUTE: (
         r"mute(?: yourself| the mic(?:rophone)?)?", r"stop listening", r"go mute",
