@@ -49,6 +49,7 @@ _BUILTIN_TOOL_MODULES = (
     "proactive_tools",
     "show_on_screen",
     "simulate",
+    "study_cards",
 )
 
 for _name in _BUILTIN_TOOL_MODULES:
