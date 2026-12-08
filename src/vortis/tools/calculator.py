@@ -11,6 +11,23 @@ from vortis.core.registry import ToolRegistry
 from vortis.core.types import ToolResult
 from vortis.tools._stubs import BaseTool, ToolSpec
 
+_MAX_INT_EXPONENT = 10_000
+
+
+def _safe_pow(base: Any, exponent: Any) -> Any:
+    if isinstance(base, int) and isinstance(exponent, int):
+        if exponent < 0 or exponent <= _MAX_INT_EXPONENT and abs(base) < 2**64:
+            return operator.pow(base, exponent)
+        if abs(base) <= 1:
+            return operator.pow(base, exponent)
+    try:
+        return math.pow(base, exponent)
+    except OverflowError:
+        return math.inf
+    except (TypeError, ValueError):
+        return operator.pow(base, exponent)
+
+
 _BINOPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -18,7 +35,7 @@ _BINOPS = {
     ast.Div: operator.truediv,
     ast.FloorDiv: operator.floordiv,
     ast.Mod: operator.mod,
-    ast.Pow: operator.pow,
+    ast.Pow: _safe_pow,
 }
 
 _UNARYOPS = {
@@ -86,25 +103,38 @@ def _safe_eval_node(node: ast.AST) -> Any:
     raise ValueError(f"Unsupported expression type: {type(node).__name__}")
 
 
-def safe_eval(expression: str) -> float:
-    """Evaluate a math expression safely — Rust backend with Python fallback."""
+def _python_eval(expression: str) -> float:
+    try:
+        tree = ast.parse(expression.replace("^", "**"), mode="eval")
+    except SyntaxError as exc:
+        raise ValueError(f"Syntax error in expression: {exc}") from exc
+    try:
+        return float(_safe_eval_node(tree.body))
+    except ZeroDivisionError:
+        return math.inf
+    except OverflowError:
+        return math.inf
+
+
+def _rust_eval(expression: str) -> float | None:
     try:
         from vortis._rust_bridge import get_rust_module
 
-        _rust = get_rust_module()
-        return float(_rust.CalculatorTool().execute(expression))
-    except ImportError:
-        import ast as _ast
+        calculator = get_rust_module().CalculatorTool()
+    except (ImportError, AttributeError):
+        return None
+    try:
+        return float(calculator.execute(expression.replace("**", "^")))
+    except (ValueError, TypeError):
+        return None
 
-        expression = expression.replace("^", "**")
-        try:
-            tree = _ast.parse(expression, mode="eval")
-        except SyntaxError as exc:
-            raise ValueError(f"Syntax error in expression: {exc}") from exc
-        try:
-            return float(_safe_eval_node(tree.body))
-        except ZeroDivisionError:
-            return math.inf
+
+def safe_eval(expression: str) -> float:
+    """Evaluate a math expression safely — Rust backend with Python fallback."""
+    result = _rust_eval(expression)
+    if result is not None:
+        return result
+    return _python_eval(expression)
 
 
 @ToolRegistry.register("calculator")
