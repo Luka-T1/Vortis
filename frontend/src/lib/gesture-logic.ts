@@ -277,58 +277,58 @@ export function saveBindings(b: GestureBindings): void {
 }
 
 export const GESTURE_LABELS: Record<GestureName, string> = {
-  open_palm: 'Otvoren dlan',
-  closed_fist: 'Pesnica',
-  grab: 'Hvatanje (dlan u pesnicu)',
-  repulsor: 'Repulsor (dlan ka kameri)',
-  spread: 'Dve ruke razvlače',
-  collapse: 'Dve ruke skupljaju',
-  pointing_up: 'Kažiprst gore',
-  thumb_up: 'Palac gore',
-  thumb_down: 'Palac dole',
-  victory: 'V znak',
-  i_love_you: 'Rock znak',
-  swipe_left: 'Prevlačenje levo',
-  swipe_right: 'Prevlačenje desno',
-  swipe_up: 'Bacanje gore',
-  swipe_down: 'Prevlačenje dole',
-  pinch: 'Štipanje',
+  open_palm: 'Open palm',
+  closed_fist: 'Closed fist',
+  grab: 'Grab (palm to fist)',
+  repulsor: 'Repulsor (palm toward the camera)',
+  spread: 'Two hands spread apart',
+  collapse: 'Two hands move together',
+  pointing_up: 'Index finger up',
+  thumb_up: 'Thumbs up',
+  thumb_down: 'Thumbs down',
+  victory: 'Victory sign',
+  i_love_you: 'Rock sign',
+  swipe_left: 'Swipe left',
+  swipe_right: 'Swipe right',
+  swipe_up: 'Flick up',
+  swipe_down: 'Swipe down',
+  pinch: 'Pinch',
 };
 
 export const ACTION_LABELS: Record<HudAction, string> = {
-  toggle_listen: 'slušaj / pošalji',
-  stop: 'stani / prekini',
-  confirm: 'potvrdi akciju',
-  cancel: 'odbij akciju',
-  toggle_pointer: 'vazdušni miš uklj/isklj',
-  next_panel: 'sledeći panel',
-  prev_panel: 'prethodni panel',
-  click: 'klik (u režimu miša)',
-  fullscreen: 'ceo ekran',
-  send_to_tv: 'pošalji na TV',
-  expand: 'uvećaj odgovor',
-  dismiss: 'skloni / očisti',
+  toggle_listen: 'listen / send',
+  stop: 'stop / interrupt',
+  confirm: 'confirm action',
+  cancel: 'decline action',
+  toggle_pointer: 'air mouse on/off',
+  next_panel: 'next panel',
+  prev_panel: 'previous panel',
+  click: 'click (in mouse mode)',
+  fullscreen: 'full screen',
+  send_to_tv: 'send to TV',
+  expand: 'expand answer',
+  dismiss: 'dismiss / clear',
   none: '—',
 };
 
 const VOICE_COMMANDS: [HudAction, string[]][] = [
-  ['confirm', ['potvrdi', 'potvrđujem', 'odobri', 'odobravam', 'da potvrdi', 'confirm', 'approve']],
-  ['cancel', ['odbij', 'odbijam', 'otkaži', 'ne odobravam', 'cancel', 'deny', 'reject']],
-  ['stop', ['stani', 'stop', 'prekini', 'tišina', 'ćuti', 'dosta']],
-  ['next_panel', ['sledeći panel', 'sledeće', 'dalje', 'next panel', 'next']],
-  ['prev_panel', ['prethodni panel', 'nazad', 'previous panel', 'back']],
-  ['fullscreen', ['ceo ekran', 'pun ekran', 'fullscreen', 'full screen']],
-  ['send_to_tv', ['pošalji na tv', 'prikaži na tv', 'baci na tv', 'na tv', 'send to tv', 'show on tv', 'put it on the tv']],
-  ['toggle_pointer', ['vazdušni miš', 'miš', 'air mouse', 'pointer']],
-  ['expand', ['uvećaj', 'povećaj', 'expand', 'zoom in']],
-  ['dismiss', ['skloni', 'očisti', 'zatvori', 'dismiss', 'clear', 'close']],
+  ['confirm', ['confirm', 'approve', 'potvrdi', 'potvrđujem', 'odobri', 'odobravam', 'da potvrdi']],
+  ['cancel', ['cancel', 'deny', 'reject', 'odbij', 'odbijam', 'otkaži', 'ne odobravam']],
+  ['stop', ['stop', 'stani', 'prekini', 'tišina', 'ćuti', 'dosta']],
+  ['next_panel', ['next panel', 'next', 'sledeći panel', 'sledeće', 'dalje']],
+  ['prev_panel', ['previous panel', 'back', 'prethodni panel', 'nazad']],
+  ['fullscreen', ['full screen', 'fullscreen', 'ceo ekran', 'pun ekran']],
+  ['send_to_tv', ['send to tv', 'show on tv', 'put it on the tv', 'pošalji na tv', 'prikaži na tv', 'baci na tv', 'na tv']],
+  ['toggle_pointer', ['air mouse', 'pointer', 'vazdušni miš', 'miš']],
+  ['expand', ['expand', 'zoom in', 'uvećaj', 'povećaj']],
+  ['dismiss', ['dismiss', 'clear', 'close', 'skloni', 'očisti', 'zatvori']],
 ];
 
 function normalise(text: string): string {
   return text
     .toLowerCase()
     .replace(/[.,!?;:"'„”“]/g, ' ')
-    .replace(/^\s*(jarvis|džarvis|dzarvis|hej jarvis|hey jarvis)[\s,]*/, '')
+    .replace(/^\s*(jarvis|hey jarvis|džarvis|dzarvis|hej jarvis)[\s,]*/, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

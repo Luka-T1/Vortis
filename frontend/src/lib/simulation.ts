@@ -340,7 +340,7 @@ export function formatNumber(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
   const abs = Math.abs(v);
   if (abs !== 0 && (abs >= 1e6 || abs < 1e-3)) return v.toExponential(2);
-  return v.toLocaleString('sr-Latn', { maximumSignificantDigits: 4 });
+  return v.toLocaleString('en-US', { maximumSignificantDigits: 4 });
 }
 
 export function variableInfo(spec: SimulationSpec, id: string): { label: string; unit: string } {

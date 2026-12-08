@@ -94,7 +94,7 @@ export async function claimPairing(code: string, name: string): Promise<string> 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code, name }),
   });
-  if (!res.ok) throw new Error('Kod je pogrešan ili je istekao. Skeniraj novi QR kod.');
+  if (!res.ok) throw new Error('The code is wrong or has expired. Scan a new QR code.');
   return (await res.json()).token as string;
 }
 
@@ -181,6 +181,6 @@ export async function pushToDisplay(body: {
     try {
       detail = (await res.json()).detail || detail;
     } catch {}
-    throw new Error(`Slanje na ekran nije uspelo: ${detail}`);
+    throw new Error(`Sending to the screen failed: ${detail}`);
   }
 }

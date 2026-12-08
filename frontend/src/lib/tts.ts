@@ -87,7 +87,7 @@ export function pickBrowserVoice(lang: 'sr' | 'en', voices?: SpeechSynthesisVoic
 browserSynth()?.getVoices();
 
 export const NO_SERBIAN_VOICE =
-  'Nema srpskog glasa: na serveru nije pokrenut Piper, a ovaj pregledač nema srpski glas (Microsoft Edge ga ima).';
+  'No Serbian voice: Piper is not running on the server and this browser has no Serbian voice (Microsoft Edge has one).';
 
 function preferBrowser(voice: SpeechSynthesisVoice): boolean {
   return /natural|neural|online/i.test(voice.name);
@@ -282,7 +282,7 @@ function chooseEngine(s: Stream, sample: string): void {
   else if (synth && s.lang === 'en') s.engine = 'browser';
   else {
     s.engine = 'none';
-    useTtsStore.setState({ error: s.lang === 'sr' ? NO_SERBIAN_VOICE : 'Nema glasa za izgovor.', errorId: s.id });
+    useTtsStore.setState({ error: s.lang === 'sr' ? NO_SERBIAN_VOICE : 'No voice available for speech.', errorId: s.id });
   }
 }
 

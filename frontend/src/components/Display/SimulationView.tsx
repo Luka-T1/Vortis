@@ -136,7 +136,7 @@ export function SimulationView({
                 <Line
                   key={`ref-${y}`}
                   dataKey={`__ref_${y}`}
-                  name={`${variableInfo(spec, y).label} (zadržano)`}
+                  name={`${variableInfo(spec, y).label} (pinned)`}
                   stroke={COLORS[i % COLORS.length]}
                   strokeOpacity={0.45}
                   strokeDasharray="6 5"
@@ -156,23 +156,23 @@ export function SimulationView({
           const peak = Boolean(spec.stop_when);
           return (
             <div key={s.id} className="vx-sim__stat" style={{ borderColor: COLORS[i % COLORS.length] }}>
-              <span className="vx-sim__stat-label">{peak ? `${info.label}, najviše` : info.label}</span>
+              <span className="vx-sim__stat-label">{peak ? `${info.label}, peak` : info.label}</span>
               <span className="vx-sim__stat-value">
                 {formatNumber(peak ? s.max : s.final)} <small>{info.unit}</small>
               </span>
               <span className="vx-sim__stat-meta">
-                {peak ? `na kraju ${formatNumber(s.final)}` : `najviše ${formatNumber(s.max)}`} · {xInfoStart.label.toLowerCase()} {formatNumber(s.xAtMax)} {xInfoStart.unit} · najmanje {formatNumber(s.min)}
+                {peak ? `at end ${formatNumber(s.final)}` : `max ${formatNumber(s.max)}`} · {xInfoStart.label.toLowerCase()} {formatNumber(s.xAtMax)} {xInfoStart.unit} · min {formatNumber(s.min)}
               </span>
             </div>
           );
         })}
         {xKey !== spec.x.id && rows.length > 0 && (
           <div className="vx-sim__stat">
-            <span className="vx-sim__stat-label">{xInfo.label}, na kraju</span>
+            <span className="vx-sim__stat-label">{xInfo.label}, at end</span>
             <span className="vx-sim__stat-value">
               {formatNumber(rows[rows.length - 1][xKey])} <small>{xInfo.unit}</small>
             </span>
-            <span className="vx-sim__stat-meta">pri {spec.x.label.toLowerCase()} {formatNumber(xEnd)} {spec.x.unit}</span>
+            <span className="vx-sim__stat-meta">at {spec.x.label.toLowerCase()} {formatNumber(xEnd)} {spec.x.unit}</span>
           </div>
         )}
         <div className="vx-sim__stat">
@@ -180,7 +180,7 @@ export function SimulationView({
           <span className="vx-sim__stat-value">
             {formatNumber(xEnd)} <small>{spec.x.unit}</small>
           </span>
-          <span className="vx-sim__stat-meta">{rows.length} koraka</span>
+          <span className="vx-sim__stat-meta">{rows.length} steps</span>
         </div>
       </div>
 
@@ -209,15 +209,15 @@ export function SimulationView({
       )}
 
       <div className="vx-sim__actions">
-        <button className="vx-btn" onClick={reset} title="Vrati početne vrednosti">
-          <RotateCcw size={14} /> Početno
+        <button className="vx-btn" onClick={reset} title="Restore initial values">
+          <RotateCcw size={14} /> Reset
         </button>
         <button
           className={`vx-btn${baseline ? ' is-on' : ''}`}
           onClick={() => setBaseline(baseline ? null : { values: current, rows })}
-          title={baseline ? 'Ukloni zadržanu krivu' : 'Zadrži ovu krivu i uporedi je sa novim vrednostima'}
+          title={baseline ? 'Remove the pinned curve' : 'Pin this curve to compare it with new values'}
         >
-          {baseline ? <PinOff size={14} /> : <Pin size={14} />} {baseline ? 'Ukloni poređenje' : 'Zadrži za poređenje'}
+          {baseline ? <PinOff size={14} /> : <Pin size={14} />} {baseline ? 'Remove comparison' : 'Pin for comparison'}
         </button>
         {spec.description && <span className="vx-sim__note">{spec.description}</span>}
       </div>

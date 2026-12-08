@@ -4,29 +4,29 @@ import { claimPairing, saveDeviceToken } from '../lib/hud-api';
 
 function guessDeviceName(): string {
   const ua = navigator.userAgent;
-  if (/android/i.test(ua)) return /mobile/i.test(ua) ? 'Android telefon' : 'Android TV/tablet';
+  if (/android/i.test(ua)) return /mobile/i.test(ua) ? 'Android phone' : 'Android TV/tablet';
   if (/iphone/i.test(ua)) return 'iPhone';
   if (/ipad/i.test(ua)) return 'iPad';
   if (/smart-tv|smarttv|tizen|webos|hbbtv/i.test(ua)) return 'TV';
-  return 'Uređaj';
+  return 'Device';
 }
 
 export function PairPage() {
   const navigate = useNavigate();
   const [status, setStatus] = useState<'ask' | 'working' | 'ok' | 'error'>('working');
-  const [message, setMessage] = useState('Uparivanje…');
+  const [message, setMessage] = useState('Pairing…');
   const [typed, setTyped] = useState('');
   const [isTv, setIsTv] = useState(() => guessDeviceName() === 'TV' || guessDeviceName().includes('TV'));
 
   const claim = useCallback(
     (code: string, tv: boolean) => {
       setStatus('working');
-      setMessage('Uparivanje…');
+      setMessage('Pairing…');
       claimPairing(code, tv ? 'TV' : guessDeviceName())
         .then((token) => {
           saveDeviceToken(token);
           setStatus('ok');
-          setMessage(tv ? 'Upareno! Ovaj ekran je sada Jarvisov TV prikaz.' : 'Upareno! Otvaram HUD…');
+          setMessage(tv ? 'Paired! This screen is now Jarvis\'s TV display.' : 'Paired! Opening the HUD…');
           setTimeout(() => navigate(tv ? '/display?screen=tv' : '/hud', { replace: true }), 800);
         })
         .catch((e) => {
@@ -58,7 +58,7 @@ export function PairPage() {
         }}
       >
         {status === 'error' && <div style={{ color: 'var(--color-error)' }}>{message}</div>}
-        <div className="text-lg">Upiši kod sa HUD-a (Uređaji → QR kod)</div>
+        <div className="text-lg">Enter the code from the HUD (Devices → QR code)</div>
         <input
           autoFocus
           value={typed}
@@ -68,10 +68,10 @@ export function PairPage() {
           style={{ background: 'var(--color-input-bg)', border: '1px solid var(--color-input-border)' }}
         />
         <label className="flex items-center gap-2 text-base">
-          <input type="checkbox" checked={isTv} onChange={(e) => setIsTv(e.target.checked)} /> Ovo je TV (samo prikaz)
+          <input type="checkbox" checked={isTv} onChange={(e) => setIsTv(e.target.checked)} /> This is a TV (display only)
         </label>
         <button type="submit" className="px-6 py-3 rounded-lg text-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-text-inverse)' }}>
-          Upari
+          Pair
         </button>
       </form>
     );

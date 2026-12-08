@@ -37,36 +37,36 @@ export function PairDevicePanel() {
   return (
     <div className="flex flex-col gap-3 text-sm" style={{ color: 'var(--color-text)' }}>
       <div className="flex items-center gap-2 font-semibold">
-        <Smartphone size={16} /> Telefon / TV
+        <Smartphone size={16} /> Phone / TV
       </div>
       {qr ? (
         <div className="flex flex-col items-center gap-2">
           <div className="rounded-lg p-2 bg-white" dangerouslySetInnerHTML={{ __html: qr }} />
           <div className="text-xs text-center" style={{ color: 'var(--color-text-secondary)' }}>
-            Skeniraj kamerom telefona. Kod <b>{ticket?.code}</b> važi 5 minuta i radi samo jednom.
+            Scan with your phone camera. Code <b>{ticket?.code}</b> is valid for 5 minutes and works once.
           </div>
           {ticket && (
             <div className="text-xs text-center" style={{ color: 'var(--color-text-tertiary)' }}>
-              TV: u pregledaču otvori <code>{ticket.pair_url.split('#')[0]}</code>, ukucaj kod i označi „Ovo je TV”.
+              TV: open <code>{ticket.pair_url.split('#')[0]}</code> in the browser, type the code and tick "This is a TV".
             </div>
           )}
           {ticket && !ticket.lan_reachable && (
             <div className="text-xs" style={{ color: 'var(--color-accent-amber)' }}>
-              Server sluša samo na ovom računaru. Pokreni ga sa
-              {' '}<code>vortis serve --host 0.0.0.0</code> i API ključem da bi ga telefon video.
+              The server only listens on this computer. Start it with
+              {' '}<code>vortis serve --host 0.0.0.0</code> and an API key so your phone can reach it.
             </div>
           )}
         </div>
       ) : (
         <div className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-          Upari telefon ili TV: dobija isti HUD, glas i dugme za potvrdu.
+          Pair a phone or TV: it gets the same HUD, voice and confirm button.
         </div>
       )}
       <div className="flex gap-2">
         <input
           value={host}
           onChange={(e) => setHost(e.target.value)}
-          placeholder="IP adresa (opciono)"
+          placeholder="IP address (optional)"
           className="flex-1 min-w-0 px-2 py-1.5 rounded text-xs"
           style={{ background: 'var(--color-input-bg)', border: '1px solid var(--color-input-border)' }}
         />
@@ -75,7 +75,7 @@ export function PairDevicePanel() {
           className="flex items-center gap-1 px-3 py-1.5 rounded text-xs cursor-pointer"
           style={{ background: 'var(--color-accent)', color: 'var(--color-text-inverse)' }}
         >
-          <RefreshCw size={12} /> {qr ? 'Novi kod' : 'QR kod'}
+          <RefreshCw size={12} /> {qr ? 'New code' : 'QR code'}
         </button>
       </div>
       {error && <div className="text-xs" style={{ color: 'var(--color-error)' }}>{error}</div>}
@@ -85,10 +85,10 @@ export function PairDevicePanel() {
             <li key={d.id} className="flex items-center gap-2 text-xs">
               <span className="flex-1 truncate">{d.name}</span>
               <span style={{ color: 'var(--color-text-tertiary)' }}>
-                {d.last_seen ? new Date(d.last_seen * 1000).toLocaleTimeString() : 'nije viđen'}
+                {d.last_seen ? new Date(d.last_seen * 1000).toLocaleTimeString() : 'never seen'}
               </span>
               <button
-                aria-label={`Ukloni ${d.name}`}
+                aria-label={`Remove ${d.name}`}
                 className="cursor-pointer p-1"
                 onClick={() => revokeDevice(d.id).then(loadDevices)}
               >
