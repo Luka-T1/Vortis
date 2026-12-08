@@ -23,8 +23,10 @@ CORRECTION_POLICY = (
 )
 
 
-DEFAULT_LANGUAGE = "Serbian"
+DEFAULT_LANGUAGE = "English"
 
+# Extra spoken-style rules applied only when the session language is Serbian.
+# The Serbian words below are the examples the model is given, not UI text.
 SERBIAN_RULES = (
     "Serbian means standard Serbian as spoken in Belgrade: ekavian, never ijekavian, and never "
     "Croatian or Bosnian words. Say mleko, vreme, hleb, reka, dete, lepo, voz, hiljada, tačno, "

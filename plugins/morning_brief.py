@@ -23,7 +23,7 @@ PLUGIN = {
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "language": {"type": "STRING", "description": "The language the user is speaking, e.g. Serbian"},
+            "language": {"type": "STRING", "description": "The language the user is speaking, e.g. English"},
             "drafts": {"type": "BOOLEAN", "description": "Save reply drafts in Gmail (default true)"},
         },
     },
@@ -90,7 +90,7 @@ def _claude() -> str | None:
     return shutil.which("claude")
 
 
-def build(language: str = "Serbian", drafts: bool = True, timeout: float = 420) -> str:
+def build(language: str = "English", drafts: bool = True, timeout: float = 420) -> str:
     exe = _claude()
     if not exe:
         raise RuntimeError("the claude command is not installed")
@@ -130,7 +130,7 @@ def split(text: str) -> tuple:
 
 def read_instruction(language: str, spoken: str) -> str:
     return ("The morning brief is ready and is on the screen. Read it to the user now, in "
-            f"{language or 'Serbian'}, word for word and all the way to the end. Do not shorten, "
+            f"{language or 'English'}, word for word and all the way to the end. Do not shorten, "
             "summarize, skip or add anything, and do not stop before the last sentence: " + spoken)
 
 
@@ -141,7 +141,7 @@ def _say(player, instruction: str) -> None:
 
 
 def _work(language: str, drafts: bool, player) -> None:
-    lang = language or "Serbian"
+    lang = language or "English"
     text = build(lang, drafts)
     spoken, detail = split(text)
     if player:
@@ -156,14 +156,14 @@ def _work(language: str, drafts: bool, player) -> None:
 def start(language: str, drafts: bool, player):
     from core import lifecycle
 
-    lang = language or "Serbian"
+    lang = language or "English"
     return lifecycle.spawn(
         "Morning brief", _work, lang, drafts, player=player, name="morning-brief",
         on_error=lambda e: f"The morning brief could not be prepared ({e}). Tell the user briefly in {lang}.")
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
-    language = str(parameters.get("language") or "Serbian").strip()
+    language = str(parameters.get("language") or "English").strip()
     drafts = parameters.get("drafts")
     drafts = True if drafts is None else bool(drafts)
     if player:

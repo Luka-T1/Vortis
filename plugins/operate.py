@@ -17,7 +17,7 @@ PLUGIN = {
         "type": "OBJECT",
         "properties": {
             "task": {"type": "STRING", "description": "The full task, with all details and names the user gave"},
-            "language": {"type": "STRING", "description": "The language the user is speaking, e.g. Serbian"},
+            "language": {"type": "STRING", "description": "The language the user is speaking, e.g. English"},
             "deep": {"type": "BOOLEAN", "description": "True for the strongest model, slower"},
         },
         "required": ["task"],
