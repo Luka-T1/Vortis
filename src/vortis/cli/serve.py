@@ -28,7 +28,9 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_TOOLS = frozenset({"think", "calculator", "web_search"})
 _DISPLAY_TOOLS = frozenset({"show_on_screen", "simulate"})
-_PERSONAL_TOOLS = frozenset({"study_cards", "session_rules"})
+_PERSONAL_TOOLS = frozenset(
+    {"study_cards", "session_rules", "shopping_list", "focus_timer"}
+)
 
 
 def _resolve_server_cors_origins(configured: object) -> list[str]:

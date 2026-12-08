@@ -506,6 +506,8 @@ class SystemBuilder:
                 "simulate",
                 "study_cards",
                 "session_rules",
+                "shopping_list",
+                "focus_timer",
             ]
             if n in all_tools and n not in (tool_names or [])
         ]

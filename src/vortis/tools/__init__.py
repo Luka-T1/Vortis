@@ -51,6 +51,8 @@ _BUILTIN_TOOL_MODULES = (
     "simulate",
     "study_cards",
     "session_rules",
+    "shopping_list",
+    "focus_timer",
 )
 
 for _name in _BUILTIN_TOOL_MODULES:
