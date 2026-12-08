@@ -80,7 +80,6 @@ class AgentStreamBridge:
         self._queue: asyncio.Queue = asyncio.Queue()
         self._callbacks: dict[EventType, object] = {}
 
-
     def _make_callback(self, event_type: EventType):
         """Create a callback that pushes the event onto the async queue."""
         loop = asyncio.get_event_loop()
@@ -137,7 +136,6 @@ class AgentStreamBridge:
             return self._agent.run(input_text, context=ctx)
         finally:
             self._agent._model = original_model
-
 
     async def stream(self) -> AsyncGenerator[str, None]:
         """Async generator that yields SSE-formatted strings."""

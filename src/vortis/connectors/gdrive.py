@@ -130,7 +130,6 @@ class GDriveConnector(BaseConnector):
         self._last_sync: Optional[datetime] = None
         self._last_cursor: Optional[str] = None
 
-
     def is_connected(self) -> bool:
         """Return ``True`` if a credentials file with a valid access token exists."""
         tokens = load_tokens(self._credentials_path)
@@ -280,7 +279,6 @@ class GDriveConnector(BaseConnector):
             last_sync=self._last_sync,
             cursor=self._last_cursor,
         )
-
 
     def mcp_tools(self) -> List[ToolSpec]:
         """Expose three MCP tool specs for real-time Google Drive queries."""

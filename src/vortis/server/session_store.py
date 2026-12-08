@@ -47,7 +47,6 @@ class SessionStore:
         self._db.row_factory = sqlite3.Row
         self._create_tables()
 
-
     @_db_locked
     def _create_tables(self) -> None:
         self._db.executescript(
@@ -67,7 +66,6 @@ class SessionStore:
             """
         )
         self._db.commit()
-
 
     @_db_locked
     def get_or_create(self, sender_id: str, channel_type: str) -> Dict[str, Any]:

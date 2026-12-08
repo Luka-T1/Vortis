@@ -133,7 +133,6 @@ class OrchestratorAgent(ToolUsingAgent):
             return self._run_structured(input, context, **kwargs)
         return self._run_function_calling(input, context, **kwargs)
 
-
     @staticmethod
     def _governance_denial(tool_name: str, reason: str) -> ToolResult:
         return ToolResult(
@@ -178,7 +177,6 @@ class OrchestratorAgent(ToolUsingAgent):
                 tc.name,
             )
         return self._governance_denial(tc.name, "policy denied the call")
-
 
     def _run_structured(
         self,
@@ -386,7 +384,6 @@ class OrchestratorAgent(ToolUsingAgent):
             result["input"] = field_value(input_match)
 
         return result
-
 
     def _run_function_calling(
         self,

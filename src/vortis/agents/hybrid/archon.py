@@ -537,7 +537,6 @@ class ArchonAgent(LocalCloudAgent):
         }
         return answer, meta
 
-
     def _run_swe(
         self,
         input: str,

@@ -70,7 +70,6 @@ class IMessageConnector(BaseConnector):
         self._items_total: int = 0
         self._last_sync: Optional[datetime] = None
 
-
     def is_connected(self) -> bool:
         """Return ``True`` if the chat.db file exists at the configured path."""
         return self._db_path.exists()
@@ -191,7 +190,6 @@ class IMessageConnector(BaseConnector):
             items_total=self._items_total,
             last_sync=self._last_sync,
         )
-
 
     def mcp_tools(self) -> List[ToolSpec]:
         """Expose two MCP tool specs for real-time iMessage queries."""

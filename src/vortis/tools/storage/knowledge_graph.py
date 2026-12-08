@@ -90,7 +90,6 @@ class KnowledgeGraphMemory:
         """)
         self._conn.commit()
 
-
     def store(
         self,
         key: str,
@@ -153,7 +152,6 @@ class KnowledgeGraphMemory:
         self._conn.execute("DELETE FROM relations")
         self._conn.execute("DELETE FROM entities")
         self._conn.commit()
-
 
     def add_entity(self, entity: Entity) -> None:
         """Add or update an entity."""

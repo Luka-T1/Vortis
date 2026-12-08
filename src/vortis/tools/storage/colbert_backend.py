@@ -67,7 +67,6 @@ class ColBERTMemory(MemoryBackend):
         self._checkpoint_loaded: bool = False
         self._checkpoint_obj: Any = None
 
-
     def _load_checkpoint(self) -> None:
         """Load the ColBERT checkpoint on first use."""
         if self._checkpoint_loaded:
@@ -88,7 +87,6 @@ class ColBERTMemory(MemoryBackend):
         )
         self._checkpoint_loaded = True
 
-
     def _encode(self, text: str) -> Any:
         """Encode *text* to token-level embeddings.
 
@@ -98,7 +96,6 @@ class ColBERTMemory(MemoryBackend):
         self._load_checkpoint()
         embs = self._checkpoint_obj.queryFromText([text])
         return embs[0]
-
 
     @staticmethod
     def _maxsim(
@@ -137,7 +134,6 @@ class ColBERTMemory(MemoryBackend):
         sim = _torch.matmul(q_norm, d_norm.T)
 
         return float(sim.max(dim=-1).values.sum())
-
 
     def store(
         self,
@@ -230,7 +226,6 @@ class ColBERTMemory(MemoryBackend):
         """Remove all stored documents."""
         self._documents.clear()
         self._embeddings.clear()
-
 
     def count(self) -> int:
         """Return the number of stored documents."""

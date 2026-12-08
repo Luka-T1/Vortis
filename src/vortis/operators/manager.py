@@ -28,7 +28,6 @@ class OperatorManager:
         self._system = system
         self._manifests: Dict[str, OperatorManifest] = {}
 
-
     def register(self, manifest: OperatorManifest) -> None:
         """Register an operator manifest."""
         self._manifests[manifest.id] = manifest
@@ -52,7 +51,6 @@ class OperatorManager:
             except Exception:
                 logger.warning("Failed to load operator from %s", toml_path)
         return found
-
 
     def activate(self, operator_id: str) -> str:
         """Activate an operator by creating a scheduler task.
@@ -190,7 +188,6 @@ class OperatorManager:
         if isinstance(result, dict):
             return result.get("content", str(result))
         return str(result)
-
 
     def collect_metrics(
         self,

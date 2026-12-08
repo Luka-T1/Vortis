@@ -25,7 +25,6 @@ class TimestampConnector(BaseConnector):
         self._docs = docs
         self.received_since: List[Optional[datetime]] = []
 
-
     def is_connected(self) -> bool:
         return True
 

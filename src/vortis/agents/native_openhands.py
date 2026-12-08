@@ -397,7 +397,6 @@ class NativeOpenHandsAgent(ToolUsingAgent):
                     )
                 continue
 
-
             code = None if json_data else self._extract_code(content)
             if code:
                 messages.append(Message(role=Role.ASSISTANT, content=content))

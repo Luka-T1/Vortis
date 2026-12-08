@@ -55,10 +55,8 @@ class ScanResult:
 class PrivacyScanner:
     """Collection of environment privacy checks."""
 
-
     def _run(self, cmd: list[str]) -> subprocess.CompletedProcess:  # type: ignore[type-arg]
         return subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-
 
     def check_filevault(self) -> ScanResult:
         """Check whether FileVault disk encryption is enabled (macOS)."""
@@ -372,7 +370,6 @@ class PrivacyScanner:
             message=f"DNS resolvers: {', '.join(nameservers[:3])}.",
             platform="darwin",
         )
-
 
     def _get_all_checks(self) -> list[Callable[[], ScanResult]]:
         return [

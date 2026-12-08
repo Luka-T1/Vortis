@@ -86,7 +86,6 @@ class AppleHealthConnector(BaseConnector):
         self._healthkit_db_path = Path(healthkit_db_path)
         self._status = SyncStatus()
 
-
     def is_connected(self) -> bool:
         return self._healthkit_db_path.exists() or self._export_path.exists()
 
@@ -123,7 +122,6 @@ class AppleHealthConnector(BaseConnector):
 
     def sync_status(self) -> SyncStatus:
         return self._status
-
 
     def _sync_healthkit_db(
         self, *, since: Optional[datetime] = None
@@ -171,7 +169,6 @@ class AppleHealthConnector(BaseConnector):
                 )
         finally:
             conn.close()
-
 
     def _sync_export_xml(
         self, *, since: Optional[datetime] = None
@@ -274,7 +271,6 @@ class AppleHealthConnector(BaseConnector):
         yield from self._yield_hr_docs(hr_by_day)
         yield from self._yield_energy_docs(energy_by_day)
         yield from self._yield_workout_docs(workouts)
-
 
     @staticmethod
     def _yield_step_docs(

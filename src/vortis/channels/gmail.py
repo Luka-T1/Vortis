@@ -69,7 +69,6 @@ class GmailChannel(BaseChannel):
         self._listener_thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
 
-
     def connect(self) -> None:
         """Load OAuth2 credentials and build the Gmail API service."""
         if not self._credentials_path and not self._token_path:
@@ -144,7 +143,6 @@ class GmailChannel(BaseChannel):
         self._service = None
         self._status = ChannelStatus.DISCONNECTED
 
-
     def send(
         self,
         channel: str,
@@ -199,7 +197,6 @@ class GmailChannel(BaseChannel):
     def on_message(self, handler: ChannelHandler) -> None:
         """Register a callback for incoming Gmail messages."""
         self._handlers.append(handler)
-
 
     def _poll_loop(self) -> None:
         """Poll Gmail inbox for unread messages."""

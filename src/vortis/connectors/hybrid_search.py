@@ -299,7 +299,6 @@ class HybridSearch:
         self._recall_k = int(recall_k)
         self._thread_context_cap = int(thread_context_cap)
 
-
     def _build_filters(
         self,
         *,
@@ -346,7 +345,6 @@ class HybridSearch:
 
         return " AND ".join(clauses), params
 
-
     def _bm25_recall(
         self, query: str, filter_sql: str, filter_params: List[Any]
     ) -> List[Tuple[str, float]]:
@@ -371,7 +369,6 @@ class HybridSearch:
             logger.warning("hybrid_search: BM25 leg failed (%s)", exc)
             return []
         return [(row["id"], float(row["score"])) for row in rows]
-
 
     def _vector_recall(
         self, query: str, filter_sql: str, filter_params: List[Any]
@@ -422,7 +419,6 @@ class HybridSearch:
             top_idx = np.argsort(-scores)
         return [(ids[int(i)], float(scores[int(i)])) for i in top_idx]
 
-
     def _fuse(
         self,
         bm25: List[Tuple[str, float]],
@@ -451,7 +447,6 @@ class HybridSearch:
             )
         out.sort(key=lambda r: -r[1])
         return out
-
 
     def _thread_context(
         self, thread_id: str, anchor_chunk_id: str
@@ -615,7 +610,6 @@ class HybridSearch:
             )
 
         return [item for item in fused if _keeps_item(item)]
-
 
     def search(
         self,

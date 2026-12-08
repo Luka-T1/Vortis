@@ -371,7 +371,6 @@ class LocalCloudAgent(BaseAgent):
         self._local_endpoint = local_endpoint
         self._cfg: Dict[str, Any] = dict(cfg or {})
 
-
     @staticmethod
     def _call_anthropic(
         model: str,
@@ -1160,7 +1159,6 @@ class LocalCloudAgent(BaseAgent):
             )
         raise ValueError(f"unsupported cloud endpoint: {self._cloud_endpoint!r}")
 
-
     @staticmethod
     def _soft_fail_metadata(reason: str) -> Dict[str, Any]:
         """Metadata for a soft-fail row (Qwen JSON broke, Anthropic 400, etc.).
@@ -1182,7 +1180,6 @@ class LocalCloudAgent(BaseAgent):
     @staticmethod
     def cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float:
         return estimate_cost(model, prompt_tokens, completion_tokens)
-
 
     def _required_capabilities_for_run(
         self,

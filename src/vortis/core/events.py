@@ -105,7 +105,6 @@ class EventBus:
         self._record_history = record_history
         self._history: List[Event] = []
 
-
     def subscribe(self, event_type: EventType, callback: Subscriber) -> None:
         """Register *callback* to be called whenever *event_type* is published."""
         with self._lock:
@@ -119,7 +118,6 @@ class EventBus:
                 listeners.remove(callback)
             except ValueError:
                 pass
-
 
     def publish(
         self,
@@ -148,7 +146,6 @@ class EventBus:
                 )
 
         return event
-
 
     @property
     def history(self) -> List[Event]:

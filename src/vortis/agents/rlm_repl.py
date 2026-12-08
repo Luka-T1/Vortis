@@ -94,7 +94,6 @@ class RLMRepl:
                     primary_arg,
                 )
 
-
     def _final(self, value: Any) -> None:
         """Mark the REPL as terminated with a final answer."""
         self._terminated = True
@@ -125,7 +124,6 @@ class RLMRepl:
         if isinstance(answer, dict) and answer.get("ready"):
             return answer.get("value")
         return None
-
 
     def _tool_call(self, tool_name: str, *args: Any, **kwargs: Any) -> str:
         """Execute an injected Vortis tool from within the REPL.
@@ -212,7 +210,6 @@ class RLMRepl:
             output = output[: self._max_output_chars] + "\n... (output truncated)"
 
         return output
-
 
     def set_variable(self, name: str, value: Any) -> None:
         """Set a variable in the REPL namespace."""

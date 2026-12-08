@@ -155,7 +155,6 @@ class GpuMonitor:
             logger.debug("GPU monitor availability check failed: %s", exc)
             return False
 
-
     def _poll_once(self) -> List[GpuSnapshot]:
         """Read current metrics from all GPU devices."""
         snapshots: List[GpuSnapshot] = []
@@ -196,7 +195,6 @@ class GpuMonitor:
                     snapshots_out.append(reading)
                     timestamps_out.append(now)
             stop_event.wait(self._poll_interval_s)
-
 
     @staticmethod
     def _aggregate(
@@ -248,7 +246,6 @@ class GpuMonitor:
             duration_seconds=wall_duration,
             num_snapshots=n,
         )
-
 
     @contextmanager
     def sample(self) -> Generator[GpuSample, None, None]:

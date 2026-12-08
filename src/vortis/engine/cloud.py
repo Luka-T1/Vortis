@@ -1689,7 +1689,6 @@ class CloudEngine(InferenceEngine):
             if delta and delta.content:
                 yield delta.content
 
-
     async def _stream_full_openai(
         self,
         messages: Sequence[Message],

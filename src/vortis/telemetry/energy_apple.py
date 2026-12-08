@@ -203,7 +203,6 @@ class AppleEnergyMonitor(EnergyMonitor):
                     exc,
                 )
 
-
     @staticmethod
     def available() -> bool:
         """True only when rails can actually be *measured*.
@@ -233,7 +232,6 @@ class AppleEnergyMonitor(EnergyMonitor):
 
     def energy_method(self) -> str:
         return "ioreport" if self._reader is not None else "tdp_estimate"
-
 
     def _new_sample(self) -> EnergySample:
         return EnergySample(
@@ -341,7 +339,6 @@ class AppleEnergyMonitor(EnergyMonitor):
                 result.mean_power_watts = result.soc_power_watts
 
         return result
-
 
     def _sample_estimate(
         self,
