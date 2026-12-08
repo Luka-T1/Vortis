@@ -434,7 +434,7 @@ def _handle_install_dialog(game_name: str) -> str:
         time.sleep(0.4)
         drive_selected  = _select_drive_in_dialog(dialog, drive_letter)
         install_clicked = _click_button(
-            dialog, ["install", "yükle", "next", "ileri", "ok", "tamam"]
+            dialog, ["install", "next", "ok", "yükle", "ileri", "tamam"]
         )
 
         if install_clicked:
@@ -488,7 +488,7 @@ def _search_steam_appid(game_name: str) -> tuple[str | None, str | None]:
 
     if name_lower in _KNOWN_APPIDS:
         app_id, canonical = _KNOWN_APPIDS[name_lower]
-        print(f"[GameUpdater] 📖 Bilinen: {canonical} ({app_id})")
+        print(f"[GameUpdater] 📖 Known: {canonical} ({app_id})")
         return app_id, canonical
 
     for key, (app_id, canonical) in _KNOWN_APPIDS.items():
@@ -601,7 +601,7 @@ def _install_steam_game(steam_path: Path, game_name: str = None,
                     f"Try providing the AppID directly.")
         app_id    = found_id
         game_name = found_name or game_name
-        print(f"[GameUpdater] 🔍 Kuruluyor: {game_name} (AppID: {app_id})")
+        print(f"[GameUpdater] 🔍 Installing: {game_name} (AppID: {app_id})")
 
     try:
         _launch_steam_url(exe, f"steam://install/{app_id}")
@@ -913,8 +913,9 @@ def _get_schedule_status() -> str:
         if result.returncode != 0:
             return "No scheduled game update found."
         for line in result.stdout.strip().splitlines():
+            # "Next Run" plus its localized Windows labels (French, Portuguese, German, Turkish).
             if any(k in line for k in
-                   ("Next Run", "Sonraki", "Prochaine", "Próxima", "Nächste")):
+                   ("Next Run", "Prochaine", "Próxima", "Nächste", "Sonraki")):
                 return f"Game update scheduled. {line.strip()}"
         return "Game update is scheduled."
     if is_mac():
