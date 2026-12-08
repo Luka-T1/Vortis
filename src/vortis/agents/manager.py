@@ -373,7 +373,7 @@ class AgentManager:
         self._conn.execute(
             "DELETE FROM agent_checkpoints WHERE agent_id = ? AND id NOT IN "
             "(SELECT id FROM agent_checkpoints WHERE agent_id = ?"
-            " ORDER BY created_at DESC LIMIT ?)",
+            " ORDER BY created_at DESC, rowid DESC LIMIT ?)",
             (agent_id, agent_id, self._CHECKPOINT_RETENTION),
         )
         self._conn.commit()
@@ -388,7 +388,7 @@ class AgentManager:
     def list_checkpoints(self, agent_id: str) -> list:
         rows = self._conn.execute(
             "SELECT * FROM agent_checkpoints"
-            " WHERE agent_id = ? ORDER BY created_at DESC",
+            " WHERE agent_id = ? ORDER BY created_at DESC, rowid DESC",
             (agent_id,),
         ).fetchall()
         return [self._row_to_checkpoint(r) for r in rows]
@@ -397,7 +397,7 @@ class AgentManager:
     def get_latest_checkpoint(self, agent_id: str) -> Optional[Dict[str, Any]]:
         row = self._conn.execute(
             "SELECT * FROM agent_checkpoints"
-            " WHERE agent_id = ? ORDER BY created_at DESC LIMIT 1",
+            " WHERE agent_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
             (agent_id,),
         ).fetchone()
         return self._row_to_checkpoint(row) if row else None
@@ -453,7 +453,7 @@ class AgentManager:
         if status:
             query += " AND status = ?"
             params.append(status)
-        query += " ORDER BY created_at DESC"
+        query += " ORDER BY created_at DESC, rowid DESC"
         rows = self._conn.execute(query, params).fetchall()
         return [self._row_to_task(r) for r in rows]
 
@@ -670,7 +670,7 @@ class AgentManager:
     def list_messages(self, agent_id: str, limit: int = 50) -> list[dict]:
         rows = self._conn.execute(
             "SELECT * FROM agent_messages"
-            " WHERE agent_id = ? ORDER BY created_at DESC LIMIT ?",
+            " WHERE agent_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
             (agent_id, limit),
         ).fetchall()
         return [self._row_to_message(r) for r in rows]
@@ -768,7 +768,7 @@ class AgentManager:
     def list_learning_log(self, agent_id: str, limit: int = 50) -> list[dict]:
         rows = self._conn.execute(
             "SELECT * FROM agent_learning_log"
-            " WHERE agent_id = ? ORDER BY created_at DESC LIMIT ?",
+            " WHERE agent_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
             (agent_id, limit),
         ).fetchall()
         return [
