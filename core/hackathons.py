@@ -1,9 +1,9 @@
-"""Daily hackathon radar matched to the AID project.
+"""Daily hackathon radar matched to your project profile.
 
 Open hackathons come from Devpost and Devfolio. Each one is scored against the
-AID profile (~/.vortis/aid_profile.md, created on first run and meant to be
-edited): theme fit, prize, whether it can be done from Belgrade, and how much
-time is left. Results go to ~/.vortis/hackathons.json and to the HUD.
+profile in ~/.vortis/hackathon_profile.md (created on first run and meant to be
+edited): theme fit, prize, whether it can be done from your location, and how
+much time is left. Results go to ~/.vortis/hackathons.json and to the HUD.
 """
 from __future__ import annotations
 
@@ -18,19 +18,19 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 BASE = Path.home() / ".vortis"
-PROFILE = BASE / "aid_profile.md"
+PROFILE = BASE / "hackathon_profile.md"
 STORE = BASE / "hackathons.json"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) VortisRadar/1.0"
 DEVPOST = "https://devpost.com/api/hackathons?status[]=open&status[]=upcoming&order_by=deadline&per_page=60&page={page}"
 DEVFOLIO = "https://api.devfolio.co/api/search/hackathons"
 
-DEFAULT_PROFILE = """# AID profil za radar hakatona
+DEFAULT_PROFILE = """# Hackathon radar profile
 
-AID je Windows desktop aplikacija (Electron) u kojoj tim AI modela na grafu gradi softver:
-vođa, specijalisti i izvršioci, svaki na svom modelu (Claude, GPT, Gemini, lokalni preko Ollame).
-Bezbednost: odobrenja komandi, worktree po izvršiocu, plan sa procenom troška pre rada.
+Describe your project here, then edit the sections below. This default targets an
+AI developer tool: a desktop app where a team of AI models builds software, with a
+lead, specialists and workers on different models (cloud and local).
 
-## Ključne reči (reč: težina)
+## Keywords (word: weight)
 multi-agent: 10
 agents: 9
 agentic: 9
@@ -59,10 +59,10 @@ machine learning/ai: 6
 artificial intelligence: 5
 ai: 4
 
-## Lokacija
-online, beograd, belgrade, serbia, srbija, europe, evropa, remote, virtual, worldwide
+## Location
+online, europe, remote, virtual, worldwide
 
-## Isključi
+## Exclude
 high school, university students only, invite only
 """
 
@@ -110,15 +110,15 @@ class Profile:
                 continue
             if not line:
                 continue
-            if "ključne" in section or "keywords" in section:
+            if "keywords" in section:
                 word, _, weight = line.rpartition(":")
                 try:
                     kw[word.strip().lower()] = float(weight)
                 except ValueError:
                     continue
-            elif "lokacij" in section or "location" in section:
+            elif "location" in section:
                 places += [p.strip().lower() for p in line.split(",") if p.strip()]
-            elif "isključi" in section or "exclude" in section:
+            elif "exclude" in section:
                 exclude += [p.strip().lower() for p in line.split(",") if p.strip()]
         return cls(kw, places, exclude)
 
@@ -307,14 +307,14 @@ def _deadline_text(ts) -> str:
 
 def describe(items: list[dict], limit: int = 3) -> str:
     if not items:
-        return "No open hackathons match AID."
+        return "No open hackathons match your profile."
     lines = []
     for h in items[:limit]:
         why = ", ".join(h.get("reasons") or [])
         prize = f", prizes about ${int(h['prize_usd']):,}" if h.get("prize_usd") else ""
         lines.append(f"{h['title']} ({h['source']}, score {h['score']}, deadline {_deadline_text(h.get('deadline'))}"
                      f"{prize}; {why}) {h['url']}")
-    return "Best for AID: " + " | ".join(lines)
+    return "Best matches: " + " | ".join(lines)
 
 
 def show_card(items: Optional[list] = None) -> None:
@@ -324,7 +324,7 @@ def show_card(items: Optional[list] = None) -> None:
     rows = [[h["title"][:44] + (" ●" if h.get("new") else ""), str(h["score"]),
              f"{h['source']} · {h.get('location') or ''} · {_deadline_text(h.get('deadline'))}",
              h["score"] / 100] for h in items[:5]]
-    STATE.update(card={"title": "HACKATHONS FOR AID", "tag": time.strftime("%d.%m. %H:%M"),
+    STATE.update(card={"title": "HACKATHONS", "tag": time.strftime("%d.%m. %H:%M"),
                        "rows": rows or [["—", "", ""]]})
 
 
@@ -334,8 +334,8 @@ def last_summary() -> Optional[list]:
         return None
     items = doc.get("items") or []
     new = sum(1 for h in items if h.get("new"))
-    return ["Hakaton radar · AID", f"{time.strftime('%H:%M', time.localtime(doc['scanned_at']))}"
-            f"{f' · {new} novih' if new else ''}", 1]
+    return ["Hackathon radar", f"{time.strftime('%H:%M', time.localtime(doc['scanned_at']))}"
+            f"{f' · {new} new' if new else ''}", 1]
 
 
 def stale(hours: float = 20) -> bool:

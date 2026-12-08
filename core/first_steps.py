@@ -13,7 +13,7 @@ CAPABILITIES = [
     ("Operator", "Multi-step jobs on the PC: finds and reads files, runs commands, works from the screen."),
     ("Engineering", "Hard maths and analysis with deep thinking, charts, Inventor parts and the hologram."),
     ("Documents", "Builds Excel and Word files with real calculations instead of guesses."),
-    ("Developer", "Works on projects in the workplace folder, such as AID: reads, tests, proposes changes."),
+    ("Developer", "Works on projects in the workplace folder: reads code, runs tests, proposes changes."),
     ("Routines", "Reminders and routines from one sentence, a morning brief and a hackathon radar."),
     ("Focus", "Pomodoro and focus blocks; reminders wait for the break."),
     ("Away", "Locking the PC holds everything for a catch-up on return."),

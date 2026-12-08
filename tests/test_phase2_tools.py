@@ -53,12 +53,12 @@ def test_first_steps_ticks_from_evidence(tmp_path, monkeypatch):
 def test_dev_assist_resolves_projects(tmp_path):
     from plugins import dev_assist
 
-    (tmp_path / "AID").mkdir()
+    (tmp_path / "Demo").mkdir()
     (tmp_path / "Vortis-mark").mkdir()
-    assert dev_assist.resolve("aid", tmp_path).name == "AID"
+    assert dev_assist.resolve("demo", tmp_path).name == "Demo"
     assert dev_assist.resolve("vortis mark", tmp_path).name == "Vortis-mark"
     assert dev_assist.resolve("nothing", tmp_path) is None
-    assert "git status" in dev_assist.brief("run tests", tmp_path / "AID")
+    assert "git status" in dev_assist.brief("run tests", tmp_path / "Demo")
 
 
 def test_plugins_load_and_validate():

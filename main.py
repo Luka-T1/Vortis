@@ -995,7 +995,7 @@ class JarvisLive:
             if morning_brief.was_read():
                 return
             options = self._brief_options()
-            lang = options.get("language") or "Serbian"
+            lang = options.get("language") or "English"
             today = morning_brief.today_path()
             if today.exists():
                 spoken, detail = morning_brief.split(today.read_text(encoding="utf-8"))
@@ -1248,9 +1248,9 @@ class JarvisLive:
         items = hackathons.latest(5)
         hackathons.show_card(items)
         fresh = [h for h in items if h.get("new")]
-        self.ui.write_log(f"SYS: Hackathon radar: {len(ranked)} open, {len(fresh)} new for AID.")
+        self.ui.write_log(f"SYS: Hackathon radar: {len(ranked)} open, {len(fresh)} new matching your profile.")
         if announce and fresh and self._awake:
-            self.plugin_say("Morning hackathon radar for the AID project. Tell the user briefly, in "
+            self.plugin_say("Morning hackathon radar. Tell the user briefly, in "
                             "their language, which new ones fit best and why: "
                             + hackathons.describe(fresh, 3))
 
@@ -1258,7 +1258,7 @@ class JarvisLive:
         from plugins import morning_brief
 
         options = options or {}
-        morning_brief.start(options.get("language") or "Serbian",
+        morning_brief.start(options.get("language") or "English",
                             options.get("drafts", True) is not False, self.ui)
 
     def _routine_builtin(self, name: str, options: dict) -> None:
@@ -1785,9 +1785,7 @@ class JarvisLive:
         # Identity injection — overrides any hardcoded name in prompt.txt
         _addr = (f"ADDRESS: Always call the user '{_user_name}'."
                  if _user_name
-                 else 'ADDRESS: Always call the user "ser", in Serbian and in every other '
-                      'language ("sir" only when speaking English). Never "gospodine", '
-                      '"gospodaru", "šefe" or any other form.')
+                 else 'ADDRESS: Always call the user "sir", in every language.')
         from core import session_rules as _session_rules
         _sess_lang = _session_rules.language()
         if _session_rules.is_serbian(_sess_lang):
@@ -1812,7 +1810,7 @@ class JarvisLive:
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n"
             f"{_voice_line}\n"
-            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects such as AID to dev_assist; 'what can you do' to capabilities. Say numbers, dates, times and units in words, the way a native speaker of the language you are speaking reads them aloud (in Serbian: 'dvadeset petog novembra', 'pola četiri', 'tri zapeta pet milimetara', 'hiljadu dvesta evra'); never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST: answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
+            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects to dev_assist; 'what can you do' to capabilities. Say numbers, dates, times and units in words, the way a native speaker of the language you are speaking reads them aloud (in Serbian: 'dvadeset petog novembra', 'pola četiri', 'tri zapeta pet milimetara', 'hiljadu dvesta evra'); never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST: answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
         )
 
         # Everything the model is told about *itself* is derived here, not
