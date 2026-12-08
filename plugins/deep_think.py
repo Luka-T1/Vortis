@@ -24,7 +24,7 @@ PLUGIN = {
         "type": "OBJECT",
         "properties": {
             "question": {"type": "STRING", "description": "The full question, with all given numbers and context"},
-            "language": {"type": "STRING", "description": "The language the user is speaking, e.g. Serbian"},
+            "language": {"type": "STRING", "description": "The language the user is speaking, e.g. English"},
             "depth": {"type": "STRING", "description": "normal (default, faster) or deep (slowest, most careful)"},
         },
         "required": ["question"],
