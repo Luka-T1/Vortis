@@ -3,12 +3,12 @@ import type { CSSProperties } from 'react';
 export type OrbState = 'idle' | 'sleeping' | 'listening' | 'thinking' | 'speaking' | 'offline';
 
 export const ORB_LABELS: Record<OrbState, string> = {
-  idle: 'Spreman',
-  sleeping: 'Čekam „Jarvis”',
-  listening: 'Slušam',
-  thinking: 'Razmišljam',
-  speaking: 'Govorim',
-  offline: 'Van mreže',
+  idle: 'Ready',
+  sleeping: 'Waiting for "Jarvis"',
+  listening: 'Listening',
+  thinking: 'Thinking',
+  speaking: 'Speaking',
+  offline: 'Offline',
 };
 
 const TICKS = Array.from({ length: 72 }, (_, i) => i * 5);

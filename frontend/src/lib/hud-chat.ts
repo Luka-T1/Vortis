@@ -21,9 +21,9 @@ export interface AskHandlers {
 export const HUD_HISTORY_LIMIT = 10;
 
 export const HUD_SYSTEM_PROMPT =
-  'Ti si Jarvis, lični asistent korisnika. Odgovaraj na jeziku na kom je pitanje postavljeno (srpski latinicom ili engleski). ' +
-  'Budi kratak i jasan: najviše tri do četiri rečenice, osim ako korisnik traži detalje. ' +
-  'Odgovori se često izgovaraju naglas, zato izbegavaj tabele i dugačke liste.';
+  'You are Jarvis, the user\'s personal assistant. Answer in the language the question is asked in (English or Serbian in Latin script). ' +
+  'Be brief and clear: at most three to four sentences unless the user asks for detail. ' +
+  'Replies are often read aloud, so avoid tables and long lists.';
 
 export async function askJarvis(
   text: string,
@@ -32,7 +32,7 @@ export async function askJarvis(
 ): Promise<string> {
   const store = useAppStore.getState();
   const model = store.selectedModel;
-  if (!model) throw new Error('Nije izabran model (Podešavanja ili ⌘K).');
+  if (!model) throw new Error('No model selected (Settings or ⌘K).');
 
   let convId = store.activeId;
   if (!convId) convId = store.createConversation(model);

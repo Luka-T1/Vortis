@@ -92,12 +92,12 @@ export function useHandsFree({ onCommand, onWake, paused = false, awakeMs = 8000
       .then((h) => {
         if (!alive) return;
         setAvailable(h.available);
-        setReason(h.available ? '' : h.reason || 'Prepoznavanje govora nije podešeno na serveru.');
+        setReason(h.available ? '' : h.reason || 'Speech recognition is not set up on the server.');
       })
       .catch(() => {
         if (alive) {
           setAvailable(false);
-          setReason('Server ne odgovara.');
+          setReason('The server is not responding.');
         }
       });
     return () => {
@@ -204,7 +204,7 @@ export function useHandsFree({ onCommand, onWake, paused = false, awakeMs = 8000
     if (pipeRef.current) return true;
     setError('');
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Ovaj pregledač ne daje pristup mikrofonu.');
+      setError('This browser does not provide microphone access.');
       return false;
     }
     try {
@@ -275,9 +275,9 @@ export function useHandsFree({ onCommand, onWake, paused = false, awakeMs = 8000
       const name = e instanceof DOMException ? e.name : '';
       setError(
         name === 'NotAllowedError'
-          ? 'Pristup mikrofonu je odbijen. Dozvoli ga u pregledaču (ikonica katanca pored adrese).'
+          ? 'Microphone access was denied. Allow it in the browser (padlock icon next to the address).'
           : name === 'NotFoundError'
-            ? 'Nije pronađen mikrofon.'
+            ? 'No microphone found.'
             : e instanceof Error
               ? e.message
               : String(e),

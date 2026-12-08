@@ -60,7 +60,7 @@ describe('LiveRecognizer', () => {
     );
     expect(rec.start()).toBe(true);
     const first = FakeRecognition.last!;
-    expect(first.lang).toBe('sr-RS');
+    expect(first.lang).toBe('en-US');
     first.say('Jarvis koliko', false);
     expect(interim[interim.length - 1]).toBe('Jarvis koliko');
     first.say('Jarvis koliko je 17 puta 23', true);

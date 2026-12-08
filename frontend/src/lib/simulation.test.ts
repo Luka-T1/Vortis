@@ -72,7 +72,7 @@ describe('compileSimulation', () => {
       ],
       x: { id: 'm', label: 'Mesec', unit: '', from: 0, to: 60, steps: 60 },
       state: [{ id: 'balance', label: 'Dug', unit: '€', initial: 'P', next: 'balance * (1 + r/1200) - P * (r/1200) / (1 - (1 + r/1200) ^ (-60))' }],
-      series: [{ id: 'paid', label: 'Otplaćeno', unit: '€', expr: 'P - balance' }],
+      series: [{ id: 'paid', label: 'Paid', unit: '€', expr: 'P - balance' }],
       stop_when: '',
       plot: { x: 'm', y: ['balance', 'paid'], x_label: '', y_label: '', type: 'area' },
     };

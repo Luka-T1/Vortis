@@ -13,7 +13,7 @@ async function loadModelBytes(): Promise<Uint8Array> {
     try {
       detail = (await res.json()).detail || detail;
     } catch {}
-    throw new Error(`Model za gestove nije dostupan: ${detail}`);
+    throw new Error(`Gesture model is not available: ${detail}`);
   }
   return new Uint8Array(await res.arrayBuffer());
 }
@@ -89,7 +89,7 @@ export class GestureEngine {
   async start(deviceId?: string): Promise<void> {
     if (this.running) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Kamera nije dostupna u ovom pregledaču (potreban je HTTPS ili localhost).');
+      throw new Error('The camera is not available in this browser (HTTPS or localhost is required).');
     }
     const recognizer = await loadRecognizer();
     this.stream = await navigator.mediaDevices.getUserMedia({

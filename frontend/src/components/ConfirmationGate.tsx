@@ -67,7 +67,7 @@ export function ConfirmationGate() {
   return (
     <div
       role="alertdialog"
-      aria-label="Potvrda akcije"
+      aria-label="Action confirmation"
       className="fixed left-1/2 -translate-x-1/2 bottom-6 z-[60] w-[min(560px,calc(100vw-32px))] rounded-xl p-4 shadow-2xl"
       style={{
         background: 'var(--color-bg-secondary)',
@@ -79,7 +79,7 @@ export function ConfirmationGate() {
         <ShieldAlert className="shrink-0 mt-0.5" size={22} style={{ color: 'var(--color-accent-amber)' }} />
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
-            Jarvis traži dozvolu: <code>{item.tool}</code>
+            Jarvis is asking for permission: <code>{item.tool}</code>
           </div>
           {item.title && !item.title.startsWith('Run ') && (
             <div className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>{item.title}</div>
@@ -93,8 +93,8 @@ export function ConfirmationGate() {
             </pre>
           )}
           <div className="text-xs mt-2" style={{ color: 'var(--color-text-tertiary)' }}>
-            Ništa se ne izvršava dok ne pritisneš dugme. Ističe za {left}s
-            {visible.length > 1 ? ` · još ${visible.length - 1} na čekanju` : ''}.
+            Nothing runs until you press a button. Expires in {left}s
+            {visible.length > 1 ? ` · ${visible.length - 1} more waiting` : ''}.
           </div>
         </div>
       </div>

@@ -309,6 +309,6 @@ describe('streamed replies', () => {
     await flush();
     expect(synth).not.toHaveBeenCalled();
     expect(useTtsStore.getState().state).toBe('idle');
-    expect(useTtsStore.getState().error).toMatch(/srpskog glasa/);
+    expect(useTtsStore.getState().error).toMatch(/No Serbian voice/);
   });
 });

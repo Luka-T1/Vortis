@@ -114,20 +114,20 @@ function PanelFrame({
     : { left: panel.x, top: panel.y, width: panel.w, height: panel.h, zIndex: panel.z };
 
   return (
-    <section className="vx-window" style={style} onPointerDown={onFocus} aria-label={panel.item.title || 'Prozor'}>
+    <section className="vx-window" style={style} onPointerDown={onFocus} aria-label={panel.item.title || 'Window'}>
       <header className="vx-window__bar" onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onDoubleClick={() => onChange({ maximized: !panel.maximized })}>
         <span className="vx-window__title">{panel.item.title || 'Jarvis'}</span>
-        {panel.mirror && <span className="vx-window__badge">{panel.mirror === 'tv' ? 'na TV-u' : 'na telefonu'}</span>}
-        <button className={`vx-icon-btn${panel.mirror === 'tv' ? ' is-on' : ''}`} onClick={() => onMirror('tv')} title="Prikaži na TV-u" aria-label="Prikaži na TV-u">
+        {panel.mirror && <span className="vx-window__badge">{panel.mirror === 'tv' ? 'on TV' : 'on phone'}</span>}
+        <button className={`vx-icon-btn${panel.mirror === 'tv' ? ' is-on' : ''}`} onClick={() => onMirror('tv')} title="Show on TV" aria-label="Show on TV">
           <Tv size={14} />
         </button>
-        <button className={`vx-icon-btn${panel.mirror === 'phone' ? ' is-on' : ''}`} onClick={() => onMirror('phone')} title="Prikaži na telefonu" aria-label="Prikaži na telefonu">
+        <button className={`vx-icon-btn${panel.mirror === 'phone' ? ' is-on' : ''}`} onClick={() => onMirror('phone')} title="Show on phone" aria-label="Show on phone">
           <Smartphone size={14} />
         </button>
-        <button className="vx-icon-btn" onClick={() => onChange({ maximized: !panel.maximized })} title={panel.maximized ? 'Vrati' : 'Uvećaj'} aria-label={panel.maximized ? 'Vrati' : 'Uvećaj'}>
+        <button className="vx-icon-btn" onClick={() => onChange({ maximized: !panel.maximized })} title={panel.maximized ? 'Restore' : 'Expand'} aria-label={panel.maximized ? 'Restore' : 'Expand'}>
           {panel.maximized ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
         </button>
-        <button className="vx-icon-btn" onClick={onClose} title="Zatvori" aria-label="Zatvori">
+        <button className="vx-icon-btn" onClick={onClose} title="Close" aria-label="Close">
           <X size={14} />
         </button>
       </header>
@@ -221,7 +221,7 @@ export function Workspace({
       send(panel.item, target)
         .then(() => {
           patch(panel.item.id, { mirror: target });
-          onNotice(target === 'tv' ? 'Prikazano na TV-u.' : 'Prikazano na telefonu.');
+          onNotice(target === 'tv' ? 'Shown on the TV.' : 'Shown on the phone.');
         })
         .catch((e: Error) => onNotice(e.message));
     },

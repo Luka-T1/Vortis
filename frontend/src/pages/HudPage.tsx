@@ -40,39 +40,39 @@ import { restack, Workspace, type WorkspacePanel } from '../components/Hud/Works
 const PANELS = ['camera', 'activity', 'devices', 'gestures'] as const;
 type Panel = (typeof PANELS)[number];
 const PANEL_TITLES: Record<Panel, string> = {
-  camera: 'Kamera',
-  activity: 'Aktivnost',
-  devices: 'Uređaji',
-  gestures: 'Gestovi',
+  camera: 'Camera',
+  activity: 'Activity',
+  devices: 'Devices',
+  gestures: 'Gestures',
 };
 
 const TOOL_LABELS: Record<string, string> = {
-  simulate: 'Pravim simulaciju',
-  show_on_screen: 'Prikazujem na ekranu',
-  calculator: 'Računam',
-  web_search: 'Pretražujem web',
-  WebSearch: 'Pretražujem web',
-  WebFetch: 'Čitam stranicu',
-  think: 'Razmišljam',
-  memory_search: 'Pretražujem sećanje',
-  memory_store: 'Pamtim',
+  simulate: 'Building a simulation',
+  show_on_screen: 'Showing on screen',
+  calculator: 'Calculating',
+  web_search: 'Searching the web',
+  WebSearch: 'Searching the web',
+  WebFetch: 'Reading a page',
+  think: 'Thinking',
+  memory_search: 'Searching memory',
+  memory_store: 'Remembering',
 };
 
 const MAX_PANELS = 6;
 
 const OUTCOME_STYLE: Record<ToolOutcome, { label: string; color: string }> = {
-  running: { label: 'radi…', color: 'var(--vx-cyan)' },
-  done: { label: 'urađeno', color: 'var(--vx-green)' },
-  unverified: { label: 'nepotvrđeno', color: 'var(--vx-amber)' },
-  failed: { label: 'neuspeh', color: 'var(--vx-red)' },
+  running: { label: 'working…', color: 'var(--vx-cyan)' },
+  done: { label: 'done', color: 'var(--vx-green)' },
+  unverified: { label: 'unverified', color: 'var(--vx-amber)' },
+  failed: { label: 'failed', color: 'var(--vx-red)' },
 };
 
 const VOICE_STATUS = {
-  off: { label: 'Mikrofon isključen', tone: 'vx-pill--off' },
-  sleeping: { label: 'Reci „Jarvis”', tone: 'vx-pill--muted' },
-  awake: { label: 'Slušam', tone: '' },
-  hearing: { label: 'Čujem te', tone: '' },
-  transcribing: { label: 'Prepoznajem', tone: '' },
+  off: { label: 'Microphone off', tone: 'vx-pill--off' },
+  sleeping: { label: 'Say "Jarvis"', tone: 'vx-pill--muted' },
+  awake: { label: 'Listening', tone: '' },
+  hearing: { label: 'Hearing you', tone: '' },
+  transcribing: { label: 'Transcribing', tone: '' },
 } as const;
 
 const CAMERA_KEY = 'vortis-hud-camera';
@@ -212,7 +212,7 @@ export function HudPage() {
 
   const voice = useHandsFree({
     onCommand: (text) => void ask(text, true),
-    onWake: () => setNotice('Slušam…'),
+    onWake: () => setNotice('Listening…'),
     paused: tts.isSpeaking || tts.isLoading,
   });
 
@@ -310,7 +310,7 @@ export function HudPage() {
           const top = topPanelRef.current;
           const { q, a } = lastExchange.current;
           if (!top && !a) {
-            setNotice('Nema ničeg za slanje na TV.');
+            setNotice('Nothing to send to the TV.');
             break;
           }
           const body = top
@@ -325,7 +325,7 @@ export function HudPage() {
             : { title: q.slice(0, 200), markdown: a.slice(0, 20000) };
           pushToDisplay({ ...body, target: 'tv' })
             .then(() => {
-              setNotice('Poslato na TV.');
+              setNotice('Sent to the TV.');
               if (top) setPanels((prev) => prev.map((p) => (p.item.id === top.item.id ? { ...p, mirror: 'tv' } : p)));
             })
             .catch((e: Error) => setNotice(e.message));
@@ -444,7 +444,7 @@ export function HudPage() {
   const voiceStatus = VOICE_STATUS[voice.mode];
   const statusLine = recentGesture
     ? `${GESTURE_LABELS[recentGesture.g]} → ${ACTION_LABELS[recentGesture.action]}`
-    : notice || (pointerMode ? 'Vazdušni miš: nišani kažiprstom, štipni za klik' : '');
+    : notice || (pointerMode ? 'Air mouse: aim with your index finger, pinch to click' : '');
 
   const steps = askAt ? feed.filter((f) => f.at >= askAt).slice().reverse() : [];
   const lastStepAt = steps.length ? Math.max(...steps.map((f) => f.at)) : 0;
@@ -463,8 +463,8 @@ export function HudPage() {
             style={{ color: 'var(--vx-muted)' }}
           >
             <Camera size={26} style={{ color: 'var(--vx-cyan)' }} />
-            Uključi kameru za kontrolu pokretima
-            <span style={{ color: 'var(--vx-dim)' }}>Slika ne napušta ovaj uređaj.</span>
+            Turn on the camera for gesture control
+            <span style={{ color: 'var(--vx-dim)' }}>The video never leaves this device.</span>
           </button>
         )}
       </div>
@@ -477,8 +477,8 @@ export function HudPage() {
       {cameraError && <div className="text-xs" style={{ color: 'var(--vx-red)' }}>{cameraError}</div>}
       <div className="flex flex-col gap-1.5">
         <div className="flex justify-between text-[11px] tracking-widest uppercase" style={{ color: 'var(--vx-dim)' }}>
-          <span>Mikrofon</span>
-          <span>{voice.enabled ? 'aktivan' : 'isključen'}</span>
+          <span>Microphone</span>
+          <span>{voice.enabled ? 'on' : 'off'}</span>
         </div>
         <div className="vx-meter"><div style={{ width: `${Math.round(voice.level * 100)}%` }} /></div>
       </div>
@@ -490,9 +490,9 @@ export function HudPage() {
       <button
         className={`vx-btn self-start${allowGestureConfirm ? ' is-on' : ''}`}
         onClick={toggleGestureConfirm}
-        title={allowGestureConfirm ? 'Palac gore potvrđuje akcije' : 'Palac gore NE potvrđuje (samo dugme)'}
+        title={allowGestureConfirm ? 'Thumbs up confirms actions' : 'Thumbs up does NOT confirm (button only)'}
       >
-        <ShieldCheck size={14} /> {allowGestureConfirm ? 'Palac gore potvrđuje' : 'Potvrda samo dugmetom'}
+        <ShieldCheck size={14} /> {allowGestureConfirm ? 'Thumbs up confirms' : 'Confirm with button only'}
       </button>
     </div>
   );
@@ -505,12 +505,12 @@ export function HudPage() {
       <header className="flex items-center gap-1 sm:gap-3 px-4 md:px-8 pt-4 pb-3 shrink-0 relative z-20">
         <span className="vx-brand">Vortis</span>
         <span className={`vx-meta hidden md:inline${online === false ? ' vx-pill--warn' : ''}`}>
-          {online === false ? 'Server nije dostupan' : selectedModel || 'Lokalni model'}
+          {online === false ? 'Server unavailable' : selectedModel || 'Local model'}
         </span>
         <span className="ml-auto vx-meta tabular-nums hidden sm:inline">
-          {clock.toLocaleTimeString('sr-Latn', { hour: '2-digit', minute: '2-digit' })}
+          {clock.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
         </span>
-        <span className={`vx-pill ${voiceStatus.tone}`} title={voice.lastHeard ? `Poslednje čuto: ${voice.lastHeard}` : undefined}>
+        <span className={`vx-pill ${voiceStatus.tone}`} title={voice.lastHeard ? `Last heard: ${voice.lastHeard}` : undefined}>
           {voiceStatus.label}
         </span>
         <button
@@ -521,34 +521,34 @@ export function HudPage() {
             voice.available === false
               ? voice.reason
               : voice.enabled
-                ? 'Isključi stalno slušanje'
-                : 'Uključi stalno slušanje (budna reč „Jarvis”)'
+                ? 'Turn off always-on listening'
+                : 'Turn on always-on listening (wake word "Jarvis")'
           }
-          aria-label="Stalno slušanje"
+          aria-label="Always-on listening"
         >
           {voice.enabled ? <Mic size={16} /> : <MicOff size={16} />}
         </button>
         <button
           className={`vx-btn${cameraOn ? ' is-on' : ''}`}
           onClick={cameraOn ? stopCamera : startCamera}
-          title={cameraOn ? 'Isključi kameru' : 'Uključi praćenje ruku'}
-          aria-label="Kamera"
+          title={cameraOn ? 'Turn off the camera' : 'Turn on hand tracking'}
+          aria-label="Camera"
         >
           {cameraOn ? <Camera size={16} /> : <CameraOff size={16} />}
         </button>
-        <button className="vx-btn hidden sm:inline-flex" onClick={toggleFullscreen} title="Ceo ekran" aria-label="Ceo ekran">
+        <button className="vx-btn hidden sm:inline-flex" onClick={toggleFullscreen} title="Full screen" aria-label="Full screen">
           <Maximize2 size={16} />
         </button>
         <button
           className={`vx-btn${drawer ? ' is-on' : ''}`}
           onClick={() => setDrawer((v) => !v)}
-          title="Kamera, uređaji, gestovi i aktivnost"
-          aria-label="Bočni panel"
+          title="Camera, devices, gestures and activity"
+          aria-label="Side panel"
           aria-expanded={drawer}
         >
           <PanelRight size={16} />
         </button>
-        <button className="vx-btn" onClick={() => navigate('/')} title="Klasičan chat" aria-label="Chat">
+        <button className="vx-btn" onClick={() => navigate('/')} title="Classic chat" aria-label="Chat">
           <MessageSquare size={16} />
         </button>
       </header>
@@ -557,15 +557,15 @@ export function HudPage() {
         <Workspace panels={panels} setPanels={setPanels} onNotice={setNotice}>
           <div className={`vx-stage${docked ? ' is-docked' : ''}`}>
             {!docked && <div className={`vx-heard${heardInterim ? ' is-interim' : ''}`}>{heardInterim || heard}</div>}
-            <button onClick={toggleListen} className="cursor-pointer rounded-full shrink-0" title="Klikni, reci „Jarvis” ili pokaži otvoren dlan">
+            <button onClick={toggleListen} className="cursor-pointer rounded-full shrink-0" title={'Click, say "Jarvis" or show an open palm'}>
               <VoiceOrb
                 state={orbState}
                 level={orbLevel}
                 size={docked ? 64 : 180}
                 reticle={!docked}
                 readouts={{
-                  left: clock.toLocaleTimeString('sr-Latn', { hour: '2-digit', minute: '2-digit' }),
-                  right: voice.enabled ? `MIK ${String(Math.round(voice.level * 100)).padStart(2, '0')}` : 'MIK —',
+                  left: clock.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+                  right: voice.enabled ? `MIC ${String(Math.round(voice.level * 100)).padStart(2, '0')}` : 'MIC —',
                 }}
               />
             </button>
@@ -579,7 +579,7 @@ export function HudPage() {
               {error && <div className="text-sm" style={{ color: 'var(--vx-red)' }}>{error}</div>}
               {!heard && !heardInterim && !reply && !error && !docked && (
                 <div className="vx-hint">
-                  Reci <b>„Jarvis”</b> i pitaj.
+                  Say <b>"Jarvis"</b> and ask.
                 </div>
               )}
             </div>
@@ -590,10 +590,10 @@ export function HudPage() {
           <aside className="vx-working" aria-live="polite">
             <div className="vx-working__head">
               <span className={`vx-working__pulse${phase !== 'idle' ? ' is-active' : ''}`} />
-              {phase !== 'idle' ? 'Radim…' : 'Gotovo'}
+              {phase !== 'idle' ? 'Working…' : 'Done'}
             </div>
             <ol className="vx-working__steps">
-              {phase === 'thinking' && steps.length === 0 && <li className="is-running">Razmišljam o zadatku</li>}
+              {phase === 'thinking' && steps.length === 0 && <li className="is-running">Thinking about the task</li>}
               {steps.map((f) => (
                 <li key={f.id} className={`is-${f.outcome}`}>
                   <span>{TOOL_LABELS[f.tool] ?? f.tool}</span>
@@ -603,7 +603,7 @@ export function HudPage() {
                   </span>
                 </li>
               ))}
-              {phase === 'generating' && <li className="is-running">Pišem odgovor</li>}
+              {phase === 'generating' && <li className="is-running">Writing the answer</li>}
             </ol>
           </aside>
         )}
@@ -623,7 +623,7 @@ export function HudPage() {
                 {PANEL_TITLES[p]}
               </button>
             ))}
-            <button className="vx-icon-btn ml-auto" onClick={() => setDrawer(false)} aria-label="Zatvori bočni panel">
+            <button className="vx-icon-btn ml-auto" onClick={() => setDrawer(false)} aria-label="Close side panel">
               <X size={14} />
             </button>
           </div>
@@ -634,7 +634,7 @@ export function HudPage() {
                 {feed.length === 0 && (
                   <li style={{ color: 'var(--vx-dim)' }}>
                     <Activity size={12} className="inline mr-1" />
-                    Još nema poziva alata.
+                    No tool calls yet.
                   </li>
                 )}
                 {feed.map((f) => (
@@ -657,7 +657,7 @@ export function HudPage() {
                       {HUD_ACTIONS.map((a) => (
                         <option key={a} value={a}>
                           {ACTION_LABELS[a]}
-                          {a === 'confirm' && !allowGestureConfirm ? ' (isključeno)' : ''}
+                          {a === 'confirm' && !allowGestureConfirm ? ' (disabled)' : ''}
                         </option>
                       ))}
                     </select>

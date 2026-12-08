@@ -129,7 +129,7 @@ export class LiveRecognizer {
   private open(): void {
     if (this.rec || this.paused || !this.Ctor) return;
     const rec = new this.Ctor();
-    rec.lang = this.opts.lang ?? 'sr-RS';
+    rec.lang = this.opts.lang ?? 'en-US';
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
