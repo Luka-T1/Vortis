@@ -50,6 +50,7 @@ _BUILTIN_TOOL_MODULES = (
     "show_on_screen",
     "simulate",
     "study_cards",
+    "session_rules",
 )
 
 for _name in _BUILTIN_TOOL_MODULES:
