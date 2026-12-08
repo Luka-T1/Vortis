@@ -19,6 +19,7 @@ import { fetchModels, fetchServerInfo, fetchSavings, submitSavings, isTauri } fr
 import { UpdateChecker } from './components/Desktop/UpdateChecker';
 import { track, hashId } from './lib/analytics';
 import { offerAnalyticsChoice } from './lib/analytics-invitation';
+import { useVisibleInterval } from './hooks/useVisibleInterval';
 
 export default function App() {
   const [setupDone, setSetupDone] = useState(!isTauri());
@@ -55,12 +56,7 @@ export default function App() {
   }, [settings.theme]);
 
   const importOverlay = useAppStore((s) => s.importOverlayConversation);
-  useEffect(() => {
-    if (!isTauri()) return;
-    importOverlay();
-    const interval = setInterval(importOverlay, 5000);
-    return () => clearInterval(interval);
-  }, [importOverlay]);
+  useVisibleInterval(importOverlay, 5000, isTauri());
 
   useEffect(() => {
     if (!setupDone) return;

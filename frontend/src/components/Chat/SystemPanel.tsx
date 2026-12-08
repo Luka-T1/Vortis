@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../../lib/store';
 import { getBase, authHeaders } from '../../lib/api';
+import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 
 interface EnergyData {
   total_energy_j?: number;
@@ -56,11 +57,7 @@ export function SystemPanel() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 3000);
-    return () => clearInterval(interval);
-  }, [fetchData]);
+  useVisibleInterval(fetchData, 3000);
 
   useEffect(() => {
     if (savings) fetchData();

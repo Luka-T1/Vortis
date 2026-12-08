@@ -8,6 +8,7 @@ import {
   type PairedDevice,
   type PairingTicket,
 } from '../../lib/hud-api';
+import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 
 export function PairDevicePanel() {
   const [ticket, setTicket] = useState<PairingTicket | null>(null);
@@ -31,11 +32,7 @@ export function PairDevicePanel() {
     }
   }, [host]);
 
-  useEffect(() => {
-    loadDevices();
-    const id = setInterval(loadDevices, 5000);
-    return () => clearInterval(id);
-  }, [loadDevices]);
+  useVisibleInterval(loadDevices, 5000);
 
   return (
     <div className="flex flex-col gap-3 text-sm" style={{ color: 'var(--color-text)' }}>
