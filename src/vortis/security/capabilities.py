@@ -288,6 +288,7 @@ DEFAULT_TOOL_CAPABILITIES: Dict[str, List[str]] = {
     "show_on_screen": [],
     "simulate": [],
     "skill_manage": [Capability.FILE_READ, Capability.FILE_WRITE],
+    "study_cards": [],
     "text_to_speech": [Capability.NETWORK_FETCH, Capability.FILE_WRITE],
     "think": [],
     "user_profile_manage": [Capability.FILE_READ, Capability.FILE_WRITE],
