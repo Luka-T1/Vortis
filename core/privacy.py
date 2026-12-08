@@ -5,6 +5,8 @@ import re
 import sys
 import threading
 
+# Window-title keywords. English first; Serbian words (prijemno, posta, lozink, banka, kontakti, imenik, ...)
+# are included because window titles can be Serbian.
 SENSITIVE_TITLE = re.compile(
     r"gmail|outlook|inbox|prijemno|po[sš]ta|\bmail\b|thunderbird|yahoo mail|proton ?mail|"
     r"whatsapp|viber|telegram|messenger|signal|discord|instagram|facebook|"

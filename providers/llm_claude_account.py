@@ -31,6 +31,7 @@ READY_TIMEOUT = 60.0
 TURN_TIMEOUT = 300.0
 POLL = 0.02
 
+# English stems first; the Serbian stems (izracuna, objasn, uporedi, ...) match spoken Serbian requests.
 HEAVY = re.compile(
     r"izra[cč]una|analiz|obja[sš]n|uporedi|upore[dđ]|dokaz|doka[zž]i|optimiz|simulac|"
     r"isplanir|plan\b|istra[zž]i|napi[sš]i kod|\bkod\b|program|projektuj|dizajn|"

@@ -1,8 +1,8 @@
 PLUGIN = {
     "name": "gesture_mode",
     "description": (
-        "Switch what hand gestures control. Use when the user says things like 'ruke na Inventor', "
-        "'gestovi za desktop', 'vazdušni miš', 'ruke na HUD' or 'gestovi automatski'. "
+        "Switch what hand gestures control. Use when the user says things like 'hands on Inventor', "
+        "'gestures for desktop', 'air mouse', 'hands on the HUD' or 'gestures automatic' (in any language). "
         "mode: hud (reticle and radial menu on the HUD), desktop (air mouse over Windows), "
         "inventor (fist orbits, pinch pans, two hands zoom the Inventor model) or auto "
         "(follow the window in front). air_mouse turns the desktop cursor control on or off. "

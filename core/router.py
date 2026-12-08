@@ -6,6 +6,7 @@ from typing import Callable
 
 
 KEEP = {"type", "description", "properties", "required", "items", "enum"}
+# English stems first; the Serbian stems (analiz, simulac, dizajn, ...) match spoken Serbian requests.
 COMPLEX = re.compile(
     r"analy|optimi|simulat|design|prove|research|architecture|compare|strategy|"
     r"analiz|optimiz|simulac|projekt|dizajn|dokaz|uporedi|istra[zž]i|arhitektur",

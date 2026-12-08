@@ -132,6 +132,7 @@ def load(dirs=(REPO_DIR, REPO_DIR / "agency", USER_DIR), log=print) -> dict[str,
 
 
 def _words(text: str) -> str:
+    # Keeps accented Latin letters (c, s, z, d with diacritics) inside words so they are not split.
     return " " + re.sub(r"[^a-z0-9čćšžđ+#.]+", " ", text.lower()) + " "
 
 

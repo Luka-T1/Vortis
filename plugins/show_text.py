@@ -2,8 +2,8 @@ PLUGIN = {
     "name": "show_text",
     "description": (
         "Put text on the user's screen at once: an explanation, notes, a summary, a study plan, a "
-        "schedule, a checklist, a table or formulas. Use it whenever the user says napiši, "
-        "prikaži, stavi na ekran, show me, write it out, and does not ask for a file. Write the "
+        "schedule, a checklist, a table or formulas. Use it whenever the user says write it up, "
+        "put it on the screen, show me, write it out, and does not ask for a file. Write the "
         "finished text yourself in Markdown (headings, lists, tables), formulas in plain Unicode "
         "(∇f, x², √, ≤), in the session language. Never use documents or a PDF for this; "
         "documents is only for an Excel, Word or CSV file the user asked for."

@@ -40,6 +40,7 @@ def _save(data: dict, path: Path) -> None:
 
 
 def split_items(text: str) -> list[str]:
+    # "i" is the Serbian spoken word for "and" and is accepted as a separator.
     parts = re.split(r",|;|\n|\band\b|\bi\b", text or "")
     return [p.strip(" .") for p in parts if p.strip(" .")]
 

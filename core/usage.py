@@ -26,6 +26,7 @@ CONTEXT: dict[str, int] = {}
 _lock = threading.Lock()
 _rows: list[dict] | None = None
 
+# English stems first; the Serbian stems (analiz, izracun, uporedi, ...) match spoken Serbian requests.
 SUBSTANTIVE = re.compile(
     r"analy|calculat|compare|optimi|design|simulat|prove|research|plan|explain|write|"
     r"analiz|izra[cč]un|uporedi|projekt|dizajn|objasni|napi[sš]i|istra[zž]i|dokaz",
@@ -178,8 +179,10 @@ def gate(label: str, model: str, tokens: int, what: str, run: Callable[[], str],
     return queued
 
 
-YES = re.compile(r"^(da|ok|okej|nastavi|vazi|važi|potvrdi|yes|yeah|go ahead|continue|proceed|sure|confirm)\W*$", re.I)
-NO = re.compile(r"^(ne|nemoj|ne treba|otkazi|otkaži|odustani|no|cancel|stop|never mind|don'?t)\W*$", re.I)
+# Spoken yes/no answers. English first; the Serbian words (da, nastavi, potvrdi / ne, nemoj, otkazi, odustani)
+# are accepted spoken aliases.
+YES = re.compile(r"^(yes|yeah|ok|okay|go ahead|continue|proceed|sure|confirm|da|okej|nastavi|vazi|važi|potvrdi)\W*$", re.I)
+NO = re.compile(r"^(no|cancel|stop|never mind|don'?t|ne|nemoj|ne treba|otkazi|otkaži|odustani)\W*$", re.I)
 
 
 def verdict(text: str) -> bool | None:

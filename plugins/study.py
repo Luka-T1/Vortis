@@ -4,8 +4,8 @@ PLUGIN = {
     "name": "study",
     "description": (
         "Study mode for any subject: maths, psychology, history, engineering. Use it when the user "
-        "wants something explained, wants to learn a topic, or says 'objasni mi deo po deo', "
-        "'study mode', 'nauči me'. Action start builds a step-by-step lesson with a picture, chart, "
+        "wants something explained, wants to learn a topic, or says 'explain it to me step by step', "
+        "'study mode', 'teach me'. Action start builds a step-by-step lesson with a picture, chart, "
         "diagram or short animation for each step, shown on the screen; give the topic and, when "
         "the user studies from a document on screen, its key content as material. Then next, back "
         "and repeat move through the steps, and end closes the lesson. Set deep true for hard "

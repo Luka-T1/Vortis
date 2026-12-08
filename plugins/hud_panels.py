@@ -2,14 +2,14 @@ PLUGIN = {
     "name": "hud_panels",
     "description": (
         "Show, hide and arrange what is on the Vortis HUD. Panels only appear and close by voice. "
-        "Use action show for 'prikaži logger', 'pokaži uređaje', 'show the models', 'otvori zadatke' "
+        "Use action show for 'show the logger', 'show the devices', 'show the models', 'open the tasks' "
         "(panel: logger, devices, models, tasks or hands; errors and events mean logger). "
-        "Use action close for 'zatvori', 'zatvori logger', 'close it', 'sakrij sve' (panel empty closes "
-        "everything; with nothing open it leaves the holo desk). Use holo_on for 'holo režim', "
-        "'holo desk', 'uključi holo' and holo_off for 'izađi iz holo režima'. The dock is the row of "
-        "circles at the bottom of the holo desk: dock_add for 'stavi Google na bar' or 'dodaj Inventor "
-        "na dock' (give label plus url for a website or app for an allowed app or panel for a panel), "
-        "dock_remove to take one off, dock_open for 'otvori Google' when Google is on the dock, "
+        "Use action close for 'close', 'close the logger', 'close it', 'hide everything' (panel empty closes "
+        "everything; with nothing open it leaves the holo desk). Use holo_on for 'holo mode', "
+        "'holo desk', 'turn on holo' and holo_off for 'leave holo mode'. The dock is the row of "
+        "circles at the bottom of the holo desk: dock_add for 'put Google on the bar' or 'add Inventor "
+        "to the dock' (give label plus url for a website or app for an allowed app or panel for a panel), "
+        "dock_remove to take one off, dock_open for 'open Google' when Google is on the dock, "
         "dock_list to say what is on it, dock_reset to restore the defaults. "
         "Hands never open or close anything: only these voice commands do."
     ),

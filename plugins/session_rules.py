@@ -3,11 +3,11 @@ PLUGIN = {
     "description": (
         "Keep the user's standing instructions for this session so they hold on every turn, after "
         "reconnects and after a restart. Call action add whenever the user tells you how to behave "
-        "from now on, in any language: 'ćuti dok ti ne kažem', 'ispravi me samo kad pogrešim', "
-        "'objašnjavaj deo po deo', 'answer only when I ask'. Write the rule as one clear sentence "
+        "from now on, in any language: 'stay quiet until I tell you', 'correct me only when I am wrong', "
+        "'explain step by step', 'answer only when I ask'. Write the rule as one clear sentence "
         "in English. Set quiet true when the rule means staying silent until asked. Action "
-        "language for 'radimo na srpskom ovu sesiju' or 'switch back to English' (language: "
-        "Serbian, English, ...). Action remove when a rule is dropped ('možeš opet da pričaš' "
+        "language for 'let's work in Serbian this session' or 'switch back to English' (language: "
+        "Serbian, English, ...). Action remove when a rule is dropped ('you can talk again' "
         "also sets quiet false through action quiet_off), clear to drop all rules, list to read "
         "them. Rules last for this session only."
     ),
