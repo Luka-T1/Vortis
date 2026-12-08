@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from vortis.tools.calculator import CalculatorTool, safe_eval
+from vortis.tools.calculator import CalculatorTool, _python_eval, safe_eval
 
 
 class TestSafeEval:
@@ -68,6 +68,25 @@ class TestSafeEval:
     def test_unknown_variable(self):
         with pytest.raises(ValueError, match="unknown variable"):
             safe_eval("x + 1")
+
+
+class TestPowersAndSyntax:
+    def test_double_star_power(self):
+        assert safe_eval("2**10") == 1024.0
+
+    def test_caret_power(self):
+        assert safe_eval("2^10") == 1024.0
+
+    def test_nested_power_does_not_hang(self):
+        assert safe_eval("9**9**9") == math.inf
+        assert _python_eval("9**9**9") == math.inf
+
+    def test_large_integer_power_stays_exact_when_small(self):
+        assert _python_eval("2**100") == float(2**100)
+
+    def test_log_and_floor_division(self):
+        assert safe_eval("log(100)") == pytest.approx(math.log(100))
+        assert safe_eval("5//2") == 2.0
 
 
 class TestCalculatorTool:
