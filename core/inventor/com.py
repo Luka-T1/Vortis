@@ -22,12 +22,12 @@ def _connect(launch: bool):
         import pythoncom  # noqa: F401
         import win32com.client
     except ImportError as e:
-        raise InventorUnavailable("pywin32 nije instaliran (pip install pywin32)") from e
+        raise InventorUnavailable("pywin32 is not installed (pip install pywin32)") from e
     try:
         return win32com.client.GetActiveObject(PROG_ID)
     except Exception:
         if not launch:
-            raise InventorUnavailable("Inventor nije pokrenut")
+            raise InventorUnavailable("Inventor is not running")
     try:
         app = win32com.client.Dispatch(PROG_ID)
         app.Visible = True

@@ -962,9 +962,10 @@ def _detect_action(description: str) -> dict:
 
     low = raw.lower()
 
-    # 2. "set volume to 30", "sesi 30 yap" — a number next to a volume word.
+    # 2. "set volume to 30" — a number next to a volume word.
+    # Volume words: English first, then localized equivalents (Turkish, German, Russian).
     num = re.search(r"(\d{1,3})\s*%?", low)
-    if num and any(w in low for w in ("volume", "ses", "sound", "lautstark", "громкость")):
+    if num and any(w in low for w in ("volume", "sound", "ses", "lautstark", "громкость")):
         return {"action": "volume_set", "value": max(0, min(100, int(num.group(1))))}
 
     # 3. Alias phrases.
