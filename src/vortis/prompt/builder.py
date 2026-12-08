@@ -57,6 +57,9 @@ class SystemPromptBuilder:
         time_section = self.current_time_section()
         if time_section:
             parts.append(f"\n\n{time_section}" if self._frozen_prefix else time_section)
+        rules_section = self.session_rules_section()
+        if rules_section:
+            parts.append(f"\n\n{rules_section}" if "".join(parts) else rules_section)
         if self._session_context:
             parts.append(f"\n\n## Session Context\n\n{self._session_context}")
         if self._previous_state:
@@ -74,6 +77,12 @@ class SystemPromptBuilder:
 
         return current_time_section(self._sp_config.timezone)
 
+    def session_rules_section(self) -> str:
+        """Standing instructions and language the user set for this session."""
+        from vortis.prompt.session_rules import current_section
+
+        return current_section()
+
     def sections(self) -> list[PromptSection]:
         """Return prompt sections with lightweight cache/debug metadata."""
         sections = [*self._get_frozen_sections()]
@@ -84,6 +93,16 @@ class SystemPromptBuilder:
                     name="current_time",
                     content=time_section,
                     source="time_context",
+                    cache_segment="dynamic_suffix",
+                )
+            )
+        rules_section = self.session_rules_section()
+        if rules_section:
+            sections.append(
+                PromptSection(
+                    name="session_rules",
+                    content=rules_section,
+                    source="session_rules",
                     cache_segment="dynamic_suffix",
                 )
             )
