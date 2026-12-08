@@ -16,7 +16,7 @@ def clean():
 
 
 def test_show_by_alias_and_cap():
-    assert hud_views.show("greške").startswith("Logger")
+    assert hud_views.show("errors").startswith("Logger")
     for p in ("devices", "models", "tasks"):
         hud_views.show(p)
     assert STATE.get("views") == ["devices", "models", "tasks"]

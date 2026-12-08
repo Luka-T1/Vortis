@@ -11,8 +11,8 @@ class Player:
 
 def test_text_goes_straight_to_the_panel():
     p = Player()
-    out = show_text.run({"title": "Plan učenja", "text": "## Blok 1\n- strane 35-44"}, p)
-    assert p.shown == [("Plan učenja", "## Blok 1\n- strane 35-44")]
+    out = show_text.run({"title": "Study plan", "text": "## Blok 1\n- strane 35-44"}, p)
+    assert p.shown == [("Study plan", "## Blok 1\n- strane 35-44")]
     assert out.startswith("It is on the screen")
 
 

@@ -2,14 +2,14 @@ from plugins import morning_brief
 
 
 def test_split_keeps_spoken_part_and_detail():
-    spoken, detail = morning_brief.split("Dobro jutro.\n---\n# Detalji")
-    assert spoken == "Dobro jutro."
-    assert detail == "# Detalji"
+    spoken, detail = morning_brief.split("Good morning.\n---\n# Details")
+    assert spoken == "Good morning."
+    assert detail == "# Details"
 
 
 def test_read_instruction_asks_for_the_whole_text():
-    text = morning_brief.read_instruction("Serbian", "Dobro jutro.")
-    assert "all the way to the end" in text and text.endswith("Dobro jutro.")
+    text = morning_brief.read_instruction("English", "Good morning.")
+    assert "all the way to the end" in text and text.endswith("Good morning.")
 
 
 def test_brief_is_read_once_a_day(tmp_path, monkeypatch):

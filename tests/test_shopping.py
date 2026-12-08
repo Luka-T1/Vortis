@@ -17,7 +17,7 @@ def test_remove_matches_receipt_words(tmp_path):
 
 
 def test_split_items_handles_and():
-    assert shopping.split_items("milk, bread and eggs; čaj i šećer") == ["milk", "bread", "eggs", "čaj", "šećer"]
+    assert shopping.split_items("milk, bread and eggs; tea, sugar") == ["milk", "bread", "eggs", "tea", "sugar"]
 
 
 def test_spend_and_brief(tmp_path):
