@@ -57,7 +57,6 @@ class SkillOrchestraAgent(LocalCloudAgent):
     agent_id = "skillorchestra"
     required_capabilities = ("code:execute", "file:read", "file:write")
 
-
     def _required_capabilities_for_run(
         self,
         context: Optional[AgentContext],
@@ -74,7 +73,6 @@ class SkillOrchestraAgent(LocalCloudAgent):
         if not swe_mode:
             required.append("network:fetch")
         return list(dict.fromkeys(required))
-
 
     def _is_soft_failure(self, exc: BaseException) -> Optional[str]:
         if isinstance(exc, (ValueError, json.JSONDecodeError)):
@@ -100,7 +98,6 @@ class SkillOrchestraAgent(LocalCloudAgent):
             return StageSkillHandbook.load(str(p))
         except Exception:  # noqa: BLE001
             return None
-
 
     def _run_paradigm(
         self,

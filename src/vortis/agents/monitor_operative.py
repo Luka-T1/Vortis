@@ -166,7 +166,6 @@ class MonitorOperativeAgent(ToolUsingAgent):
         self._session_store = session_store
         self._memory_backend = memory_backend
 
-
     def run(
         self,
         input: str,
@@ -365,7 +364,6 @@ class MonitorOperativeAgent(ToolUsingAgent):
             metadata={**total_usage, "messages": msg_dicts},
         )
 
-
     @staticmethod
     def _extract_tool_call(text: str) -> tuple[str, str] | None:
         """Extract tool call from text output.
@@ -439,7 +437,6 @@ class MonitorOperativeAgent(ToolUsingAgent):
 
         return None
 
-
     def _build_operative_messages(
         self,
         input: str,
@@ -466,7 +463,6 @@ class MonitorOperativeAgent(ToolUsingAgent):
         from vortis.tools._stubs import build_tool_descriptions
 
         return build_tool_descriptions(self._tools)
-
 
     def _compress_observation(self, content: str) -> str:
         """Compress a tool observation according to the compression strategy.
@@ -618,7 +614,6 @@ class MonitorOperativeAgent(ToolUsingAgent):
                     tool_name,
                     exc,
                 )
-
 
     def _recall_state(self) -> str:
         """Retrieve previous state from memory backend."""

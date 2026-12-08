@@ -276,7 +276,6 @@ class AgentScheduler:
                     max_retries,
                 )
 
-
     def _on_tick_completed(self, agent_id: str) -> None:
         """Track completed ticks and trigger learning if schedule is met."""
         self._tick_counts[agent_id] = self._tick_counts.get(agent_id, 0) + 1

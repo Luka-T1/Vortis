@@ -398,8 +398,7 @@ def build_data_boundary_report(
             title="Vortis home directory could not be resolved",
             potential_data_path="runtime state root -> local store checks",
             evidence=(
-                f"{error_type} while resolving Vortis home; "
-                "path details were redacted"
+                f"{error_type} while resolving Vortis home; path details were redacted"
             ),
             recommendation=(
                 "Fix VORTIS_HOME or XDG_DATA_HOME before relying on "
@@ -1058,7 +1057,6 @@ def _audit_tool_surfaces(config: Any, builder: _FindingBuilder) -> None:
                 "media providers."
             ),
         )
-
 
     local_access = tools & LOCAL_ACCESS_TOOLS
     if local_access:

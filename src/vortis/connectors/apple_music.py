@@ -123,7 +123,6 @@ class AppleMusicConnector(BaseConnector):
     def __init__(self) -> None:
         self._status = SyncStatus()
 
-
     def is_connected(self) -> bool:
         """Return True if running on macOS and Music.app responds."""
         if sys.platform != "darwin":

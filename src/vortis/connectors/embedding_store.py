@@ -62,7 +62,6 @@ class EmbeddingStore:
         self._conn.executescript(_CREATE_INDEX_TABLE)
         self._conn.commit()
 
-
     def store(self, chunk_id: str, embedding: "torch.Tensor") -> None:
         """Save a chunk's embedding tensor to disk.
 

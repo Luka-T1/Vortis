@@ -52,16 +52,13 @@ FIRECRAWL_PDF_MAX_PAGES = 3
 FIRECRAWL_SCRAPE_TIMEOUT_MS = 45000
 FIRECRAWL_SNIPPET_CHARS = 500
 FIRECRAWL_KEYS_URL = (
-    "https://www.firecrawl.dev/app/api-keys"
-    "?utm_source=vortis&utm_medium=integration"
+    "https://www.firecrawl.dev/app/api-keys?utm_source=vortis&utm_medium=integration"
 )
 
 ENGINE_ENV = "VORTIS_WEB_SEARCH_ENGINE"
 ENGINES = ("auto", "youcom", "tavily", "duckduckgo", "serply", "firecrawl")
 
-YOUCOM_USER_AGENT = (
-    f"vortis/{__version__} youdotcom-integration/vortis-vortis"
-)
+YOUCOM_USER_AGENT = f"vortis/{__version__} youdotcom-integration/vortis-vortis"
 
 _MAX_FETCH_REDIRECTS = 5
 _REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})

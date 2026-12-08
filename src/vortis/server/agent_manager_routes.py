@@ -1550,7 +1550,6 @@ def create_agent_manager_router(
     agents_router = APIRouter(prefix="/v1/managed-agents", tags=["managed-agents"])
     templates_router = APIRouter(prefix="/v1/templates", tags=["templates"])
 
-
     @agents_router.get("")
     async def list_agents():
         return {"agents": manager.list_agents()}
@@ -1685,14 +1684,12 @@ def create_agent_manager_router(
             raise HTTPException(status_code=503, detail=str(exc))
         return {"status": "running", "agent_id": agent_id}
 
-
     @agents_router.post("/{agent_id}/recover")
     def recover_agent(agent_id: str):
         if not manager.get_agent(agent_id):
             raise HTTPException(status_code=404, detail="Agent not found")
         checkpoint = manager.recover_agent(agent_id)
         return {"recovered": True, "checkpoint": checkpoint}
-
 
     @agents_router.get("/{agent_id}/tasks")
     async def list_tasks(agent_id: str, status: Optional[str] = None):
@@ -1728,7 +1725,6 @@ def create_agent_manager_router(
     async def delete_task(agent_id: str, task_id: str):
         manager.delete_task(task_id)
         return {"status": "deleted"}
-
 
     @agents_router.get("/{agent_id}/channels")
     async def list_channels(agent_id: str):
@@ -1957,7 +1953,6 @@ def create_agent_manager_router(
         manager.unbind_channel(binding_id)
         return {"status": "unbound"}
 
-
     @agents_router.get("/{agent_id}/messages")
     def list_messages(agent_id: str):
         return {"messages": manager.list_messages(agent_id)}
@@ -2093,7 +2088,6 @@ def create_agent_manager_router(
                 manager.end_tick(agent_id)
             raise
 
-
     @agents_router.get("/{agent_id}/state")
     def get_agent_state(agent_id: str):
         agent = manager.get_agent(agent_id)
@@ -2106,7 +2100,6 @@ def create_agent_manager_router(
             "messages": manager.list_messages(agent_id),
             "checkpoint": manager.get_latest_checkpoint(agent_id),
         }
-
 
     @agents_router.get("/{agent_id}/learning")
     def get_learning_log(agent_id: str):
@@ -2123,7 +2116,6 @@ def create_agent_manager_router(
         bus = _get_runtime_event_bus(request.app.state)
         bus.publish(EventType.AGENT_LEARNING_STARTED, {"agent_id": agent_id})
         return {"status": "triggered"}
-
 
     @agents_router.get("/{agent_id}/traces")
     def list_traces(agent_id: str, limit: int = 20):
@@ -2191,7 +2183,6 @@ def create_agent_manager_router(
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc))
 
-
     @templates_router.get("")
     async def list_templates():
         return {"templates": AgentManager.list_templates()}
@@ -2199,7 +2190,6 @@ def create_agent_manager_router(
     @templates_router.post("/{template_id}/instantiate")
     async def instantiate_template(template_id: str, req: CreateAgentRequest):
         return manager.create_from_template(template_id, req.name, overrides=req.config)
-
 
     global_router = APIRouter(tags=["agents-global"])
 
@@ -2234,7 +2224,6 @@ def create_agent_manager_router(
         except Exception:
             models = []
         return _pick_recommended_model(models)
-
 
     tools_router = APIRouter(prefix="/v1/tools", tags=["tools"])
 
@@ -2283,7 +2272,6 @@ def create_agent_manager_router(
         from vortis.core.credentials import get_credential_status
 
         return get_credential_status(tool_name)
-
 
     sendblue_router = APIRouter(prefix="/v1/channels/sendblue", tags=["sendblue"])
 

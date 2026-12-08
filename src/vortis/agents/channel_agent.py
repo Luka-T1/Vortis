@@ -83,7 +83,6 @@ class ChannelAgent:
         self._pool = ThreadPoolExecutor(max_workers=max_workers)
         channel.on_message(self._handle_message)
 
-
     def _handle_message(self, msg: ChannelMessage) -> Optional[str]:
         """Submit *msg* to the background pool and return ``None`` immediately."""
         self._pool.submit(self._process_message, msg)
@@ -124,7 +123,6 @@ class ChannelAgent:
             reply,
             conversation_id=msg.message_id,
         )
-
 
     def shutdown(self) -> None:
         """Shut down the background thread pool."""

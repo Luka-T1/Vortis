@@ -58,7 +58,6 @@ class MemoryService:
         self._thread: Optional[threading.Thread] = None
         self._running = threading.Event()
 
-
     def start(self) -> None:
         """Start the background worker thread (idempotent)."""
         if self._running.is_set():
@@ -92,7 +91,6 @@ class MemoryService:
     @property
     def is_running(self) -> bool:
         return self._running.is_set()
-
 
     def submit(self, user_text: str, assistant_text: str = "") -> bool:
         """Queue an exchange for extraction. Non-blocking; never raises.
@@ -139,7 +137,6 @@ class MemoryService:
             str(data.get("user_text", "") or ""),
             str(data.get("assistant_text", "") or ""),
         )
-
 
     def _loop(self) -> None:
         while True:
@@ -224,7 +221,6 @@ class MemoryService:
             )
         if stored:
             logger.debug("Memory service stored %d new fact(s)", stored)
-
 
     def list_facts(self) -> List[Fact]:
         return self._store.list()

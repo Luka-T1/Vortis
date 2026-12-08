@@ -222,7 +222,6 @@ class ReplTool(BaseTool):
             },
         )
 
-
     def _resolve_session(
         self,
         session_id: Optional[str],
@@ -255,7 +254,6 @@ class ReplTool(BaseTool):
             )
             self._sessions[sid] = session
             return session
-
 
     def _exec_with_timeout(
         self,

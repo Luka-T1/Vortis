@@ -42,7 +42,6 @@ class WebChatChannel(BaseChannel):
         self._messages: List[ChannelMessage] = []
         self._status = ChannelStatus.DISCONNECTED
 
-
     def connect(self) -> None:
         """Mark as connected (always succeeds for in-memory channel)."""
         self._status = ChannelStatus.CONNECTED
@@ -50,7 +49,6 @@ class WebChatChannel(BaseChannel):
     def disconnect(self) -> None:
         """Mark as disconnected."""
         self._status = ChannelStatus.DISCONNECTED
-
 
     def send(
         self,
@@ -84,7 +82,6 @@ class WebChatChannel(BaseChannel):
         """Register a callback for incoming messages."""
         self._handlers.append(handler)
 
-
     def get_messages(self) -> List[ChannelMessage]:
         """Return all messages stored in the in-memory queue."""
         return self._messages
@@ -92,7 +89,6 @@ class WebChatChannel(BaseChannel):
     def clear_messages(self) -> None:
         """Clear all messages from the in-memory queue."""
         self._messages.clear()
-
 
     def _publish_sent(self, channel: str, content: str, conversation_id: str) -> None:
         """Publish a CHANNEL_MESSAGE_SENT event on the bus."""

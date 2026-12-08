@@ -175,7 +175,6 @@ class AgentManager:
     def close(self) -> None:
         self._conn.close()
 
-
     @_db_locked
     def create_agent(
         self,
@@ -281,7 +280,6 @@ class AgentManager:
         )
         self._conn.commit()
 
-
     @_db_locked
     def start_tick(self, agent_id: str) -> None:
         """Mark agent as running. Raises ValueError if already running.
@@ -343,7 +341,6 @@ class AgentManager:
             (time.time(), agent_id),
         )
         self._conn.commit()
-
 
     _CHECKPOINT_RETENTION = 5
 
@@ -419,7 +416,6 @@ class AgentManager:
             "created_at": row["created_at"],
         }
 
-
     @_db_locked
     def update_summary_memory(self, agent_id: str, summary: str) -> None:
         truncated = summary[:_SUMMARY_MAX]
@@ -428,7 +424,6 @@ class AgentManager:
             (truncated, time.time(), agent_id),
         )
         self._conn.commit()
-
 
     @_db_locked
     def create_task(
@@ -492,7 +487,6 @@ class AgentManager:
         ).fetchone()
         return self._row_to_task(row) if row else None
 
-
     @_db_locked
     def bind_channel(
         self,
@@ -547,7 +541,6 @@ class AgentManager:
             if config.get("channel") == channel_id:
                 return binding
         return None
-
 
     @staticmethod
     def list_templates() -> List[Dict[str, Any]]:
@@ -607,7 +600,6 @@ class AgentManager:
             )
 
         return self.create_agent(name=name, agent_type=agent_type, config=config)
-
 
     @_db_locked
     def send_message(self, agent_id: str, content: str, mode: str = "queued") -> dict:
@@ -737,7 +729,6 @@ class AgentManager:
             "tool_calls": tool_calls,
         }
 
-
     @_db_locked
     def add_learning_log(
         self,
@@ -782,7 +773,6 @@ class AgentManager:
             }
             for r in rows
         ]
-
 
     @staticmethod
     def _row_to_agent(row: sqlite3.Row) -> Dict[str, Any]:

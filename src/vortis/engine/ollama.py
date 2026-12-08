@@ -103,7 +103,6 @@ class OllamaEngine(AsyncHTTPEngineMixin, InferenceEngine):
 
     engine_id = "ollama"
 
-
     _DEFAULT_HOST = "http://localhost:11434"
 
     def __init__(

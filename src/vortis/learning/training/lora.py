@@ -127,7 +127,6 @@ class LoRATrainer:
         self.tokenizer: Any = None
         self.model: Any = None
 
-
     def prepare_dataset(self, pairs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Convert SFT pairs to tokenized examples.
 
@@ -227,7 +226,6 @@ class LoRATrainer:
             "adapter_path": adapter_path,
             "training_samples": len(pairs),
         }
-
 
     def _ensure_tokenizer(self) -> None:
         """Lazily load the tokenizer."""

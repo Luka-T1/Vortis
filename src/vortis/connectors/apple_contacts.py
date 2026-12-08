@@ -165,7 +165,6 @@ class AppleContactsConnector(BaseConnector):
         self._items_total: int = 0
         self._last_sync: Optional[datetime] = None
 
-
     def _all_db_paths(self) -> List[Path]:
         """Return paths to all AddressBook databases (main + iCloud sources).
 
@@ -263,7 +262,6 @@ class AppleContactsConnector(BaseConnector):
                 lines.append(f"Notes: {text}")
 
         return "\n".join(lines)
-
 
     def is_connected(self) -> bool:
         """Return ``True`` if any AddressBook database exists."""
@@ -394,7 +392,6 @@ class AppleContactsConnector(BaseConnector):
             items_total=self._items_total,
             last_sync=self._last_sync,
         )
-
 
     def mcp_tools(self) -> List[ToolSpec]:
         """Expose MCP tool specs for real-time Apple Contacts queries."""

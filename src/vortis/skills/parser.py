@@ -72,7 +72,6 @@ class SkillParser:
         self._validate_strict(frontmatter)
         return self._build_manifest(frontmatter, markdown_content)
 
-
     def _validate_strict(self, frontmatter: Dict[str, Any]) -> None:
         """Validate required fields, length limits, and naming rules."""
         if "name" not in frontmatter:
@@ -129,7 +128,6 @@ class SkillParser:
                     f"Skill name '{name}' contains invalid character '{ch}'; "
                     f"only lowercase alphanumeric and hyphens are allowed"
                 )
-
 
     def _build_manifest(
         self,

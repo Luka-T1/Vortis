@@ -275,7 +275,6 @@ class SlackConnector(BaseConnector):
         self._last_cursor: Optional[str] = None
         self._last_error: Optional[str] = None
 
-
     def is_connected(self) -> bool:
         """Return ``True`` if a credentials file with a valid token exists."""
         tokens = load_tokens(self._credentials_path)
@@ -559,7 +558,6 @@ class SlackConnector(BaseConnector):
             cursor=self._last_cursor,
             error=self._last_error,
         )
-
 
     def mcp_tools(self) -> List[ToolSpec]:
         """Expose three MCP tool specs for real-time Slack queries."""

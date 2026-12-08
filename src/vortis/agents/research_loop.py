@@ -496,7 +496,6 @@ class ResearchAgent:
         except Exception as exc:  # noqa: BLE001
             logger.debug("on_event callback raised %s — ignoring", exc)
 
-
     @staticmethod
     def _parse_time_range(raw: Any):
         if not raw or not isinstance(raw, dict):
@@ -573,7 +572,6 @@ class ResearchAgent:
             arguments={"question": question},
             response=answer,
         )
-
 
     def _resolve_available_sources(self) -> List[str]:
         """Return the source IDs the user actually has data for.

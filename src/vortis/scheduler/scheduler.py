@@ -104,7 +104,6 @@ class TaskScheduler:
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
 
-
     def start(self) -> None:
         """Start the background polling daemon thread."""
         if self._thread is not None and self._thread.is_alive():
@@ -182,7 +181,6 @@ class TaskScheduler:
             d["status"] = "cancelled"
             d["next_run"] = None
             self._store.update_task(d)
-
 
     def _poll_loop(self) -> None:
         """Poll for due tasks and execute them until stopped."""

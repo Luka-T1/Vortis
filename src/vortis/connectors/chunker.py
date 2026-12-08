@@ -198,7 +198,6 @@ class SemanticChunker:
         self._target_tokens = max(1, self._content_tokens // 2)
         self._target_chars = max(1, self._content_chars // 2)
 
-
     def chunk(
         self,
         text: str,
@@ -238,7 +237,6 @@ class SemanticChunker:
             merged.update(extra_meta)
             results.append(ChunkResult(content=content, index=idx, metadata=merged))
         return results
-
 
     def _pack_text(self, text: str) -> List[str]:
         """Emit one chunk per paragraph; sub-split paragraphs over the soft target.

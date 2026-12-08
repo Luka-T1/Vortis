@@ -185,7 +185,6 @@ class RLMAgent(ToolUsingAgent):
         self._max_output_chars = max_output_chars
         self._custom_system_prompt = system_prompt
 
-
     def run(
         self,
         input: str,
@@ -326,7 +325,6 @@ class RLMAgent(ToolUsingAgent):
             all_tool_results, turns, content=final_content, metadata=total_usage
         )
 
-
     def _make_sub_query(self, prompt: str) -> str:
         """Execute a single sub-LM query.
 
@@ -451,7 +449,6 @@ class RLMAgent(ToolUsingAgent):
         )
         lines = content.splitlines(keepends=True)
         return "".join(lines[start - 1 : end])
-
 
     @staticmethod
     def _extract_code(text: str) -> Optional[str]:

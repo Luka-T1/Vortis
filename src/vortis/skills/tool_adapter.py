@@ -43,7 +43,6 @@ class SkillTool(BaseTool):
         self.tool_id = f"skill_{manifest.name}"
         self._parameters = self._build_parameters()
 
-
     def _build_parameters(self) -> Dict[str, Any]:
         """Auto-extract input parameters from the manifest.
 
@@ -92,7 +91,6 @@ class SkillTool(BaseTool):
             "properties": properties,
         }
 
-
     def _build_result_metadata(self, *, steps_run: int) -> Dict[str, Any]:
         """Build the metadata dict attached to ToolResult.
 
@@ -108,7 +106,6 @@ class SkillTool(BaseTool):
             "skill_kind": kind,
             "steps": steps_run,
         }
-
 
     @property
     def spec(self) -> ToolSpec:

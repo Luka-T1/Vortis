@@ -240,8 +240,6 @@ def test_request_language_overrides_config_language():
     model = MagicMock()
     model.transcribe.return_value = ([_segment(" hi")], info)
     with patch("vortis.speech.faster_whisper.WhisperModel", return_value=model):
-        backend = FasterWhisperBackend(
-            model_size="small", device="cpu", language="sr"
-        )
+        backend = FasterWhisperBackend(model_size="small", device="cpu", language="sr")
         backend.transcribe(b"audio", language="en")
     assert model.transcribe.call_args.kwargs["language"] == "en"

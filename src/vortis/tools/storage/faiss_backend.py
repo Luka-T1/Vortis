@@ -50,7 +50,6 @@ class FAISSMemory(MemoryBackend):
         self._id_map: List[str] = []
         self._deleted: Set[str] = set()
 
-
     def store(
         self,
         content: str,

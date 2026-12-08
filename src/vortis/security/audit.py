@@ -101,7 +101,6 @@ class AuditLogger:
             )
         self._conn.commit()
 
-
     @_db_locked
     def log(self, event: SecurityEvent) -> None:
         """Insert a security event into the audit log with Merkle hash chain."""
@@ -252,7 +251,6 @@ class AuditLogger:
     def close(self) -> None:
         """Close the SQLite connection."""
         self._conn.close()
-
 
     def _on_event(self, event: Event) -> None:
         """Handle an event from the EventBus and log it."""

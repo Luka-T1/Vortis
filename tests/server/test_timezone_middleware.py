@@ -45,9 +45,9 @@ def test_missing_or_bad_header_falls_back_to_config(monkeypatch) -> None:
 
 def test_previous_request_cannot_override_the_configured_zone() -> None:
     client = TestClient(_app())
-    assert client.get(
-        "/tz", headers={"X-Vortis-Timezone": "Asia/Tokyo"}
-    ).json() == {"zone": "Asia/Tokyo"}
+    assert client.get("/tz", headers={"X-Vortis-Timezone": "Asia/Tokyo"}).json() == {
+        "zone": "Asia/Tokyo"
+    }
     assert client.get("/tz").json() == {"zone": "Europe/Paris"}
     assert client.get("/tz", headers={"X-Vortis-Timezone": "Mars/Base"}).json() == {
         "zone": "Europe/Paris"

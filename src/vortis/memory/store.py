@@ -230,7 +230,6 @@ class LocalFactStore(FactStore):
         self._lock = threading.Lock()
         self._facts: List[Fact] = self._load()
 
-
     def _load(self) -> List[Fact]:
         if not self._path.exists():
             return []
@@ -288,7 +287,6 @@ class LocalFactStore(FactStore):
     def _sync_from_disk_locked(self) -> None:
         """Refresh in-memory facts from disk while holding ``self._lock``."""
         self._facts = self._load()
-
 
     def add(self, text: str, source: str = "", trust: str = "") -> bool:
         text = (text or "").strip()

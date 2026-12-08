@@ -100,7 +100,6 @@ class OrchestratorGRPOTrainer:
         self._init_model()
         self._init_optimizer()
 
-
     def _init_model(self) -> None:
         from vortis.learning.intelligence.orchestrator.policy_model import (
             OrchestratorPolicyModel,
@@ -152,7 +151,6 @@ class OrchestratorGRPOTrainer:
             self.policy.model.parameters(),
             lr=self.config.learning_rate,
         )
-
 
     def train(self) -> None:
         """Run the GRPO training loop."""
@@ -299,7 +297,6 @@ class OrchestratorGRPOTrainer:
         avg_reward = sum(all_rewards) / len(all_rewards) if all_rewards else 0.0
         return float(loss_val), float(avg_reward)
 
-
     def _generate_with_log_probs(self, prompt: str) -> "tuple[str, Any]":
         """Generate a response and return ``(text, log_probs)``."""
         inputs = self.policy.tokenizer(
@@ -388,7 +385,6 @@ class OrchestratorGRPOTrainer:
             lps.append(lp)
 
         return torch.stack(lps).sum() if lps else torch.tensor(0.0)
-
 
     def _save_checkpoint(self, epoch: int) -> None:
         checkpoint_dir = Path(self.config.checkpoint_dir)

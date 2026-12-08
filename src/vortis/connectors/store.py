@@ -162,7 +162,6 @@ class KnowledgeStore(MemoryBackend):
     def __exit__(self, *exc_info: object) -> None:
         self.close()
 
-
     def _setup(self) -> None:
         """Create tables, FTS virtual table, triggers and indexes."""
         self._conn.execute("PRAGMA journal_mode=WAL;")
@@ -187,7 +186,6 @@ class KnowledgeStore(MemoryBackend):
                 self._conn.execute(
                     f"ALTER TABLE knowledge_chunks ADD COLUMN {col_name} {col_def}"
                 )
-
 
     def store(  # type: ignore[override]
         self,
@@ -507,7 +505,6 @@ class KnowledgeStore(MemoryBackend):
             "DELETE FROM knowledge_chunks; DELETE FROM knowledge_fts;"
         )
         self._conn.commit()
-
 
     def count(self) -> int:
         """Return the total number of stored chunks."""

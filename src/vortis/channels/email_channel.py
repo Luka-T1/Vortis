@@ -72,7 +72,6 @@ class EmailChannel(BaseChannel):
         self._listener_thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
 
-
     def connect(self) -> None:
         """Start IMAP polling for incoming messages (if configured)."""
         if not self._smtp_host or not self._username:
@@ -100,7 +99,6 @@ class EmailChannel(BaseChannel):
             self._listener_thread.join(timeout=5.0)
             self._listener_thread = None
         self._status = ChannelStatus.DISCONNECTED
-
 
     def send(
         self,
@@ -154,7 +152,6 @@ class EmailChannel(BaseChannel):
     def on_message(self, handler: ChannelHandler) -> None:
         """Register a callback for incoming email messages."""
         self._handlers.append(handler)
-
 
     def _imap_poll_loop(self) -> None:
         """Poll IMAP INBOX for new messages."""

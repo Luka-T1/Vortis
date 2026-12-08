@@ -194,7 +194,6 @@ class AppleFMEngine(InferenceEngine):
         self._loop: Optional[AsyncLoopRunner] = None
         self._skipped: Dict[str, int] = {}
 
-
     def _ensure_model(self) -> Any:
         if self._model is None:
             self._model = fm.SystemLanguageModel(
@@ -302,7 +301,6 @@ class AppleFMEngine(InferenceEngine):
             "declined_requests": dict(self._skipped) or None,
         }
 
-
     def _split_messages(self, messages: Sequence[Message]) -> tuple[str, str]:
         """Split *messages* into (instructions, prompt).
 
@@ -344,7 +342,6 @@ class AppleFMEngine(InferenceEngine):
             model=self._ensure_model(),
         )
 
-
     async def _count(self, *args: Any, **kwargs: Any) -> Optional[int]:
         """``token_count`` that degrades to ``None`` rather than failing."""
         try:
@@ -366,7 +363,6 @@ class AppleFMEngine(InferenceEngine):
             "completion_tokens": completion,
             "total_tokens": prompt + completion,
         }
-
 
     @staticmethod
     def _sdk_detail(exc: BaseException) -> str:
@@ -400,7 +396,6 @@ class AppleFMEngine(InferenceEngine):
         reason = type(exc).__name__
         self._skipped[reason] = self._skipped.get(reason, 0) + 1
         logger.warning("AFM declined a request (%s): %s", reason, exc)
-
 
     def generate(
         self,

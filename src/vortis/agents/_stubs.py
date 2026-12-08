@@ -114,7 +114,6 @@ class BaseAgent(ABC):
                     else getattr(self, "_default_max_tokens", 1024)
                 )
 
-
     def _execution_denied_result(
         self,
         required_capabilities: Optional[List[str]] = None,

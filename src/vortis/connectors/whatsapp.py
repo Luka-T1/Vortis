@@ -81,7 +81,6 @@ class WhatsAppConnector(BaseConnector):
         self._items_total: int = 0
         self._last_sync: Optional[datetime] = None
 
-
     def is_connected(self) -> bool:
         """Return ``True`` if the export directory exists and contains .txt files."""
         if not self._export_path or not self._export_path.is_dir():
@@ -147,7 +146,6 @@ class WhatsAppConnector(BaseConnector):
             last_sync=self._last_sync,
         )
 
-
     def mcp_tools(self) -> List[ToolSpec]:
         """Expose two MCP tool specs for real-time WhatsApp queries."""
         return [
@@ -201,7 +199,6 @@ class WhatsAppConnector(BaseConnector):
                 category="knowledge",
             ),
         ]
-
 
     def _parse_export_file(
         self, path: Path, *, since: Optional[datetime] = None

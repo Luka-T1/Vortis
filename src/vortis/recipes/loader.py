@@ -72,7 +72,6 @@ class Recipe:
 
     raw: Dict[str, Any] = field(default_factory=dict)
 
-
     def to_builder_kwargs(self) -> Dict[str, Any]:
         """Convert recipe fields to kwargs for SystemBuilder/Jarvis.
 

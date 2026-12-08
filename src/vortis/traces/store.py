@@ -319,7 +319,6 @@ class TraceStore:
         """Close the underlying SQLite connection."""
         self._conn.close()
 
-
     @_db_locked
     def _row_to_trace(self, row: tuple) -> Trace:
         """Convert a traces table row + its steps into a Trace object."""

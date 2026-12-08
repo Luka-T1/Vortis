@@ -521,12 +521,10 @@ class DenseMemory(MemoryBackend):
         self._id_to_index: Dict[str, int] = {}
         self._lock = threading.Lock()
 
-
     def _get_embedder(self) -> Embedder:
         if self._embedder is None:
             self._embedder = OllamaEmbedder()
         return self._embedder
-
 
     def store(
         self,

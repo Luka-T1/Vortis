@@ -162,7 +162,6 @@ class DatabaseQueryTool(BaseTool):
             )
         return self._execute_sqlite(query, db_path, read_only, max_rows)
 
-
     def _execute_sqlite(
         self,
         query: str,
@@ -246,7 +245,6 @@ class DatabaseQueryTool(BaseTool):
             )
         finally:
             conn.close()
-
 
     def _execute_postgresql(
         self,

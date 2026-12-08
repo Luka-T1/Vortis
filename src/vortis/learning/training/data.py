@@ -45,7 +45,6 @@ class TrainingDataMiner:
         self._min_quality = min_quality
         self._min_samples_per_class = min_samples_per_class
 
-
     def _quality_traces(self, *, agent: str | None = None) -> List[Trace]:
         """Return traces whose feedback meets the quality threshold."""
         kwargs: Dict[str, Any] = {"limit": 10000}
@@ -70,7 +69,6 @@ class TrainingDataMiner:
                 if tool_name:
                     tools.append(tool_name)
         return tools
-
 
     def extract_sft_pairs(self, *, agent: str | None = None) -> List[Dict[str, Any]]:
         """Return SFT training pairs from high-quality traces.

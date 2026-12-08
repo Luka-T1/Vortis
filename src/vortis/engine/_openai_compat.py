@@ -60,7 +60,6 @@ class _OpenAICompatibleEngine(AsyncHTTPEngineMixin, InferenceEngine):
             base_url=self._host, timeout=timeout, headers=headers
         )
 
-
     def _resolve_model_id(self, model: str) -> str:
         return resolve_model_id_for_engine(model, self.engine_id)
 

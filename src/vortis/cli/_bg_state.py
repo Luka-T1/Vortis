@@ -21,9 +21,7 @@ class BgStatus:
 
     rust_extension: str = "pending"
     rust_error: str = ""
-    models: Dict[str, str] = field(
-        default_factory=dict
-    )
+    models: Dict[str, str] = field(default_factory=dict)
 
     def all_ready(self) -> bool:
         if self.rust_extension != "ready":

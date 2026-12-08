@@ -71,7 +71,6 @@ class OrchestratorPolicyModel:
         self.max_tokens = max_tokens
         self.temperature = temperature
 
-
     @classmethod
     def from_pretrained(
         cls,
@@ -124,7 +123,6 @@ class OrchestratorPolicyModel:
         """Load from a previously saved checkpoint directory."""
         return cls.from_pretrained(checkpoint_path, **kwargs)
 
-
     def predict_action(
         self,
         state: EpisodeState,
@@ -147,7 +145,6 @@ class OrchestratorPolicyModel:
             tool_input=policy_output.tool_input,
             is_final_answer=policy_output.is_final_answer,
         )
-
 
     def _build_prompt(
         self,

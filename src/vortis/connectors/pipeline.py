@@ -95,7 +95,6 @@ class IngestionPipeline:
         self._attachment_store = attachment_store
         self._embedder = embedder
 
-
     def _embed_chunk(self, content: str) -> tuple[Optional[bytes], str]:
         """Return ``(embedding_bytes, model_version)`` for a chunk.
 
@@ -129,7 +128,6 @@ class IngestionPipeline:
         if att.mime_type in ("text/plain", "text/markdown", "text/csv"):
             return att.content.decode("utf-8", errors="replace")
         return ""
-
 
     def ingest(self, documents: Iterable[Document]) -> int:
         """Ingest an iterable of documents into the knowledge store.

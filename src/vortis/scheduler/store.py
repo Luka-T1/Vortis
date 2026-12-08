@@ -60,7 +60,6 @@ class SchedulerStore:
         self._conn.execute(_CREATE_LOGS_TABLE)
         self._conn.commit()
 
-
     def save_task(self, task: Dict[str, Any]) -> None:
         """Insert or replace a scheduled task record."""
         self._conn.execute(
@@ -118,7 +117,6 @@ class SchedulerStore:
         self._conn.execute("DELETE FROM scheduled_tasks WHERE id = ?", (task_id,))
         self._conn.commit()
 
-
     def log_run(
         self,
         task_id: str,
@@ -143,11 +141,9 @@ class SchedulerStore:
         ).fetchall()
         return [dict(r) for r in rows]
 
-
     def close(self) -> None:
         """Close the underlying SQLite connection."""
         self._conn.close()
-
 
     @staticmethod
     def _row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:

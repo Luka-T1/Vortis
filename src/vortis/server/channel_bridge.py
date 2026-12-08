@@ -61,7 +61,6 @@ class ChannelBridge:
         self._notification_timestamps: Dict[str, float] = {}
         self._subscribe_notifications()
 
-
     def connect(self) -> None:
         for ch in self._channels.values():
             ch.connect()
@@ -105,7 +104,6 @@ class ChannelBridge:
         logger.warning("No adapter found for channel %s", channel)
         return False
 
-
     def handle_incoming(
         self,
         sender_id: str,
@@ -123,7 +121,6 @@ class ChannelBridge:
                 return result
 
         return self._handle_chat(sender_id, stripped, channel_type, max_length)
-
 
     def _handle_command(
         self,
@@ -200,7 +197,6 @@ class ChannelBridge:
             return f"Agent '{agent_id}' resumed."
         result = self._agent_manager.send_message(agent_id, action)
         return str(result) if result else f"Message sent to agent '{agent_id}'."
-
 
     def _handle_sessions(self, sender_id: str) -> str:
         targets = self._session_store.get_notification_targets()
@@ -288,7 +284,6 @@ class ChannelBridge:
         truncated = response[:cut_at] + truncation_notice
         self._session_store.set_pending_response(sender_id, channel_type, response)
         return truncated
-
 
     def _subscribe_notifications(self) -> None:
         for event_type in _NOTIFICATION_EVENTS:

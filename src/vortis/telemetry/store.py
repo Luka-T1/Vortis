@@ -332,7 +332,6 @@ class TelemetryStore:
             self._flusher.join(timeout=1.0)
             self._flusher = None
 
-
     def _fetchall(self, sql: str = "SELECT * FROM telemetry") -> list:
         with self._lock:
             self._flush_unlocked()

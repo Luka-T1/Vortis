@@ -59,7 +59,6 @@ class SkillManager:
                 overlay_dir = get_config_dir() / "learning" / "skills"
         self._overlay_dir = Path(overlay_dir).expanduser()
 
-
     def discover(self, paths: Optional[List[Path]] = None) -> None:
         """Scan directories in order and register skills.
 
@@ -137,7 +136,6 @@ class SkillManager:
                 new_metadata["vortis"] = oj
                 manifest.metadata = new_metadata
 
-
     def resolve(self, name: str) -> SkillManifest:
         """Return the manifest for a skill by name.
 
@@ -153,7 +151,6 @@ class SkillManager:
     def skill_names(self) -> List[str]:
         """Return the names of all registered skills."""
         return list(self._skills.keys())
-
 
     def get_skill_tools(
         self, *, tool_executor: Optional[ToolExecutor] = None
@@ -201,7 +198,6 @@ class SkillManager:
 
         return _resolver
 
-
     def get_catalog_xml(self) -> str:
         """Generate an ``<available_skills>`` XML catalog.
 
@@ -242,7 +238,6 @@ class SkillManager:
                 if inp or out:
                     examples.append(f"### {name}\nInput: {inp}\nOutput: {out}")
         return examples
-
 
     def discover_from_traces(
         self,
@@ -332,7 +327,6 @@ class SkillManager:
 
         return "\n".join(lines)
 
-
     def execute(
         self,
         name: str,
@@ -359,11 +353,9 @@ class SkillManager:
         executor.set_skill_resolver(self._make_resolver())
         return executor.run(manifest, initial_context=context)
 
-
     def set_tool_executor(self, tool_executor: ToolExecutor) -> None:
         """Attach a :class:`ToolExecutor` for running tool steps in skill pipelines."""
         self._tool_executor = tool_executor
-
 
     def find_installed_paths(
         self, name: str, *, roots: Optional[List[Path]] = None

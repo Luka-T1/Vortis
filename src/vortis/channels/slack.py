@@ -51,7 +51,6 @@ class SlackChannel(BaseChannel):
         self._listener_thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
 
-
     def connect(self) -> None:
         """Start listening for incoming messages via Slack Socket Mode."""
         if not self._token:
@@ -88,7 +87,6 @@ class SlackChannel(BaseChannel):
             self._listener_thread.join(timeout=5.0)
             self._listener_thread = None
         self._status = ChannelStatus.DISCONNECTED
-
 
     def send(
         self,
@@ -151,7 +149,6 @@ class SlackChannel(BaseChannel):
     def on_message(self, handler: ChannelHandler) -> None:
         """Register a callback for incoming messages."""
         self._handlers.append(handler)
-
 
     def _socket_mode_loop(self) -> None:
         """Run Slack Socket Mode client in a background thread."""

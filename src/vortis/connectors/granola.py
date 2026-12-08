@@ -212,7 +212,6 @@ class GranolaConnector(BaseConnector):
         self._last_sync: Optional[datetime] = None
         self._last_cursor: Optional[str] = None
 
-
     def _resolve_api_key(self) -> str:
         """Return the active API key — direct > credentials file."""
         if self._api_key:
@@ -221,7 +220,6 @@ class GranolaConnector(BaseConnector):
         if tokens:
             return tokens.get("token", "")
         return ""
-
 
     def is_connected(self) -> bool:
         """Return ``True`` if a valid API key is available."""
@@ -369,7 +367,6 @@ class GranolaConnector(BaseConnector):
             last_sync=self._last_sync,
             cursor=self._last_cursor,
         )
-
 
     def mcp_tools(self) -> List[ToolSpec]:
         """Expose two MCP tool specs for real-time Granola queries."""

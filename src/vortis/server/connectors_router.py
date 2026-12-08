@@ -108,7 +108,6 @@ def create_connectors_router():
 
     router = APIRouter(prefix="/v1/connectors", tags=["connectors"])
 
-
     def _get_or_create(connector_id: str) -> Any:
         """Return a cached connector instance, creating it if needed."""
         if connector_id not in _instances:
@@ -201,7 +200,6 @@ def create_connectors_router():
             "oauth_start": f"/v1/connectors/{connector_id}/oauth/start",
             "sync_status": None,
         }
-
 
     _sync_threads: Dict[str, Any] = {}
     _sync_cancel_events: Dict[str, threading.Event] = {}
@@ -370,7 +368,6 @@ def create_connectors_router():
             _sync_threads[connector_id] = t
             t.start()
         return "started"
-
 
     @router.get("")
     async def list_connectors():

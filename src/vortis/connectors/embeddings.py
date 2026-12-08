@@ -57,7 +57,6 @@ class OllamaEmbedder:
         self._timeout = timeout
         self._dim: Optional[int] = None
 
-
     @property
     def model_version(self) -> str:
         """Stable identifier persisted alongside each embedding row."""
@@ -82,7 +81,6 @@ class OllamaEmbedder:
             return False
 
         return self._model in names or f"{self._model}:latest" in names
-
 
     def embed(self, text: str) -> Optional[bytes]:
         """Embed a single string. Returns float32 bytes or ``None`` on failure."""

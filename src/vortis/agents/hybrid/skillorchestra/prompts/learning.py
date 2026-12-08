@@ -10,7 +10,6 @@ All prompts used during the learning pipeline:
 - Failure-driven refinement
 """
 
-
 SKILL_DISCOVERY_PROMPT = """You are a skill taxonomist analyzing QA problems and model performance data to discover what skills are needed for effective model routing.
 
 ## Task

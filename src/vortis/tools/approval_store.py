@@ -178,7 +178,6 @@ class ApprovalStore:
             );
         """)
 
-
     def queue_action(
         self,
         action_type: str,
@@ -287,7 +286,6 @@ class ApprovalStore:
         )
         self._conn.commit()
         return cur.rowcount
-
 
     def get_permission(self, permission_key: str) -> Optional[PermissionRule]:
         row = self._conn.execute(

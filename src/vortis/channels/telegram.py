@@ -61,7 +61,6 @@ class TelegramChannel(BaseChannel):
         self._async_stop_event: Optional[asyncio.Event] = None
         self._runtime_lock = threading.Lock()
 
-
     def connect(self) -> None:
         """Start listening for incoming messages via long polling."""
         with self._lifecycle_lock:
@@ -132,7 +131,6 @@ class TelegramChannel(BaseChannel):
                 self._listener_thread = None
 
             self._status = ChannelStatus.DISCONNECTED
-
 
     def send(
         self,
@@ -208,7 +206,6 @@ class TelegramChannel(BaseChannel):
     def on_message(self, handler: ChannelHandler) -> None:
         """Register a callback for incoming messages."""
         self._handlers.append(handler)
-
 
     def _stop_requested(self, async_stop_event: asyncio.Event) -> bool:
         return self._stop_event.is_set() or async_stop_event.is_set()

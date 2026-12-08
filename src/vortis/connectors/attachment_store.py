@@ -55,12 +55,10 @@ class AttachmentStore:
         self._conn.row_factory = sqlite3.Row
         self._setup()
 
-
     def _setup(self) -> None:
         self._conn.execute("PRAGMA journal_mode=WAL;")
         self._conn.execute(f"{_CREATE_TABLE}")
         self._conn.commit()
-
 
     def store(
         self,
@@ -148,7 +146,6 @@ class AttachmentStore:
         if not blob_path.exists():
             return None
         return blob_path.read_bytes()
-
 
     def close(self) -> None:
         """Close the underlying SQLite connection."""

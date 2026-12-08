@@ -583,10 +583,7 @@ class MinionsAgent(LocalCloudAgent):
             cfg.get("web_search") if isinstance(cfg.get("web_search"), dict) else None
         )
         ws_enabled, ws_max_uses = web_search_cfg(cfg)
-        prefetch_on = (
-            ws_block is None
-            or ws_enabled
-        )
+        prefetch_on = ws_block is None or ws_enabled
         if task_meta.get("question") and prefetch_on:
             prefetch = self._prefetch_context_secured(
                 task_meta["question"],
@@ -656,7 +653,6 @@ class MinionsAgent(LocalCloudAgent):
             },
         }
         return out.get("final_answer", ""), meta
-
 
     def _run_swe(
         self,

@@ -26,7 +26,6 @@ class StubConnector(BaseConnector):
     def __init__(self, docs: List[Document]) -> None:
         self._docs = docs
 
-
     def is_connected(self) -> bool:
         return True
 

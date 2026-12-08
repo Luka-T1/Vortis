@@ -20,9 +20,7 @@ def _clear_keys(monkeypatch) -> None:
         monkeypatch.delenv(k, raising=False)
 
 
-def test_init_accepts_from_bare_vortis_flag(
-    tmp_vortis_home: Path, monkeypatch
-) -> None:
+def test_init_accepts_from_bare_vortis_flag(tmp_vortis_home: Path, monkeypatch) -> None:
     """The --from-bare-vortis flag exists and suppresses the launch-chat prompt."""
     _clear_keys(monkeypatch)
     runner = CliRunner()

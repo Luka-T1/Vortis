@@ -80,7 +80,6 @@ class WhatsAppBaileysChannel(BaseChannel):
         self._runtime_dir = _DEFAULT_RUNTIME_DIR
         self._last_qr: str = ""
 
-
     def _ensure_bridge(self) -> Path:
         """Copy bundled bridge to runtime dir and run ``npm install`` if needed.
 
@@ -131,7 +130,6 @@ class WhatsAppBaileysChannel(BaseChannel):
                 "Ensure the bridge TypeScript has been compiled."
             )
         return bridge_js
-
 
     def connect(self) -> None:
         """Spawn the Node.js bridge subprocess and start the reader thread."""
@@ -234,7 +232,6 @@ class WhatsAppBaileysChannel(BaseChannel):
     def on_message(self, handler: ChannelHandler) -> None:
         """Register a callback for incoming messages."""
         self._handlers.append(handler)
-
 
     def _write_command(self, cmd: Dict[str, Any]) -> None:
         """Write a JSON-line command to the bridge's stdin."""

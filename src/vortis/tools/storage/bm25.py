@@ -33,7 +33,6 @@ class BM25Memory(MemoryBackend):
         _r = get_rust_module()
         self._rust_impl = _r.BM25Memory()
 
-
     def store(
         self,
         content: str,
