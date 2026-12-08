@@ -51,9 +51,7 @@ def fake_piper(monkeypatch):
 
 def test_serbian_voice_is_the_default():
     assert TTS_BACKEND_ORDER[0] == "piper"
-    assert (
-        default_voice_for("piper") == DEFAULT_VOICE == "sr_RS-serbski_institut-medium"
-    )
+    assert default_voice_for("piper") == DEFAULT_VOICE == "en_US-lessac-medium"
 
 
 def test_downloads_once_and_returns_wav(tmp_path, fake_piper):

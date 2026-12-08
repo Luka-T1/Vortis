@@ -1,4 +1,4 @@
-"""Piper text-to-speech: fast local neural voices, including Serbian.
+"""Piper text-to-speech: fast local neural voices, including English and Serbian.
 
 Voices are downloaded once into ``~/.vortis/voices`` and synthesized on the
 CPU, so speech keeps working without any account or network connection.
@@ -17,7 +17,7 @@ from vortis.core.config import get_config_dir
 from vortis.core.registry import TTSRegistry
 from vortis.speech.tts import TTSBackend, TTSResult
 
-DEFAULT_VOICE = "sr_RS-serbski_institut-medium"
+DEFAULT_VOICE = "en_US-lessac-medium"
 VOICE_PATTERN = re.compile(
     r"^[a-z]{2,3}_[A-Z]{2}-[A-Za-z0-9_]+-(x_low|low|medium|high)$"
 )

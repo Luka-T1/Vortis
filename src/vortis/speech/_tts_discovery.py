@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 TTS_BACKEND_ORDER = ("piper", "kokoro", "openai_tts", "cartesia", "elevenlabs")
 
 BACKEND_DEFAULT_VOICE = {
-    "piper": "sr_RS-serbski_institut-medium",
+    "piper": "en_US-lessac-medium",
     "kokoro": "bm_george",
     "openai_tts": "onyx",
     "cartesia": "",
