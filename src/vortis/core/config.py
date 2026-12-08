@@ -1465,7 +1465,7 @@ class SpeechConfig:
     hotwords: str = "Jarvis Džarvis Vortis"
     beam_size: int = 2
     tts_backend: str = "piper"
-    voice_id: str = "sr_RS-serbski_institut-medium"
+    voice_id: str = "en_US-lessac-medium"
     voice_speed: float = 1.0
 
 

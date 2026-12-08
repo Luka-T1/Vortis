@@ -141,7 +141,7 @@ def test_synthesis_failure_falls_back_without_retrying_or_leaking_voice(monkeypa
     assert checked == ["openai_tts", "piper"]
     assert spoken == [
         ("openai_tts", "nova"),
-        ("piper", "sr_RS-serbski_institut-medium"),
-        ("piper", "sr_RS-serbski_institut-medium"),
+        ("piper", "en_US-lessac-medium"),
+        ("piper", "en_US-lessac-medium"),
     ]
     assert played == [b"wav", b"wav"]
