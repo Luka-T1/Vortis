@@ -46,7 +46,7 @@ def test_agency_library_loads_and_routes():
     roster = specialists.load([specialists.REPO_DIR, specialists.REPO_DIR / "agency"],
                               log=lambda m: pytest.fail(m))
     assert len(roster) >= 36
-    assert specialists.pick("design the agent team for AID", roster)[0] == "multi_agent"
+    assert specialists.pick("design the agent team for my app", roster)[0] == "multi_agent"
     assert specialists.pick("reinforced concrete beam to eurocode", roster)[0] == "civil"
     assert specialists.pick("set up mqtt for my smart home", roster) == ["iot"]
 
