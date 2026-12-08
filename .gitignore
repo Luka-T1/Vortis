@@ -1,4 +1,4 @@
-# ── MARK LVI — what never belongs in the repository ──────────────────────────
+# ── Vortis — what never belongs in the repository ──────────────────────────
 # Everything listed here is created by the app on first run. A fresh clone with
 # none of it present boots straight to the setup screen, which is the intended
 # first experience — so nothing here needs to be committed, and some of it must
@@ -50,3 +50,13 @@ downloads/
 screenshots/
 
 providers/claude_account/node_modules/
+
+# ── Local state, reports and scratch files ────────────────────────────────────
+memory/routines.json
+memory/tasks/
+reports/
+screenshot.png
+*.log
+error_message_plain.txt
+kalendar_memory_sync.py
+providers/claude_account/package-lock.json
