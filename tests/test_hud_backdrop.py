@@ -32,7 +32,7 @@ def test_camera_backdrop_toggles_and_sets():
 
 
 def test_menu_lists_the_camera():
-    assert "CAMERA" in web_hud.MENU
+    assert "CAMERA" in web_hud.main_menu()
 
 
 def test_home_screen_is_the_camera_after_the_intro():
