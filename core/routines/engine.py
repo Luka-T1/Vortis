@@ -57,6 +57,10 @@ from core.routines import rules as R
 KINDS = ("say", "prompt", "task", "builtin")
 GRACE = {"say": 2 * 3600, "prompt": 45 * 60, "builtin": 45 * 60, "task": 6 * 3600}
 STARTUP_WINDOW = 3 * 60     # a startup routine that could not speak by then is skipped
+# Built-ins that are still worth running later the same day when their time was
+# missed (the app was off at 07:00, or the screen was locked): the day's
+# briefings. A routine's own "catch_up" field overrides this.
+CATCH_UP = ("briefing", "morning_brief")
 CALM_SECONDS = 10           # a timed routine does not cut into what the user is saying
 
 
@@ -104,6 +108,26 @@ class RoutineEngine:
             except Exception as e:
                 self._log(f"[Routines] grace_fn failed: {e}")
         return GRACE[r["kind"]]
+
+    def catches_up(self, r: dict) -> bool:
+        """Does a missed run of r still happen later the same day?"""
+        if "catch_up" in r:
+            return bool(r["catch_up"])
+        return r.get("kind") == "builtin" and r.get("builtin") in CATCH_UP
+
+    def _missed_today(self, r: dict, nxt: float, dt: datetime) -> float | None:
+        """The latest planned run of r at or before now, if it falls on today.
+        The app may have been off for days: only today's run is caught up."""
+        rule = r["trigger"].get("rule")
+        if not rule:
+            return None
+        o = self.local_dt(nxt)
+        for _ in range(400):
+            n = R.next_fire(rule, o)
+            if n is None or n > dt:
+                break
+            o = n
+        return o.timestamp() if o.date() == dt.date() else None
 
     def firing(self) -> dict | None:
         """The routine being carried out on this thread, while the host runs it."""
@@ -228,7 +252,7 @@ class RoutineEngine:
             fields.pop("trigger", None)
             if "options" in fields:
                 r["options"] = {**(r.get("options") or {}), **dict(fields.pop("options") or {})}
-            for key in ("name", "text", "deliver", "agent", "minutes", "quiet", "enabled"):
+            for key in ("name", "text", "deliver", "agent", "minutes", "quiet", "enabled", "catch_up"):
                 if key in fields and fields[key] is not None:
                     r[key] = fields[key]
             if r["trigger"]["type"] == "time" and (not r["next_ts"] or fields.get("enabled")):
@@ -333,7 +357,7 @@ class RoutineEngine:
                 elif ready:
                     self._startup_done.add(r["id"])
                     self._fire(r)
-                elif self._mono() - self._session_at > STARTUP_WINDOW:
+                elif self._mono() - self._session_at > STARTUP_WINDOW and not self.catches_up(r):
                     self._startup_done.add(r["id"])
                     self._log(f"[Routines] '{r['name']}' skipped: the assistant was not ready after start")
             elif t == "idle":
@@ -362,8 +386,17 @@ class RoutineEngine:
             self._advance(r["id"], dt, note="held back by quiet hours")
             return
         if late > self.grace(r):
-            self._advance(r["id"], dt, note=f"missed by {late / 60:.0f} min")
-            return
+            today = self._missed_today(r, nxt, dt) if self.catches_up(r) else None
+            if today is None:
+                self._advance(r["id"], dt, note=f"missed by {late / 60:.0f} min")
+                return
+            if today != nxt:
+                with self._lock:                     # keep today's run due until it happens
+                    live = self._find(r["id"])
+                    if live is not None:
+                        live["next_ts"] = today
+                        self._save()
+                self._log(f"[Routines] '{r['name']}' missed its time; it runs once the assistant is ready")
         if r["kind"] in ("say", "prompt") and hold.active():
             hold.add(r["text"], r["name"])
             self._log(f"[Routines] '{r['name']}' held for the catch-up")
