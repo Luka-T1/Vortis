@@ -6,6 +6,9 @@ which is licensed under the Creative Commons Attribution-NonCommercial 4.0
 International License (CC BY-NC 4.0). Vortis is distributed under the same
 license; see the LICENSE file. Commercial use is not permitted.
 
+Portions from MARK 58 - JARVIS, Copyright (c) 2026 FatihMakes, CC BY-NC 4.0.
+Files adapted from it say so in their header.
+
 Changes: the original files were modified and new files were added. The
 changes include a reactor HUD, hand-gesture control, additional providers,
 plugins and specialists, and an English-language default configuration.
@@ -17,6 +20,11 @@ core/face_model.obj
     The canonical face model from MediaPipe
     (https://github.com/google-ai-edge/mediapipe), licensed under the
     Apache License 2.0.
+
+models/hands/palm_detection_mediapipe_2023feb.onnx
+    The MediaPipe palm detector as converted in the OpenCV Model Zoo
+    (https://github.com/opencv/opencv_zoo), licensed under the Apache License
+    2.0. The license text and a notice are in models/hands/.
 
 specialists/agency/
     Adapted from agency-agents (https://github.com/msitarzewski/agency-agents),
