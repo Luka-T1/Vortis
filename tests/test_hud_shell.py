@@ -42,11 +42,11 @@ def test_close_one_all_then_holo_desk():
 def test_inbox_newest_first_and_keyed():
     box = Inbox()
     box.add("task", "Report ready")
-    box.add("radar", "3 new hackathons", key="radar")
-    box.add("radar", "4 new hackathons", key="radar")
+    box.add("radar", "3 new items", key="radar")
+    box.add("radar", "4 new items", key="radar")
     rows = box.rows(now=box._rows[-1]["t"] + 125)
-    assert rows[0] == ["RADAR", "4 new hackathons", "2 MIN"]
-    assert [r[1] for r in rows] == ["4 new hackathons", "Report ready"]
+    assert rows[0] == ["RADAR", "4 new items", "2 MIN"]
+    assert [r[1] for r in rows] == ["4 new items", "Report ready"]
     assert ago(30) == "NOW" and ago(7200) == "2 H" and ago(90000) == "1 D"
 
 

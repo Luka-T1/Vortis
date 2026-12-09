@@ -17,7 +17,7 @@ from PyQt6.QtCore import QEvent, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 from core.hud_state import STATE
 
 PAGE = Path(__file__).resolve().parent / "web_hud" / "hud.html"
-MENU = ["INVENTOR", "HOLO", "TV", "PHONE", "CAMERA", "HACKATHONS", "VIEW", "MEMORY"]
+MENU = ["INVENTOR", "HOLO", "TV", "PHONE", "CAMERA", "VIEW", "MEMORY"]
 CAM_FPS = 10
 CAM_SIZE = (480, 270)
 
@@ -321,7 +321,6 @@ class Feeder:
         self._cfg: dict = {}
         self._menu_sig: tuple = ([], "")
         self._err_v = -1
-        self._radar = ""
         from core.devices import TvProbe
 
         self._tv = TvProbe()
@@ -387,14 +386,6 @@ class Feeder:
     def tasks(self) -> list:
         out = []
         try:
-            from core.hackathons import last_summary
-
-            row = last_summary()
-            if row:
-                out.append(row)
-        except Exception:
-            pass
-        try:
             from core.inventor.service import job_row
 
             row = job_row()
@@ -421,15 +412,6 @@ class Feeder:
     def inbox(self) -> None:
         from core.inbox import INBOX
 
-        try:
-            from core.hackathons import last_summary
-
-            row = last_summary()
-            if row and "·" in str(row[1]) and row[1] != self._radar:
-                self._radar = row[1]
-                INBOX.add("RADAR", f"{row[0]} {row[1]}", key="radar")
-        except Exception:
-            pass
         STATE.update(inbox=INBOX.rows(6))
 
     def tick(self) -> None:
@@ -661,18 +643,6 @@ def _tv() -> None:
     STATE.toast(tv.show_hud().upper()[:60])
 
 
-def _hackathons() -> None:
-    from core import hackathons
-
-    STATE.toast("SCANNING HACKATHONS")
-    try:
-        hackathons.scan()
-    except Exception as e:
-        STATE.toast(f"RADAR: {e}"[:60])
-        return
-    hackathons.show_card()
-
-
 def _inventor() -> None:
     from core.inventor.service import service
 
@@ -878,8 +848,6 @@ def on_action(win, payload: dict) -> None:
         _phone_open(win)
     elif item == "CAMERA":
         camera_backdrop(True)
-    elif item == "HACKATHONS":
-        _bg(_hackathons)
     elif item == "VIEW":
         if not close_doc() and _LAST.get("doc"):
             STATE.update(doc=_LAST["doc"])

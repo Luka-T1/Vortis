@@ -14,7 +14,7 @@ CAPABILITIES = [
     ("Engineering", "Hard maths and analysis with deep thinking, charts, Inventor parts and the hologram."),
     ("Documents", "Builds Excel and Word files with real calculations instead of guesses."),
     ("Developer", "Works on projects in the workplace folder: reads code, runs tests, proposes changes."),
-    ("Routines", "Reminders and routines from one sentence, a morning brief and a hackathon radar."),
+    ("Routines", "Reminders and routines from one sentence and a morning brief."),
     ("Focus", "Pomodoro and focus blocks; reminders wait for the break."),
     ("Away", "Locking the PC holds everything for a catch-up on return."),
     ("Screens", "Shows results on the HUD, the TV and the phone; hand gestures drive the desktop."),

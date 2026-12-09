@@ -2,7 +2,7 @@
 name: prototyper
 title: Rapid Prototyper
 description: Specialized in ultra-fast proof-of-concept development and MVP creation using efficient tools and frameworks
-triggers: prototype, mvp, proof of concept, quick demo, hackathon build
+triggers: prototype, mvp, proof of concept, quick demo
 source: agency-agents/engineering/engineering-rapid-prototyper.md
 model: sonnet
 effort: medium

@@ -15,7 +15,7 @@ class Worker:
 def fresh(monkeypatch):
     reg = Registry()
     monkeypatch.setattr(lifecycle, "registry", lambda: reg)
-    STATE.update(holo=None, doc={"id": 1, "title": "Hackathon"})
+    STATE.update(holo=None, doc={"id": 1, "title": "Report"})
     return reg
 
 
@@ -25,11 +25,11 @@ def test_inventor_update_from_an_older_request_does_not_open_the_part(monkeypatc
     svc.mesh_version = 3
     reg.user_turn("model a bracket")
     old = reg.new("inventor")
-    reg.user_turn("read me the hackathon")
+    reg.user_turn("read me the report")
     lifecycle.within(old, svc._publish, "extrude")
     holo = STATE.get("holo")
     assert holo["ver"] == 3 and holo["open"] is False
-    assert STATE.get("doc")["title"] == "Hackathon"
+    assert STATE.get("doc")["title"] == "Report"
 
 
 def test_inventor_update_for_the_current_request_opens_the_part(monkeypatch):
@@ -81,7 +81,7 @@ def test_hud_toasts_a_result_kept_off_the_screen(monkeypatch):
     job = reg.new("Morning brief")
     reg.start(job)
     job.views.append(("show_content", ("Morning brief", "x"), {}))
-    reg.user_turn("hackathon")
+    reg.user_turn("report")
     reg.complete(job, "x")
     assert "MORNING BRIEF READY" in STATE.get("toast")["text"]
     STATE.update(toast=None)
