@@ -343,7 +343,7 @@ const R={
 };
 const RADIAL={extent:175,
  open(x,y){R.menu={x,y,t:performance.now()/1000};},
- pick(){const m=R.menu;if(!m)return null;const n=S.menu.length;const dx=P.x-m.x,dy=P.y-m.y;if(Math.hypot(dx,dy)<46)return null;const a=(Math.atan2(dy,dx)+Math.PI/2+TAU)%TAU;return S.menu[Math.floor(a/(TAU/n))%n];},
+ pick(){const m=R.menu;if(!m)return null;const n=S.menu.length;const dx=P.x-m.x,dy=P.y-m.y;const dd=Math.hypot(dx,dy);if(dd<46||dd>160)return null;const a=(Math.atan2(dy,dx)+Math.PI/2+TAU)%TAU;return S.menu[Math.floor(a/(TAU/n))%n];},
  draw(t,sel){const m=R.menu,kk=clamp((t-m.t)/.18,0,1),n=S.menu.length;g.save();g.globalAlpha=kk;glow(m.x,m.y,150,CY,.18);S.menu.forEach((it,i)=>{const a0=i/n*TAU-Math.PI/2+.04,a1=(i+1)/n*TAU-Math.PI/2-.04;const on=it===sel;g.beginPath();g.arc(m.x,m.y,128*kk,a0,a1);g.arc(m.x,m.y,52,a1,a0,true);g.closePath();g.fillStyle=on?rgba(CR,.35):'rgba(4,10,26,.9)';g.fill();g.strokeStyle=rgba(on?CR:CY,on?1:.6);g.lineWidth=on?2:1;g.stroke();const am=(a0+a1)/2;txt(it,m.x+Math.cos(am)*92,m.y+Math.sin(am)*92+4,{s:9,w:700,f:FD,a:'center',c:on?'#ffffff':CY,ls:1});});arc(m.x,m.y,44,0,TAU,1,CY,.7);txt(S.menu_app||'',m.x,m.y+3,{s:9,w:700,f:FD,a:'center',c:CY,ls:1});g.restore();}
 };
 window.VORTIS.radial=RADIAL;
@@ -354,7 +354,7 @@ function cyl(m){const cs=rv().chambers,n=cs.length;return cs.map((c,i)=>{const a
 function fan(m,ch){const k=ch.c.rounds.length,span=(k-1)*STEP;return ch.c.rounds.map((r,i)=>{const a=ch.a-span/2+i*STEP;return {r,x:m.x+Math.cos(a)*RB,y:m.y+Math.sin(a)*RB};});}
 function aim(){const m=R.menu;if(!m)return {};const cs=cyl(m);
  if(m.open!==undefined&&cs[m.open]){const o=cs[m.open],fs=fan(m,o);for(const q of fs)if(Math.hypot(P.x-q.x,P.y-q.y)<rb+8)return {ch:m.open,rd:q.r};
-  if(Math.hypot(P.x-m.x,P.y-m.y)>RC+rc+6){const pa=Math.atan2(P.y-m.y,P.x-m.x);let best=null,bd=1e9;
+  const pd=Math.hypot(P.x-m.x,P.y-m.y);if(pd>RC+rc+6&&pd<RB+rb+30){const pa=Math.atan2(P.y-m.y,P.x-m.x);let best=null,bd=1e9;
    for(const q of fs){const qa=Math.atan2(q.y-m.y,q.x-m.x);const d=Math.abs(Math.atan2(Math.sin(pa-qa),Math.cos(pa-qa)));if(d<bd){bd=d;best=q;}}
    if(best&&bd<STEP*.75)return {ch:m.open,rd:best.r};}}
  if(Math.hypot(P.x-m.x,P.y-m.y)<HUB)return {ch:m.open};
@@ -363,6 +363,7 @@ function disc(x,y,r,on,lit){g.beginPath();g.arc(x,y,r,0,TAU);g.fillStyle=on?rgba
 RADIAL.extent=RB+rb+40;
 RADIAL.open=function(x,y){const e=RB+rb+6;R.menu={x:clamp(x,e,W-e),y:clamp(y,e,H-e),t:performance.now()/1000};};
 RADIAL.pick=function(){if(!rv())return base.pick();const a=aim();return a.rd?a.rd.id:null;};
+RADIAL.keep=function(){const m=R.menu;if(!rv()||!m)return false;return cyl(m).some(q=>Math.hypot(P.x-q.x,P.y-q.y)<rc+6);};
 RADIAL.name=function(id){const v=rv();if(!v)return id;for(const c of v.chambers)for(const r of c.rounds)if(r.id===id)return c.label+' · '+r.label;return id;};
 RADIAL.draw=function(t,sel){if(!rv())return base.draw(t,sel);const m=R.menu,k=clamp((t-m.t)/.18,0,1),a=aim(),cs=cyl(m);
  g.save();g.globalAlpha=k;glow(m.x,m.y,RB+40,CY,.14);arc(m.x,m.y,RC+rc+10,0,TAU,1,CY,.3);
@@ -694,7 +695,6 @@ const prev=apply;
 apply=function(s){prev(s);const t=s&&s.holo_tool;if(t&&t.n&&t.n!==TL.n){TL.n=t.n;tool(t);}};
 setChip('');
 })();
-})();
 (function(){
 const box=document.getElementById('approve');let sig='';
 function render(a){const j=JSON.stringify(a||null);if(j===sig)return;sig=j;box.textContent='';box.classList.toggle('on',!!a);if(!a)return;
@@ -710,6 +710,54 @@ R.down=function(){if(P.src==='hand'){const b=btnAt();if(b){armed=b;b.classList.a
 R.up=function(){if(armed){const b=armed;armed=null;b.classList.remove('hot');if(btnAt()===b)b.click();return;}u0();};
 const prev=apply;
 apply=function(s){prev(s);if(s&&'approval' in s)render(s.approval);};
+})();
+(function(){
+// Menu guard, installed last so it sits outside every other R.down/R.up wrapper.
+// A menu the user opened always closes by: a second press that is not on an
+// item (pinch or mouse), a mouse press anywhere (also while the hand drives the
+// pointer), the X button, Esc, a held open palm, or IDLE seconds without use.
+const IDLE=10;
+const btn=document.createElement('button');btn.id='menuClose';btn.textContent='×';btn.title='Close menu (Esc)';
+Object.assign(btn.style,{position:'absolute',display:'none',width:'40px',height:'40px',marginLeft:'-20px',marginTop:'-20px',borderRadius:'50%',
+ pointerEvents:'auto',cursor:'pointer',background:'rgba(4,10,26,.94)',color:'#59e1ff',border:'1px solid rgba(89,225,255,.7)',font:'700 24px/36px sans-serif',padding:'0',zIndex:40});
+document.getElementById('ui').append(btn);
+let owned=false,act=0,last=null,shown=null,picked=null;
+const now=()=>performance.now()/1000;
+function closeMenu(why){if(!R.menu)return false;R.menu=null;R.menuFresh=false;owned=false;place();if(why)toast('MENU CLOSED');return true;}
+function place(){const m=R.menu;if(!m){if(shown){btn.style.display='none';shown=null;}return;}
+ const r=Math.max(120,RADIAL.extent-16)*Math.SQRT1_2,x=clamp(m.x+r,24,W-24),y=clamp(m.y-r,24,H-24),k=x+','+y;
+ if(k!==shown){shown=k;btn.style.left=x+'px';btn.style.top=y+'px';btn.style.display='block';}}
+function onBtn(){if(!R.menu||!shown)return false;const r=Math.max(120,RADIAL.extent-16)*Math.SQRT1_2;
+ return Math.hypot(P.x-clamp(R.menu.x+r,24,W-24),P.y-clamp(R.menu.y-r,24,H-24))<26;}
+function keep(){const k=RADIAL.keep;return typeof k==='function'&&k();}
+const d=R.down.bind(R),u=R.up.bind(R);
+R.down=function(){if(R.menu){owned=true;act=now();return;}d();if(R.menu){act=now();last=null;place();}};
+R.up=function(){
+ if(!owned){u();place();return;}
+ owned=false;act=now();
+ if(onBtn()){closeMenu('x');return;}
+ const it=RADIAL.pick();
+ if(it){picked=it;toast(RADIAL.name?RADIAL.name(it):it);send({type:'menu',item:it});R.menu=null;R.menuFresh=false;place();return;}
+ if(keep())return;
+ closeMenu('press');};
+btn.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();});
+btn.addEventListener('click',e=>{e.stopPropagation();closeMenu('x');});
+// A mouse press while the hand owns the pointer (the stage ignores the mouse
+// then), or on a panel that swallows the press, still closes the menu.
+window.addEventListener('pointerdown',e=>{if(!R.menu||e.target===btn)return;
+ if(P.src==='hand'){closeMenu('mouse');e.stopPropagation();e.preventDefault();return;}
+ if(e.target.closest&&e.target.closest('#ui'))closeMenu('mouse');},true);
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&closeMenu('esc'))e.preventDefault();});
+setInterval(()=>{if(!R.menu){owned=false;place();return;}
+ let sel=null;try{sel=RADIAL.pick();}catch(_){}const open=R.menu&&R.menu.open;if(!R.menu)return;const sig=sel+'|'+open;if(sig!==last){last=sig;act=now();}
+ if(!act)act=now();
+ if(!P.down&&now()-act>IDLE)closeMenu('timeout');else place();},250);
+const prev=apply;
+apply=function(s){prev(s);const p=s&&s.pointer;if(p&&p.on&&p.palm&&R.menu)closeMenu('palm');};
+window.VORTIS.apply=apply;
+window.VORTIS.closeMenu=closeMenu;
+window.VORTIS.menuState=()=>({open:!!R.menu,fresh:!!R.menuFresh,src:P.src,x:R.menu?R.menu.x:null,y:R.menu?R.menu.y:null,button:!!shown,picked,W,H});
+})();
 })();
 
 </script>
