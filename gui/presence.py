@@ -11,8 +11,9 @@ from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
+from core.shortcut import APP_ID
+
 ICON = Path(__file__).resolve().parent.parent / "config" / "vortis.ico"
-APP_ID = "Vortis.Assistant"
 
 
 def claim_identity() -> None:

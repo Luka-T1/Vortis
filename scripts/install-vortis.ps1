@@ -65,6 +65,8 @@ foreach ($path in $Links) {
     $lnk.Description = 'Vortis'
     $lnk.Hotkey = if ($path -like "$StartMenu*") { 'CTRL+ALT+J' } else { '' }
     $lnk.Save()
+    Push-Location $Root; & $Py -m core.shortcut $path; Pop-Location
+    if ($LASTEXITCODE -ne 0) { Write-Host "    (taskbar grouping id not set for $path)" -ForegroundColor Yellow }
 }
 
 Step "command 'vortis'"
