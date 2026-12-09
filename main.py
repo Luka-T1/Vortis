@@ -343,7 +343,8 @@ def _render_prompt(template: str, values: dict) -> str:
 
 def _get_api_key() -> str:
     with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+        from core.secretstore import reveal_tree
+        return reveal_tree(json.load(f))["gemini_api_key"]
 
 
 def _gemini_usable() -> bool:
@@ -831,6 +832,12 @@ class JarvisLive:
         sensors.on_stop_all(lambda: self.power_event(power.MUTE, "button"))
         # The installed-programs list takes a few seconds to read on Windows;
         # read it now so the first "open X" does not wait for it.
+        try:
+            from memory.config_manager import protect_stored_secrets
+            if protect_stored_secrets():
+                print("[main] API keys in the settings file are now encrypted")
+        except Exception as exc:
+            print(f"[main] keys not encrypted: {exc}")
         try:
             from core import installed_apps
             installed_apps.warm()

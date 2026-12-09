@@ -54,7 +54,8 @@ def get_llm_provider() -> str:
 
 def _load_config() -> dict:
     try:
-        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        from core.secretstore import reveal_tree
+        return reveal_tree(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
     except Exception:
         return {}
 

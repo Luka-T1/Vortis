@@ -78,7 +78,8 @@ API_FILE   = CONFIG_DIR / "api_keys.json"
 def _read_full_config() -> dict:
     """Read api_keys.json config dict. Returns {} on any error."""
     try:
-        return json.loads(API_FILE.read_text(encoding="utf-8"))
+        from core.secretstore import reveal_tree
+        return reveal_tree(json.loads(API_FILE.read_text(encoding="utf-8")))
     except Exception:
         return {}
 

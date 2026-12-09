@@ -48,6 +48,14 @@ def _locked(fn):
 
 def _write_config(data: dict) -> None:
     ensure_config_dir()
+    # Secrets (API keys, tokens) go to disk encrypted where the system can
+    # (core/secretstore: DPAPI on Windows); load_api_keys() opens them again.
+    try:
+        from core.secretstore import protect_tree
+
+        data = protect_tree(data)
+    except Exception as e:
+        print(f"[Config] Keys could not be encrypted, stored as before: {e}")
     tmp = CONFIG_FILE.with_name(CONFIG_FILE.name + ".tmp")
     tmp.write_text(json.dumps(data, indent=4), encoding="utf-8")
     for attempt in range(20):
@@ -98,12 +106,20 @@ def save_api_keys(gemini_api_key: str) -> None:
     _write_config(data)
 
 def load_api_keys() -> dict:
+    """Every setting, with encrypted keys opened (core/secretstore)."""
     if not CONFIG_FILE.exists():
         return {}
     for attempt in range(3):
         try:
             data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
+            if not isinstance(data, dict):
+                return {}
+            try:
+                from core.secretstore import reveal_tree
+
+                return reveal_tree(data)
+            except Exception:
+                return data
         except Exception as e:
             if attempt == 2:
                 # Plain text: an emoji here raised UnicodeEncodeError on a
@@ -112,6 +128,25 @@ def load_api_keys() -> dict:
                 return {}
             time.sleep(0.05)
     return {}
+
+@_locked
+def protect_stored_secrets() -> bool:
+    """Encrypt keys an older version stored as plain text. True when the file
+    was rewritten. Run once at startup; any write does the same anyway."""
+    if not CONFIG_FILE.exists():
+        return False
+    try:
+        from core.secretstore import protect_tree
+
+        data = _read_for_write()
+        if not data or protect_tree(data) is data:
+            return False
+        _write_config(data)
+        return True
+    except Exception as e:
+        print(f"[Config] Keys could not be encrypted: {e}")
+        return False
+
 
 def get_gemini_key() -> str | None:
     return load_api_keys().get("gemini_api_key")

@@ -28,7 +28,8 @@ MODEL_WRITER     = gemini.SMART
 
 def _get_api_key() -> str:
     with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+        from core.secretstore import reveal_tree
+        return reveal_tree(json.load(f))["gemini_api_key"]
 
 
 def _coding_provider() -> str:
