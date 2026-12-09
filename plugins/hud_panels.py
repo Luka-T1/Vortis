@@ -2,8 +2,10 @@ PLUGIN = {
     "name": "hud_panels",
     "description": (
         "Show, hide and arrange what is on the Vortis HUD. Panels only appear and close by voice. "
-        "Use action show for 'show the logger', 'show the devices', 'show the models', 'open the tasks' "
-        "(panel: logger, devices, models, tasks or hands; errors and events mean logger). "
+        "Use action show for 'show the logger', 'show the devices', 'show the models', 'open the tasks', "
+        "'show plugins' (panel: logger, devices, models, tasks, hands or plugins; errors and events mean "
+        "logger; the plugins panel lists each plugin with what it does and whether it is on, and hides "
+        "by itself after about 20 seconds). 'hide plugins' is action close with panel plugins. "
         "Use action close for 'close', 'close the logger', 'close it', 'hide everything' (panel empty closes "
         "everything; with nothing open it leaves the holo desk). Use holo_on for 'holo mode', "
         "'holo desk', 'turn on holo' and holo_off for 'leave holo mode'. The dock is the row of "
@@ -18,7 +20,7 @@ PLUGIN = {
         "properties": {
             "action": {"type": "STRING", "enum": ["show", "close", "holo_on", "holo_off", "dock_add",
                                                   "dock_remove", "dock_open", "dock_list", "dock_reset"]},
-            "panel": {"type": "STRING", "description": "logger, devices, models, tasks or hands"},
+            "panel": {"type": "STRING", "description": "logger, devices, models, tasks, hands or plugins"},
             "label": {"type": "STRING", "description": "Name on the dock circle, e.g. GOOGLE"},
             "url": {"type": "STRING", "description": "Web address for a website shortcut"},
             "app": {"type": "STRING", "description": "Allowed app name for an app shortcut"},

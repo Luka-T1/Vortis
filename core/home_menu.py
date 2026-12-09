@@ -68,9 +68,9 @@ TEMPLATES: dict[str, dict] = {
         "items": [_MUSIC, _b("tv"), _b("phone"), _b("camera"), _ask("VOLUME UP", "Turn the volume up."),
                   _ask("VOLUME DOWN", "Turn the volume down."), _b("view"), _b("holo")]},
     "maker": {
-        "about": "Inventor, holo, camera, view, TV, phone, devices and models.",
-        "items": [_b("inventor"), _b("holo"), _b("camera"), _b("view"), _b("tv"), _b("phone"),
-                  _p("devices"), _p("models")]},
+        "about": "Inventor, holo, camera, view, TV, devices, models and plugins.",
+        "items": [_b("inventor"), _b("holo"), _b("camera"), _b("view"), _b("tv"),
+                  _p("devices"), _p("models"), _p("plugins")]},
 }
 
 

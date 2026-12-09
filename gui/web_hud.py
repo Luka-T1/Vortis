@@ -421,6 +421,21 @@ class Feeder:
             pass
         return out[:4]
 
+    def plugins(self) -> None:
+        """The plugins panel: filled only while it is open, closed after a
+        while without interaction (core/hud_views.AUTO_HIDE)."""
+        from core import hud_views
+
+        hud_views.expire()
+        if "plugins" not in hud_views.open_views():
+            return
+        get = getattr(self.win, "get_plugins", None)
+        try:
+            rows = hud_views.plugin_rows(get() if callable(get) else [])
+        except Exception:
+            rows = []
+        STATE.update(plugins=rows)
+
     def inbox(self) -> None:
         from core.inbox import INBOX
 
@@ -434,6 +449,7 @@ class Feeder:
             models=models, devices=self.devices(cfg),
             tasks=self.tasks(), dock=self.dock(),
         )
+        self.plugins()
         self.errors()
         self.inbox()
         self.menu()
@@ -819,6 +835,11 @@ def on_action(win, payload: dict) -> None:
         return
     if kind == "dismiss":
         STATE.update(card=None, doc=None)
+        return
+    if kind == "view_touch":
+        from core import hud_views
+
+        hud_views.touch(str(payload.get("view") or ""))
         return
     if kind == "approval":
         from core import approval
