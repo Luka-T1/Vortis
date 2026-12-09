@@ -100,6 +100,7 @@ pyperclip = LazyModule("pyperclip")
 MOVE_S = 0.16          # cursor travel, long enough for hover states to fire
 HOVER_S = 0.05         # let a hover-activated control notice the cursor
 AFTER_CLICK_S = 0.05
+DRAG_HOLD_S = 0.12     # held still at the end of a drag before letting go
 AFTER_KEY_S = 0.03
 CLIPBOARD_S = 0.07     # the clipboard is asynchronous on every platform
 ASCII_INTERVAL = 0.012
@@ -374,8 +375,68 @@ def _occluding_process(point: Point) -> str:
         return ""
 
 
+# How far the cursor may end up from where it was sent before the move counts
+# as having landed somewhere else. A pixel or two is rounding; more means the
+# mouse and the screenshot are not in the same coordinate space.
+LANDING_SLACK_PX = 3
+
+# The error every action reports when pyautogui's corner stop fired.
+FAILSAFE = "aborted by the mouse-corner failsafe"
+
+
+def _off_the_stop(x: int, y: int) -> tuple[int, int]:
+    """A point one pixel inside a screen corner instead of on it. pyautogui
+    stops at the exact corner pixels; a target there (a model's guess, a hot
+    corner) would park the cursor on the stop and lock every later action."""
+    try:
+        points = {(int(a), int(b)) for a, b in getattr(pyautogui, "FAILSAFE_POINTS", [])}
+    except Exception:
+        points = {(0, 0)}
+    if (x, y) not in points:
+        return x, y
+    w, h = pyautogui.size()
+    return (x + 1 if x <= 0 else x - 1 if x >= w - 1 else x,
+            y + 1 if y <= 0 else y - 1 if y >= h - 1 else y)
+
+
+class OffTarget(RuntimeError):
+    """The cursor did not arrive where it was sent."""
+
+
+def _place(x: int, y: int, duration: float = MOVE_S) -> None:
+    """Move the cursor to (x, y) and make sure it got there.
+
+    A click is only as good as the agreement between the picture's
+    coordinates and the mouse's. On a scaled display, or across monitors with
+    different scaling, a thread in the wrong DPI mode moves the cursor to the
+    right NUMBERS and the wrong PLACE, and the click lands on a neighbour.
+    Reading the cursor back costs microseconds and turns that silent misclick
+    into a refusal the agent is told about.
+
+    A jump, not a glide: gliding across a cascading menu crossed other items
+    on the way and swapped the submenu. One move at the target, then a
+    one-pixel nudge so a hover is noticed.
+
+    Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
+    """
+    from core import screenview
+    screenview.ensure_per_monitor_dpi()
+    x, y = _off_the_stop(int(x), int(y))
+    if duration:
+        pyautogui.moveTo(x + (1 if x > 0 else -1), y, duration=0)
+    pyautogui.moveTo(x, y, duration=0)
+    try:
+        at_x, at_y = pyautogui.position()
+    except Exception:
+        return                       # the platform will not say; nothing to check
+    if abs(int(at_x) - int(x)) > LANDING_SLACK_PX or abs(int(at_y) - int(y)) > LANDING_SLACK_PX:
+        raise OffTarget(f"the cursor was sent to {x},{y} but landed at {at_x},{at_y}; "
+                        f"the screen's scaling or a locked cursor is in the way, so "
+                        f"nothing was pressed")
+
+
 def _move_to(point: Point) -> None:
-    pyautogui.moveTo(point.x, point.y, duration=MOVE_S)
+    _place(point.x, point.y)
     if HOVER_S:
         time.sleep(HOVER_S)
 
@@ -425,7 +486,7 @@ def click(target: Target, *, button: str = "left", clicks: int = 1,
         time.sleep(AFTER_CLICK_S)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
-            return _fail(action, "aborted by the mouse-corner failsafe",
+            return _fail(action, FAILSAFE,
                          target=point.label, origin=point.origin,
                          point=(point.x, point.y))
         return _fail(action, f"the click could not be delivered: {e}",
@@ -487,14 +548,28 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
         # has started cannot be taken back halfway.
         if _lands_on_self(b.x, b.y):
             return _fail("drag", SELF_POINT, target=b.label, origin=b.origin)
-        pyautogui.moveTo(a.x, a.y, duration=MOVE_S)
+        _place(a.x, a.y)
         if _lands_on_self(a.x, a.y):
             return _fail("drag", SELF_POINT, target=a.label, origin=a.origin)
         time.sleep(HOVER_S)
-        pyautogui.dragTo(b.x, b.y, duration=max(0.1, duration), button="left")
+        # Pressed, carried through a few points, held still at the end, then
+        # released. dragTo released the moment the cursor arrived, before the
+        # program had handled the last move: a drag to the end of a word
+        # selected all but its last letter.
+        pyautogui.mouseDown(button="left")
+        try:
+            steps = max(4, int(max(0.1, duration) / 0.03))
+            for i in range(1, steps + 1):
+                pyautogui.moveTo(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps,
+                                 duration=0)
+                time.sleep(max(0.1, duration) / steps)
+            pyautogui.moveTo(b.x, b.y, duration=0)
+            time.sleep(DRAG_HOLD_S)
+        finally:
+            pyautogui.mouseUp(button="left")
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
-            return _fail("drag", "aborted by the mouse-corner failsafe")
+            return _fail("drag", FAILSAFE)
         return _fail("drag", f"the drag could not be delivered: {e}",
                      target=a.label, origin=a.origin)
     return Act(ok=True, action="drag", target=a.label, origin=a.origin,
@@ -554,7 +629,7 @@ def scroll(direction: str = "down", amount: int = 3, *,
         assert point is not None
         label, origin = point.label, point.origin
         try:
-            pyautogui.moveTo(point.x, point.y, duration=MOVE_S)
+            _place(point.x, point.y)
         except Exception as e:
             return _fail("scroll", f"the cursor could not be moved: {e}")
         if _lands_on_self(point.x, point.y):
@@ -644,7 +719,7 @@ def press(keys: str, *, presses: int = 1) -> Act:
             time.sleep(AFTER_KEY_S)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
-            return _fail("press", "aborted by the mouse-corner failsafe")
+            return _fail("press", FAILSAFE)
         return _fail("press", f"the keystroke could not be delivered: {e}")
 
     shown = "+".join(parts)
@@ -731,7 +806,7 @@ def type_text(text: str, *, target: Optional[Target] = None,
         how, error = _deliver_text(text)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
-            return _fail("type", "aborted by the mouse-corner failsafe")
+            return _fail("type", FAILSAFE)
         how, error = "", str(e)
     if error:
         return _fail("type", f"the text could not be typed: {error}",

@@ -117,9 +117,56 @@ _HAS_PADDLEOCR = installed("paddleocr")
 _HAS_OCR = _HAS_RAPIDOCR or _HAS_PADDLEOCR
 
 
+_dpi_thread = threading.local()
+
+
+def ensure_per_monitor_dpi() -> None:
+    """Make this thread see every monitor in real pixels (Windows). Cheap,
+    idempotent, never raises; a no-op elsewhere.
+
+    WHY THIS IS NOT LEFT TO WHOEVER CALLS FIRST
+        Windows hands each process the coordinate space it declared, and the
+        first library to declare wins: Qt and mss ask for per-monitor pixels,
+        pyautogui asks for "system" scaling. A system-aware process on a 125 %
+        or 150 % display, or on two monitors with different scaling, gets
+        screenshots in one space and a mouse in another, and every click lands
+        off by the scale factor. Which one won depends on import order.
+
+        So the screen code's own thread asks for per-monitor-v2 for itself
+        (Windows 10 1607+), whatever the process declared. Capture, monitor
+        rectangles, the cursor and the accessibility tree then all speak real
+        pixels on every display, and the measured physical-to-logical ratio
+        (_physical_to_logical) comes out as 1.
+
+    Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
+    """
+    if _OS != "windows" or getattr(_dpi_thread, "done", False):
+        return
+    _dpi_thread.done = True
+    try:
+        import ctypes
+        user32 = ctypes.WinDLL("user32")
+        fn = getattr(user32, "SetThreadDpiAwarenessContext", None)
+        if fn is not None:
+            fn.restype = ctypes.c_void_p
+            fn.argtypes = (ctypes.c_void_p,)
+            # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == (HANDLE)-4
+            if fn(ctypes.c_void_p(-4)):
+                return
+        # Older Windows: ask for the process, which works only if nobody has
+        # declared anything yet.
+        try:
+            ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)
+        except Exception:
+            user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
 def _mss():
     """A screen grabber. mss 10 renamed its class to MSS and deprecated the
     lowercase factory; both are accepted so an older install keeps working."""
+    ensure_per_monitor_dpi()
     import mss
     factory = getattr(mss, "MSS", None) or mss.mss
     return factory()
@@ -709,6 +756,7 @@ def _physical_to_logical() -> float:
 
 def _logical_screen() -> tuple[int, int, int, int]:
     """The desktop in the coordinate space the mouse is driven in."""
+    ensure_per_monitor_dpi()
     if _HAS_PYAUTOGUI:
         try:
             import pyautogui
@@ -1617,6 +1665,7 @@ def monitors() -> list[dict]:
         panel those differ by two, and that difference is measured per capture
         by `capture()` rather than assumed anywhere.
     """
+    ensure_per_monitor_dpi()
     if not _HAS_MSS:
         return [dict(_NO_MONITOR)]
     try:
@@ -1788,6 +1837,7 @@ def _x11_active_pid() -> int:
 
 def foreground_pid() -> int:
     """The process whose window has the keyboard. 0 when nobody will say."""
+    ensure_per_monitor_dpi()
     try:
         if _OS == "linux":
             pid = _x11_active_pid()
@@ -1805,6 +1855,7 @@ def window_pid_at(x: int, y: int) -> int:
     answers only when the pointer is already at (x, y) — the actuator asks after
     moving, which makes that the normal case rather than a limitation.
     """
+    ensure_per_monitor_dpi()
     try:
         if _OS == "windows":
             import ctypes
@@ -1847,6 +1898,7 @@ def own_window_rects() -> list[tuple[int, int, int, int]]:
     a model asked "was this done" that can read the assistant claiming it was
     is being asked a leading question.
     """
+    ensure_per_monitor_dpi()
     me = os.getpid()
     try:
         if _OS == "windows":
@@ -1991,6 +2043,7 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
     OCR fills in with a view that is marked degraded. Failing that, a View
     comes back with degraded=True and a reason a model can read aloud.
     """
+    ensure_per_monitor_dpi()
     started = time.monotonic()
     deadline = started + max(0.2, budget_s)
     scale = _physical_to_logical()
