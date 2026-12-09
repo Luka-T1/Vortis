@@ -12,12 +12,41 @@ FRESH = 0.5
 
 
 def _index() -> int:
+    """The camera to open: the one the user chose by name (core/cameras),
+    else the saved camera_index, else the first."""
+    try:
+        from core import cameras
+
+        picked = cameras.chosen()
+        if picked is not None:
+            return picked
+    except Exception:
+        pass
     try:
         from memory.config_manager import load_api_keys
 
         return int(load_api_keys().get("camera_index", 0))
     except Exception:
         return 0
+
+
+def _backend(cv2) -> int:
+    try:
+        from core import cameras
+
+        return cameras.backend()
+    except Exception:
+        return cv2.CAP_DSHOW if hasattr(cv2, "CAP_DSHOW") else cv2.CAP_ANY
+
+
+def _busy_note() -> str:
+    try:
+        from core import cameras
+
+        holder = cameras.in_use_by()
+    except Exception:
+        holder = ""
+    return f" ({holder} is using a camera)" if holder else ""
 
 
 class _Hub:
@@ -29,6 +58,7 @@ class _Hub:
         self._seq = 0
         self._at = 0.0
         self._fails = 0
+        self._reopen = False
         self.error = ""
 
     def need(self, name: str, fps: float) -> None:
@@ -37,6 +67,12 @@ class _Hub:
             if self._thread is None:
                 self._thread = threading.Thread(target=self._run, daemon=True, name="camera")
                 self._thread.start()
+            self._cond.notify_all()
+
+    def reopen(self) -> None:
+        """Open the camera again (another one was chosen); no-op when idle."""
+        with self._cond:
+            self._reopen = True
             self._cond.notify_all()
 
     def drop(self, name: str) -> None:
@@ -69,8 +105,7 @@ class _Hub:
     def _open(self):
         import cv2
 
-        backend = cv2.CAP_DSHOW if hasattr(cv2, "CAP_DSHOW") else cv2.CAP_ANY
-        cam = cv2.VideoCapture(_index(), backend)
+        cam = cv2.VideoCapture(_index(), _backend(cv2))
         if not cam.isOpened():
             cam.release()
             return None
@@ -117,10 +152,15 @@ class _Hub:
                             return
                     continue
                 idle = None
+                with self._cond:
+                    again, self._reopen = self._reopen, False
+                if again and cam is not None:
+                    cam.release()
+                    cam = None
                 if cam is None:
                     cam = self._open()
                     if cam is None:
-                        self._fail("the PC webcam is not available")
+                        self._fail("the PC webcam is not available" + _busy_note())
                         with self._cond:
                             self._cond.wait(RETRY)
                         continue
@@ -154,6 +194,10 @@ def need(name: str, fps: float = 15.0) -> None:
 
 def drop(name: str) -> None:
     HUB.drop(name)
+
+
+def reopen() -> None:
+    HUB.reopen()
 
 
 def mark(fresh: float = FRESH) -> int:
