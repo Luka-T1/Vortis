@@ -1,94 +1,68 @@
+# ── Vortis — what never belongs in the repository ──────────────────────────
+# Everything listed here is created by the app on first run. A fresh clone with
+# none of it present boots straight to the setup screen, which is the intended
+# first experience — so nothing here needs to be committed, and some of it must
+# never be.
+
+# ── Secrets. Committing any of these publishes them. ──────────────────────────
+config/api_keys.json
+config/certs/
+config/whatsapp_web/
+                              # somebody your WhatsApp account, not just a key
+**/token*.json
+**/client_secret*.json
+*credentials*.json
+.env
+.env.*
+
+# ── Personal data the assistant accumulates about you ─────────────────────────
+memory/long_term.json
+memory/*.db
+
+# ── Python build noise ────────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *$py.class
-
-dist/
+*.so
 build/
+dist/
 *.egg-info/
-*.egg
+.eggs/
 
+# ── Virtual environments ──────────────────────────────────────────────────────
 .venv/
 venv/
 env/
+ENV/
 
-.idea/
+# ── Editors and operating systems ─────────────────────────────────────────────
 .vscode/
+.idea/
 *.swp
-*.swo
-*~
-
-.pytest_cache/
-.ruff_cache/
-.coverage
-htmlcov/
-
 .DS_Store
 Thumbs.db
+desktop.ini
 
-.env
-.env.*
-!.env.example
-!**/.env.example
-
-*.sqlite
-*.db
-*.jsonl
-*.npz
+# ── Runtime output ────────────────────────────────────────────────────────────
 *.log
-results/
 logs/
-/traces/
-coding_task_*
-get-pip.py
-MagicMock/
+downloads/
+screenshots/
 
-site/
+providers/claude_account/node_modules/
 
-frontend/node_modules/
-frontend/dist/
-frontend/public/mediapipe/
+# ── Local state, reports and scratch files ────────────────────────────────────
+memory/routines.json
+memory/tasks/
+reports/
+screenshot.png
+*.log
+error_message_plain.txt
+kalendar_memory_sync.py
+providers/claude_account/package-lock.json
 
-desktop/node_modules/
-desktop/dist/
-src/vortis/server/static/
-
-frontend/src-tauri/target/
-
-.worktrees/
-
-target/
-
-docs/plans/
-docs/superpowers/
-.superpowers/
-
-
-**/src-tauri/gen/schemas/
-
-.nfs*
-**/.nfs*
-
-research_mining_*
-.python-version
-src/vortis/channels/whatsapp_baileys_bridge/node_modules/
-src/vortis/agents/claude_code_runner/node_modules/
-
-:memory:
-
-dogfood_report*.md
-
-Inline/
-scratch/
-
-.vortis/
-learning.db
-**/learning/sessions/
-**/learning/pending_review/
-**/learning/benchmarks/
-**/teacher_traces/
-*.session.json
-
-minion_logs/
-*.oj-debug.json
-oj-debug.*.json
-frontend/tsconfig.tsbuildinfo
+# Camera and biometric data never belongs in the repository
+*.npy
+*.mp4
+*.avi
+captures/

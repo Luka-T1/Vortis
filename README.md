@@ -1,86 +1,113 @@
 # Vortis
 
-Vortis is a personal assistant that runs on your own computer. You talk to it, point at it, or type, and it answers on whatever screen is closest: the PC, a paired phone, or the TV.
+Vortis is a local-first desktop assistant with a camera-driven HUD. It listens, speaks, sees the screen, follows hand gestures from your webcam and operates the computer on your behalf. The assistant runs on your machine, keeps its memory in local files and lets you choose which speech, language-model and voice providers it talks to, including fully local ones.
 
-It is local-first. A small model on the PC handles quick commands and keeps working offline; harder questions go to a cloud model of your choice. Camera frames and microphone audio stay on the device that captured them.
+It runs on Windows, macOS and Linux. The Windows build has the most features (global hotkey, tray autostart, Autodesk Inventor control).
 
-## What it does
+## Features
 
-- **Voice.** Wake word, speech recognition and spoken replies, in Serbian and English.
-- **Hand gestures.** In-browser hand tracking with remappable gestures: open palm, fist, thumbs up/down, V sign, pinch, swipes, grab, repulsor push, two-hand spread and collapse. Short voice commands trigger exactly the same actions.
-- **HUD.** A full-screen command centre with live tool activity, paired devices and gesture settings.
-- **Any screen.** Pair a phone or TV with a QR code or a six-digit code. The assistant can push text, tables and charts (line, bar, area, scatter, pie) to the TV.
-- **Everyday helpers.** Spaced-repetition study cards, a shopping list with spend tracking, Pomodoro focus blocks, and standing session rules (for example "always answer briefly" or "reply in Serbian") that stay in force across restarts.
-- **Safe by default.** Anything that changes files, sends messages or controls a device waits for a human confirmation that the model cannot forge. Tool results are reported as done, unverified or failed.
-- **Extensible.** Single-file plugins, skills, MCP servers and a large tool set (files, shell, git, browser, web search, calendar and mail connectors, memory).
-- **Hybrid models.** Ollama, llama.cpp, vLLM and other local engines, plus OpenAI, Anthropic, Google and OpenRouter in the cloud, with routing between them.
+- **Voice.** Streaming voice conversation with a wake word, mute and sleep commands, and a configurable speech-to-text and text-to-speech engine (cloud or local).
+- **Reactor HUD.** A web-based heads-up display inside the app window showing assistant state, system load, models, events, devices and tasks. The same HUD can be opened on a TV or a phone over the local network.
+- **Hand gestures.** The webcam is tracked with MediaPipe. Gestures drive the HUD, the desktop (air mouse, scrolling, dragging) and 3D modelling. A radial "revolver" menu opens on a held pinch and offers context-sensitive actions for the foreground app.
+- **Providers.** Gemini Live for native audio, OpenAI-compatible endpoints, Ollama and other local servers, DeepSeek, a Claude account, Whisper for local speech recognition and Piper or system voices for local speech. Requests go to the cheapest suitable model first and escalate only for hard tasks.
+- **Plugins and actions.** Around forty plugins and a set of computer-control actions: files, browser, windows and settings, reminders and routines, documents and spreadsheets, charts, study mode, a morning brief and a hackathon radar that scores open hackathons against your project profile.
+- **Background tasks.** Long research and drafting jobs run as checkpointed background agents that survive restarts and produce cited Markdown reports.
+- **Specialists.** Domain specialists defined as Markdown files in `specialists/` (engineering, software, maths, business and more) that can be combined into a team for multi-step goals.
+- **Privacy controls.** Screens are blurred before they are sent to a model when sensitive windows are open, destructive actions need confirmation, and content from outside (web pages, mail) is marked as untrusted.
+
+See [VORTIS.md](VORTIS.md) for the feature guide (HUD, gestures, revolver, Inventor, models, team mode).
 
 ## Requirements
 
-- Windows 10/11, macOS or Linux
-- Python 3.11 to 3.13 and [uv](https://docs.astral.sh/uv/)
-- Rust toolchain (the native extension is built from source)
-- Node.js 22+ for the web interface
-- [Ollama](https://ollama.com) for local models
+- Python 3.11, 3.12 or 3.13
+- A microphone and speakers for voice interaction; a webcam for hand gestures
+- Windows 10/11, macOS or Linux (on Linux use an X11 session; Wayland does not allow synthetic input or screen capture)
+- An API key for the engine you choose. A fully local setup (Whisper, Ollama, Piper or system voice) needs no key and no account.
+- No GPU is required.
 
-## Install
+## Install and run
 
-Windows (PowerShell):
+On Windows, from the project folder:
 
-```powershell
-irm https://raw.githubusercontent.com/Luka-T1/Vortis/main/deploy/windows/install.ps1 | iex
+```
+Vortis.cmd
 ```
 
-macOS and Linux:
+or
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/Luka-T1/Vortis/main/scripts/install/install.sh | bash
+```
+powershell -ExecutionPolicy Bypass -File scripts\install-vortis.ps1
 ```
 
-From source:
+The script creates a `.venv`, installs `requirements.txt`, and adds a desktop and Start menu shortcut, a global `Ctrl+Alt+J` hotkey and optional autostart. `scripts\install-vortis.ps1 -Uninstall` removes them again.
 
-```bash
-git clone https://github.com/Luka-T1/Vortis.git
-cd Vortis
-uv sync --extra server --extra desktop --group desktop-native
-cd frontend && npm ci && npm run build && cd ..
-uv run vortis init
-uv run vortis serve
+On any platform you can install and start it by hand:
+
+```
+python setup.py        # installs the dependencies for your operating system
+python main.py
 ```
 
-Open `http://localhost:8000`. The HUD is the start page.
+`pip install -r requirements.txt` also works. Optional components (wake word, local speech recognition, local voice) are installed from the settings panel inside the app.
 
-## Everyday commands
+## Configuration
 
-```bash
-vortis                 # chat in the terminal
-vortis ask "..."       # one question
-vortis serve           # API server and web interface
-vortis doctor          # check engines, models and extensions
-vortis model list      # local and cloud models
-vortis memory list     # what the assistant remembers
+Settings are stored under `config/` and `~/.vortis/`. API keys and provider credentials go in `config/api_keys.json`, which is created on first run and is listed in `.gitignore`. Never commit it. Keys for the optional model cascade go in `~/.vortis/cloud-keys.env`.
+
+Minimal example:
+
+```json
+{
+  "gemini_api_key": "YOUR_KEY",
+  "cascade": {
+    "order": ["gemini", "deepseek", "ollama"],
+    "claude": "hard"
+  }
+}
 ```
 
-## Using the TV
+Engines, voices, languages and the wake word are chosen in the app under the settings panel (ENGINE & PROVIDERS, WAKE WORD). The default assistant language is English; say "let's work in Serbian" (or any other language) to change it for a session.
 
-1. Start the server on the LAN: `vortis serve --host 0.0.0.0` with `VORTIS_API_KEY` set.
-2. HUD, Devices, QR code. On the TV open the shown address, type the code and tick "This is a TV".
-3. The TV now shows `/display`. Say "send to TV", swipe up, or let the assistant use its `show_on_screen` tool.
+## Your data
 
-The TV is output only. Its camera and microphone are never used.
+Everything stays on your machine unless you choose a hosted provider. There is no Vortis server and no telemetry.
 
-More detail: [docs/hud.md](docs/hud.md).
+| What | Where |
+|---|---|
+| API keys and provider credentials (plaintext) | `config/api_keys.json` |
+| Dashboard TLS certificate and key | `config/certs/` |
+| What the assistant remembers | `memory/long_term.json` |
+| Background tasks and checkpoints | `memory/tasks/` |
+| Task reports | `reports/` |
+| Routines and quiet hours | `memory/routines.json` |
 
-## Development
+All of these are ignored by git. If you ever commit a key, revoke it; deleting the file in a later commit does not remove it from history.
 
-```bash
-uv sync --extra dev --extra server
-uv run maturin develop -m rust/crates/vortis-python/Cargo.toml
-uv run pytest -n auto
-uv run ruff check src tests
-cd frontend && npx vitest run && npx tsc -b --noEmit
+## Testing
+
 ```
+python -m pytest -q
+```
+
+The suite runs without a microphone, camera or network access. Add `-x` to stop at the first failure.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `main.py`, `ui.py` | Application entry point and Qt window |
+| `core/` | Voice session, routing, memory, gestures, HUD state, task engine |
+| `gui/` | Qt widgets and the web HUD (`gui/web_hud/`) |
+| `providers/` | Speech, language-model and voice provider adapters |
+| `plugins/`, `actions/` | Tools the assistant can call |
+| `specialists/`, `agents/` | Specialist and background-agent definitions |
+| `dashboard/` | Phone and TV dashboard server |
+| `tests/` | pytest suite |
+
+Contributor rules for code changes are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Vortis is based on Mark LVII by FatihMakes and is licensed under CC BY-NC 4.0 (non-commercial use only). `core/face_model.obj` comes from MediaPipe (Apache 2.0).
+
+See [LICENSE](LICENSE) and [NOTICE](NOTICE).

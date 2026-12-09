@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+
+FRAME_SIZE = (640, 360)
+WARMUP = 5
+LINGER = 4.0
+RETRY = 3.0
+FRESH = 0.5
+
+
+def _index() -> int:
+    try:
+        from memory.config_manager import load_api_keys
+
+        return int(load_api_keys().get("camera_index", 0))
+    except Exception:
+        return 0
+
+
+class _Hub:
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._needs: dict[str, float] = {}
+        self._thread: threading.Thread | None = None
+        self._frame = None
+        self._seq = 0
+        self._at = 0.0
+        self._fails = 0
+        self.error = ""
+
+    def need(self, name: str, fps: float) -> None:
+        with self._cond:
+            self._needs[name] = max(0.5, float(fps))
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, daemon=True, name="camera")
+                self._thread.start()
+            self._cond.notify_all()
+
+    def drop(self, name: str) -> None:
+        with self._cond:
+            if self._needs.pop(name, None) is not None:
+                self._cond.notify_all()
+
+    def mark(self, fresh: float = FRESH) -> int:
+        with self._cond:
+            if self._frame is not None and time.monotonic() - self._at < fresh:
+                return self._seq - 1
+            return self._seq
+
+    def latest(self, after: int, timeout: float) -> tuple[int, object]:
+        end = time.monotonic() + timeout
+        with self._cond:
+            fails = self._fails
+            while self._seq <= after and self._fails == fails:
+                left = end - time.monotonic()
+                if left <= 0:
+                    break
+                self._cond.wait(left)
+            if self._seq > after:
+                return self._seq, self._frame
+            return after, None
+
+    def _fps(self) -> float:
+        return max(self._needs.values(), default=0.0)
+
+    def _open(self):
+        import cv2
+
+        backend = cv2.CAP_DSHOW if hasattr(cv2, "CAP_DSHOW") else cv2.CAP_ANY
+        cam = cv2.VideoCapture(_index(), backend)
+        if not cam.isOpened():
+            cam.release()
+            return None
+        cam.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_SIZE[0])
+        cam.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_SIZE[1])
+        cam.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        for _ in range(WARMUP):
+            cam.read()
+        return cam
+
+    def _fail(self, why: str) -> None:
+        with self._cond:
+            self.error = why
+            self._fails += 1
+            self._cond.notify_all()
+
+    def _publish(self, frame) -> None:
+        with self._cond:
+            self._frame, self._at = frame, time.monotonic()
+            self._seq += 1
+            self.error = ""
+            self._cond.notify_all()
+
+    def _run(self) -> None:
+        cam = None
+        idle = None
+        try:
+            while True:
+                with self._cond:
+                    fps = self._fps()
+                    if fps <= 0 and cam is not None:
+                        now = time.monotonic()
+                        idle = idle or now
+                        if now - idle < LINGER:
+                            self._cond.wait(LINGER - (now - idle))
+                            continue
+                if fps <= 0:
+                    if cam is not None:
+                        cam.release()
+                        cam = None
+                    with self._cond:
+                        if self._fps() <= 0:
+                            self._thread = None
+                            return
+                    continue
+                idle = None
+                if cam is None:
+                    cam = self._open()
+                    if cam is None:
+                        self._fail("the PC webcam is not available")
+                        with self._cond:
+                            self._cond.wait(RETRY)
+                        continue
+                tick = time.monotonic()
+                ok, frame = cam.read()
+                if not ok or frame is None:
+                    cam.release()
+                    cam = None
+                    self._fail("the webcam gave no picture")
+                    time.sleep(1.0)
+                    continue
+                self._publish(frame)
+                spare = 1.0 / fps - (time.monotonic() - tick)
+                if spare > 0:
+                    with self._cond:
+                        self._cond.wait(spare)
+        finally:
+            if cam is not None:
+                cam.release()
+            with self._cond:
+                if self._thread is threading.current_thread():
+                    self._thread = None
+
+
+HUB = _Hub()
+
+
+def need(name: str, fps: float = 15.0) -> None:
+    HUB.need(name, fps)
+
+
+def drop(name: str) -> None:
+    HUB.drop(name)
+
+
+def mark(fresh: float = FRESH) -> int:
+    return HUB.mark(fresh)
+
+
+def latest(after: int = 0, timeout: float = 5.0):
+    return HUB.latest(after, timeout)
+
+
+def error() -> str:
+    return HUB.error
+
+
+def frames(count: int = 1, gap: float = 0.15) -> list:
+    name = f"snapshot-{threading.get_ident()}"
+    need(name, 15.0)
+    out = []
+    try:
+        seq = mark()
+        for i in range(count):
+            seq, frame = latest(seq, 8.0)
+            if frame is None:
+                break
+            out.append(frame.copy())
+            if i + 1 < count:
+                time.sleep(gap)
+    finally:
+        drop(name)
+    if not out:
+        raise RuntimeError(error() or "the webcam gave no picture")
+    return out
+
+
+def snapshot(path: Path) -> Path:
+    import cv2
+
+    frame = frames(1)[0]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(path), frame):
+        raise RuntimeError("could not save the picture")
+    return path
