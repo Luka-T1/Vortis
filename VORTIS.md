@@ -1,6 +1,6 @@
 # Vortis feature guide
 
-Vortis is an extension of Mark LVII: the "Chaos core" reactor HUD, hand-gesture control, mouse-free Inventor modelling and a daily hackathon radar.
+Vortis is an extension of Mark LVII: the "Chaos core" reactor HUD, hand-gesture control, and mouse-free Inventor modelling.
 
 ## Install and launch
 
@@ -61,10 +61,6 @@ Vortis proposes the sizes (`core/inventor/sizes.py`): holes at ISO clearance siz
 ## Inventor
 
 By voice, without touching Inventor (Inventor 2023, COM through pywin32). Examples: "new part", "box 60 by 40, height 20", "hole diameter 8 in the centre", "fillet the vertical edges 3 millimetres", "shell 2 millimetres open at the top", "circular pattern of 6", "parameter wall 4", "front view", "export STL", "mirror across YZ", "material titanium", "what is the mass", "lighten the part". Every command is one step and one undo; after each step Vortis reads the dimensions, volume, mass and feature count back from the model. Exports go to `Documents\Vortis\Inventor`.
-
-## Hackathon radar
-
-Every morning at 07:00 (or on the first launch after that if the computer was off) Vortis scans Devpost and Devfolio, scores each hackathon against your project profile and shows the best on the HUD. The profile is `~/.vortis/hackathon_profile.md`: keywords with weights, locations and exclusions. Edit it freely. By voice: "which hackathon fits my project", "scan hackathons".
 
 ## Specialists
 

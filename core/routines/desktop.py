@@ -70,11 +70,6 @@ def attach(host, log=print):
             except Exception:
                 brief = True
             seed_defaults(eng, brief)
-            if eng.find_builtin("hackathon_radar") is None:
-                eng.add(name="Hackathon radar", kind="builtin", builtin="hackathon_radar",
-                        trigger={"type": "time", "rule": {"type": "weekly", "time": "07:00",
-                                                          "days": [1, 2, 3, 4, 5, 6, 7]}},
-                        system=True, quiet=True)
             if eng.find_builtin("morning_brief") is None:
                 eng.add(name="Morning brief", kind="builtin", builtin="morning_brief",
                         trigger={"type": "time", "rule": {"type": "weekly", "time": "08:00",
