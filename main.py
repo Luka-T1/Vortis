@@ -1016,7 +1016,11 @@ class JarvisLive:
 
     def _open_with_brief(self) -> None:
         if inputlock.held():
+            # Behind the face lock nobody is there to hear it. It opens when
+            # the lock lets go (_on_input_lock), not never.
+            self._brief_waiting = True
             return
+        self._brief_waiting = False
         try:
             from plugins import morning_brief
 
@@ -1241,6 +1245,9 @@ class JarvisLive:
         if held:
             return
         self._last_user_speech = time.monotonic()
+        if getattr(self, "_brief_waiting", False):
+            self._brief_waiting = False
+            threading.Timer(BRIEF_AFTER_INTRO, self._open_with_brief).start()
         poke = getattr(getattr(self, "_routines", None), "poke", None)
         if callable(poke):
             try:
@@ -1293,7 +1300,23 @@ class JarvisLive:
             coro = self._routine_news_watch()
         else:
             raise ValueError(f"unknown built-in routine '{name}'")
-        asyncio.run_coroutine_threadsafe(coro, loop)
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+
+        def _done(f, name=name):
+            # The routine engine has already recorded "ran"; a failure inside
+            # the coroutine would otherwise vanish without a trace.
+            try:
+                e = f.exception()
+            except Exception as err:          # cancelled
+                e = err
+            if e is not None:
+                print(f"[Routines] built-in '{name}' failed: {type(e).__name__}: {e}")
+                try:
+                    self.ui.write_log(f"SYS: Routine '{name}' failed: {e}")
+                except Exception:
+                    pass
+
+        future.add_done_callback(_done)
 
     def _session_rules_changed(self) -> None:
         loop = getattr(self, "_loop", None)
