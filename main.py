@@ -1015,6 +1015,8 @@ class JarvisLive:
         return dict((r or {}).get("options") or {})
 
     def _open_with_brief(self) -> None:
+        if inputlock.held():
+            return
         try:
             from plugins import morning_brief
 
@@ -3463,7 +3465,8 @@ class JarvisLive:
                         threading.Timer(BRIEF_AFTER_INTRO, self._open_with_brief).start()
                     if self._routines is not None:
                         self._routines.session_started(self._awake)
-                    elif not self._briefing_sent and get_brief_enabled() and self._awake:
+                    elif (not self._briefing_sent and get_brief_enabled() and self._awake
+                          and not inputlock.held()):
                         self._briefing_sent = True
                         tg.create_task(self._send_startup_briefing())
 
