@@ -14,7 +14,12 @@ It runs on Windows, macOS and Linux. The Windows build has the most features (gl
 - **Background tasks.** Long research and drafting jobs run as checkpointed background agents that survive restarts and produce cited Markdown reports.
 - **Specialists.** Domain specialists defined as Markdown files in `specialists/` (engineering, software, maths, business and more) that can be combined into a team for multi-step goals.
 - **Privacy controls.** Screens are blurred before they are sent to a model when sensitive windows are open, destructive actions need confirmation, and content from outside (web pages, mail) is marked as untrusted.
-- **Camera faces.** Faces (with hair and ears) are blurred on the device before any webcam frame goes to Gemini. Hands are kept sharp so gestures and held objects still work (hand detection uses MediaPipe when it is installed; without it faces are still blurred). If a face cannot be checked, the picture is not sent. To opt out, set `privacy.camera_faces` to `send` in your settings; the default is `hide`.
+- **Camera faces.** Faces (with hair and ears) are blurred on the device before any webcam frame goes to Gemini. Hands are kept sharp so gestures and held objects still work (hand detection uses MediaPipe when it is installed; without it faces are still blurred). If a face cannot be checked, the picture is not sent. To opt out, set `privacy.camera_faces` to `send` in your settings; the default is `hide`. Without MediaPipe, hands are found with a bundled palm detector (OpenCV DNN).
+- **Face Lock.** The webcam learns your face for the current run (never saved). While you are away the assistant stops taking input from the PC (microphone, typing, dashboard) until it sees you again; someone else at the PC also locks Windows.
+- **Cameras and sensors.** Pick the webcam by name ("use the Logitech camera"). The HUD shows which sensors are in use, with a STOP ALL button.
+- **Apps and windows.** Opens any installed app by name, and lists, focuses, snaps, minimises and closes windows. Works across monitors with different scaling.
+- **Weather.** Real numbers from MET Norway (no key), with Open-Meteo as a fallback.
+- **Plugins panel.** "Show plugins" (or PLUGINS on the main menu) lists every plugin, what it does and whether it is on; it hides itself after about 20 seconds.
 
 See [VORTIS.md](VORTIS.md) for the feature guide (HUD, gestures, revolver, Inventor, models, team mode).
 
@@ -78,7 +83,7 @@ The radial menu on the HUD is yours to arrange, by voice. It holds up to eight e
 - "Take INVENTOR off the menu." / "Move Camera to first place."
 - "What is on my menu?" / "Reset the menu."
 
-Each entry is a built-in HUD feature (holo, tv, phone, camera, view, memory, inventor), a panel (logger, devices, models, tasks, hands), an allowed app, a web address, or a sentence that is sent to the assistant as if you had typed it (for example "What's the weather today?"). Typed sentences follow the same rules as typed commands, so the assistant must be awake.
+Each entry is a built-in HUD feature (holo, tv, phone, camera, view, memory, inventor), a panel (logger, devices, models, tasks, hands, plugins), an allowed app, a web address, or a sentence that is sent to the assistant as if you had typed it (for example "What's the weather today?"). Typed sentences follow the same rules as typed commands, so the assistant must be awake.
 
 | Template | Entries |
 | --- | --- |
@@ -96,12 +101,13 @@ Everything stays on your machine unless you choose a hosted provider. There is n
 
 | What | Where |
 |---|---|
-| API keys and provider credentials (plaintext) | `config/api_keys.json` |
+| API keys and provider credentials (encrypted with Windows DPAPI on Windows, plaintext elsewhere) | `config/api_keys.json` |
 | Dashboard TLS certificate and key | `config/certs/` |
 | What the assistant remembers | `memory/long_term.json` |
 | Background tasks and checkpoints | `memory/tasks/` |
 | Task reports | `reports/` |
 | Routines and quiet hours | `memory/routines.json` |
+| Weather places and forecasts (cache) | `~/.vortis/weather_cache.json` |
 
 All of these are ignored by git. If you ever commit a key, revoke it; deleting the file in a later commit does not remove it from history.
 
@@ -130,6 +136,6 @@ Contributor rules for code changes are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-Vortis is based on Mark LVII by FatihMakes and is licensed under CC BY-NC 4.0 (non-commercial use only). `core/face_model.obj` comes from MediaPipe (Apache 2.0).
+Vortis is based on Mark LVII by FatihMakes and is licensed under CC BY-NC 4.0 (non-commercial use only). Portions come from MARK 58 by FatihMakes (CC BY-NC 4.0). `core/face_model.obj` and `models/hands/` come from MediaPipe and the OpenCV model zoo (Apache 2.0).
 
 See [LICENSE](LICENSE) and [NOTICE](NOTICE).
