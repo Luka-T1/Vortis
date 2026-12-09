@@ -465,10 +465,11 @@ TOOL_DECLARATIONS = [
     {
         "name": "shutdown_jarvis",
         "description": (
-            "Shuts down the assistant completely. "
-            "Call this when the user expresses intent to end the conversation, "
-            "close the assistant, say goodbye, or stop Jarvis. "
-            "The user can say this in ANY language."
+            "Shuts the assistant's program down completely - it closes at once. "
+            "Only when the user explicitly asks to quit, close, exit or turn off "
+            "the assistant itself ('shut down', 'close Vortis', 'exit'), in any "
+            "language. NOT for thanks, 'that's all', 'bye', 'see you' or the end "
+            "of a topic: then just answer briefly - the assistant stays on."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -479,9 +480,12 @@ TOOL_DECLARATIONS = [
         "name": "save_memory",
         "description": (
             "Save an important personal fact about the user to long-term memory. "
-            "Call this silently whenever the user reveals something worth remembering: "
-            "name, age, city, job, preferences, hobbies, relationships, projects, studies, "
-            "health, daily routine, how they like you to work, or future plans. "
+            "Call this silently whenever the user STATES something about themselves "
+            "or their life worth remembering: name, age, city, job, preferences, hobbies, "
+            "relationships, projects, studies, health, daily routine, how they like you "
+            "to work, or future plans. A question they ask or a task they give is not "
+            "such a fact, and neither is the conversation itself - a greeting, what was "
+            "just asked, how it went. "
             "Also save a correction the moment they correct you. "
             "Do NOT call for: weather, reminders, searches, or one-time commands. "
             "Do NOT announce that you are saving — just call it silently. "

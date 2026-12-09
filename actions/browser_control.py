@@ -1198,6 +1198,22 @@ def browser_control(
         _log(player, result)
         return result
 
+    if action in ("close", "close_all") and not _registry.has(browser if action == "close" else None):
+        # "Close my browser windows" reached this tool, which only ever closes
+        # windows it opened itself - and there are none. Answering "closed:
+        # none" left the user's browser open and the model believing it was
+        # done. Said plainly, with the call that does it, the model makes it
+        # next. (From MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.)
+        name = browser or _registry._active_browser or _detect_default_browser()
+        result = outcome.failed(
+            "browser_control",
+            "this tool closes only windows it opened itself, and it has none open. "
+            f"To close the user's own browser, call computer_control with "
+            f"action='close_app' and app_name='{name}' now",
+            browser=name)
+        _log(player, result)
+        return result
+
     if action == "close_all":
         result = _registry.close_all()
         _log(player, result)
@@ -1370,9 +1386,14 @@ TOOL = {
         "for that site's markup, which is not something to guess at; use it "
         "only when the selector is known. "
         "For a job on a page that takes several steps - open a site, then find "
-        "and click something on it - call 'screen_agent' instead: it plans the "
-        "steps, calls this tool for each of them, and checks after every one "
-        "that it actually worked. "
+        "and click something on it - call 'operate' instead: it plans the "
+        "steps, works the page and checks after every one that it actually "
+        "worked. "
+        "NOT FOR PLAYING A VIDEO OR SONG ON YOUTUBE: that is youtube_video, "
+        "which finds the video and plays it instead of leaving a page of "
+        "results. 'close' and 'close_all' close only windows THIS tool opened; "
+        "to close the user's own browser or its windows, use computer_control "
+        "action='close_app'. "
         "Read the status it returns. 'done' means it was confirmed - for an "
         "open, the url reported back is the page's OWN address, so if it "
         "differs from what was asked for the site redirected and the user "

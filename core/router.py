@@ -63,12 +63,18 @@ def _schema(s):
 
 
 def declarations(tools: list[dict] | None) -> list[dict]:
+    """Tools in Gemini's declaration form. One declaration per name: a second
+    tool of a name already given (a plugin that repeats a built-in tool) is
+    left out - the APIs refuse the whole request over a duplicate, and the
+    first one is the built-in (the same rule core/plugin_loader applies)."""
     out = []
+    seen: set[str] = set()
     for t in tools or []:
         fn = t.get("function") if t.get("type") == "function" else t
         name = fn.get("name")
-        if not name:
+        if not name or name in seen:
             continue
+        seen.add(name)
         params = _schema(fn.get("input_schema") or fn.get("parameters") or {})
         item = {"name": name, "description": fn.get("description", "")}
         if params.get("properties"):
