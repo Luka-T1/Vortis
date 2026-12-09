@@ -91,11 +91,7 @@ def _capture_camera() -> tuple[bytes, str]:
 
     from core import privacy
 
-    if privacy.settings()["camera_faces"] != "send":
-        try:
-            frame = privacy.hide_faces(frame)
-        except Exception as e:
-            raise RuntimeError(f"faces could not be hidden, so the picture was not sent ({e})") from e
+    frame = privacy.camera_frame(frame)
 
     if _PIL:
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)

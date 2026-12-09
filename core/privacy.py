@@ -4,6 +4,7 @@ import io
 import re
 import sys
 import threading
+import time
 
 # Window-title keywords. English first; Serbian words (prijemno, posta, lozink, banka, kontakti, imenik, ...)
 # are included because window titles can be Serbian.
@@ -183,15 +184,131 @@ def face_boxes(frame) -> list[tuple[int, int, int, int]]:
     return pad
 
 
-def hide_faces(frame):
+_hands = None
+_hands_lock = threading.Lock()
+_last_faces: tuple[float, list] = (0.0, [])
+_last_lock = threading.Lock()
+FACE_HOLD_S = 1.0
+
+
+def _hand_detector():
+    """MediaPipe hand landmarks, only when the package and its model file are already on the machine."""
+    global _hands
+    with _hands_lock:
+        if _hands is None:
+            try:
+                from core import gesture_service
+
+                if not gesture_service.available() or not gesture_service.MODEL_PATH.exists():
+                    raise RuntimeError("no hand model")
+                from mediapipe.tasks.python import BaseOptions, vision
+
+                options = vision.GestureRecognizerOptions(
+                    base_options=BaseOptions(model_asset_path=str(gesture_service.MODEL_PATH)),
+                    running_mode=vision.RunningMode.IMAGE,
+                    num_hands=2,
+                    min_hand_detection_confidence=0.5,
+                )
+                _hands = vision.GestureRecognizer.create_from_options(options)
+            except Exception:
+                _hands = False
+        return _hands or None
+
+
+def hand_regions(frame) -> list:
+    """Convex outlines (Nx2 int arrays, pixels) of the hands in a BGR frame; empty when no detector is available."""
+    det = _hand_detector()
+    if det is None:
+        return []
+    import cv2
+    import mediapipe as mp
+    import numpy as np
+
+    h, w = frame.shape[:2]
+    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    try:
+        result = det.recognize(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb))
+    except Exception:
+        return []
+    out = []
+    for lm in result.hand_landmarks or []:
+        pts = np.array([[int(p.x * w), int(p.y * h)] for p in lm], dtype=np.int32)
+        hull = cv2.convexHull(pts).reshape(-1, 2)
+        c = hull.mean(axis=0)
+        out.append((c + (hull - c) * 1.25).astype(np.int32))
+    return out
+
+
+def _remember_faces(boxes: list) -> list:
+    """A face seen in the last second still counts when the detector misses one frame."""
+    global _last_faces
+    now = time.monotonic()
+    with _last_lock:
+        if boxes:
+            _last_faces = (now, list(boxes))
+            return boxes
+        t, old = _last_faces
+        return list(old) if now - t <= FACE_HOLD_S else []
+
+
+def _blur_patch(roi):
     import cv2
 
-    for x1, y1, x2, y2 in face_boxes(frame):
-        roi = frame[y1:y2, x1:x2]
-        if roi.size:
-            small = cv2.resize(roi, (max(1, (x2 - x1) // 16), max(1, (y2 - y1) // 16)))
-            frame[y1:y2, x1:x2] = cv2.resize(small, (x2 - x1, y2 - y1), interpolation=cv2.INTER_NEAREST)
+    h, w = roi.shape[:2]
+    small = cv2.resize(roi, (max(2, w // 8), max(2, h // 8)), interpolation=cv2.INTER_AREA)
+    k = max(3, (min(small.shape[:2]) // 2) | 1)
+    small = cv2.GaussianBlur(small, (k, k), 0)
+    small = cv2.GaussianBlur(small, (k, k), 0)
+    return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def hide_faces(frame):
+    """Blur every face (with hair and ears) in place; hands stay sharp. Raises if detection fails."""
+    import cv2
+    import numpy as np
+
+    boxes = _remember_faces(face_boxes(frame))
+    if not boxes:
+        return frame
+    h, w = frame.shape[:2]
+    mask = np.zeros((h, w), np.float32)
+    for x1, y1, x2, y2 in boxes:
+        if x2 - x1 < 2 or y2 - y1 < 2:
+            continue
+        cv2.ellipse(mask, ((x1 + x2) // 2, (y1 + y2) // 2), ((x2 - x1) // 2, (y2 - y1) // 2), 0, 0, 360, 1.0, -1)
+    if not mask.any():
+        return frame
+    ys, xs = np.nonzero(mask)
+    x1, x2, y1, y2 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+    sigma = max(2.0, 0.06 * max(x2 - x1, y2 - y1))
+    pad = int(sigma * 3)
+    x1, y1, x2, y2 = max(0, x1 - pad), max(0, y1 - pad), min(w, x2 + pad), min(h, y2 + pad)
+    mask = cv2.GaussianBlur(mask, (0, 0), sigma)
+    try:
+        hands = hand_regions(frame)
+    except Exception:
+        hands = []
+    if hands:
+        keep = np.zeros((h, w), np.float32)
+        for poly in hands:
+            cv2.fillConvexPoly(keep, np.asarray(poly, np.int32).reshape(-1, 1, 2), 1.0)
+        keep = cv2.GaussianBlur(keep, (0, 0), 2.0)
+        mask = mask * (1.0 - keep)
+    roi = frame[y1:y2, x1:x2]
+    blurred = _blur_patch(roi)
+    m = mask[y1:y2, x1:x2, None]
+    frame[y1:y2, x1:x2] = (blurred * m + roi * (1.0 - m)).astype(frame.dtype)
     return frame
+
+
+def camera_frame(frame):
+    """The only door a webcam frame passes before it can go to a cloud model."""
+    if settings()["camera_faces"] == "send":
+        return frame
+    try:
+        return hide_faces(frame)
+    except Exception as e:
+        raise RuntimeError(f"faces could not be hidden, so the picture was not sent ({e})") from e
 
 
 def settings() -> dict:
