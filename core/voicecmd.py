@@ -5,6 +5,7 @@ import re
 from core import power
 
 MAX_WORDS = 6
+STOP_ALL = "stop_all"     # not a power event: core.sensors.stop_all()
 
 # Wake-name spellings: English first; the rest are Serbian/Cyrillic spoken aliases.
 _NAME = r"(?:jarvis|jarvise|džarvis|džarvise|dzarvis|dzarvise|джарвис|џарвис|џарвисе|жарвис)"
@@ -25,6 +26,10 @@ _COMMANDS = {
     power.SLEEP: (
         r"go to sleep", r"sleep", r"go to standby", r"standby",
         r"idi na spavanje", r"spavaj", r"odmori",
+    ),
+    STOP_ALL: (
+        r"stop all", r"stop everything", r"stop all sensors", r"stop watching",
+        r"turn everything off", r"privacy stop",
     ),
     power.RESTART: (
         r"restart(?: yourself)?", r"reboot(?: yourself)?",

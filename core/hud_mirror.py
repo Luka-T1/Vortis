@@ -137,6 +137,11 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "keep-alive")
         self.end_headers()
         self.server.viewers += 1
+        from core import sensors
+
+        if _MIRROR is not None:
+            # A TV or phone is showing the HUD (and the camera backdrop on it).
+            sensors.start("hud mirror", "screen", stop=_MIRROR.stop)
         seen = -1
         try:
             while not self.server.closing:
@@ -150,6 +155,8 @@ class _Handler(BaseHTTPRequestHandler):
             pass
         finally:
             self.server.viewers -= 1
+            if self.server.viewers <= 0:
+                sensors.stop("hud mirror")
 
 
 class HudMirror:
@@ -191,6 +198,9 @@ class HudMirror:
 
     def stop(self) -> None:
         server, self._server = self._server, None
+        from core import sensors
+
+        sensors.stop("hud mirror")
         if server:
             server.closing = True
             server.shutdown()
@@ -204,5 +214,5 @@ def mirror() -> HudMirror:
     global _MIRROR
     if _MIRROR is None:
         _MIRROR = HudMirror()
-        _MIRROR.start()
+    _MIRROR.start()
     return _MIRROR

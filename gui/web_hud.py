@@ -249,10 +249,16 @@ class Backdrop:
             if on != was:
                 was = on
                 idled = False
+                from core import sensors
+
                 if on:
                     webcam.need("backdrop", CAM_FPS)
+                    sensors.start("camera backdrop", "camera",
+                                  stop=lambda: STATE.update(camera_backdrop=False))
                 else:
                     webcam.drop("backdrop")
+                    if not STATE.get("camera_backdrop"):
+                        sensors.stop("camera backdrop")
             if not on:
                 time.sleep(0.25)
                 continue
@@ -579,6 +585,10 @@ def attach(win) -> bool:
     win._hands_sig.connect(lambda n, g, sc, lk: STATE.merge("hands", count=n, gesture=g, score=round(sc, 2)))
     STATE.on_action = lambda payload: win._web_action_sig.emit(payload)
     win._web_action_sig.connect(lambda p: on_action(win, p))
+    from core import sensors
+
+    sensors.subscribe(lambda: STATE.update(sensors=sensors.listing()))
+    STATE.update(sensors=sensors.listing())
 
     for w in (win.hud, win._topbar, win._cc_left, win._cc_right, win._dock):
         for tmr in w.findChildren(QTimer):
@@ -769,6 +779,12 @@ def on_action(win, payload: dict) -> None:
     kind = payload.get("type")
     if kind == "camera":
         camera_backdrop(payload.get("on"))
+        return
+    if kind == "sensors_stop":
+        from core import sensors
+
+        keys = sensors.stop_all()
+        STATE.toast("STOPPED " + (", ".join(keys).upper() + " + MIC" if keys else "MIC MUTED"))
         return
     if kind == "card_drop":
         _bg(_drop, win, str(payload.get("card") or ""), str(payload.get("target") or ""))

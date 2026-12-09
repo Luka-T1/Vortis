@@ -40,15 +40,24 @@ def _log(player, text: str) -> None:
 
 
 def _work(task: str, language: str, deep: bool, player) -> None:
+    from core import sensors
     from core.operate import agent
 
     lang = "English"
+    job = lifecycle.current()
+    sensors.start("operator", "screen",
+                  stop=(lambda: lifecycle.registry().cancel(job, "stopped by the user")) if job else None)
     try:
         text = agent.run(task, language, deep, lambda t: _log(player, t))
     except Exception as e:
+        if job is not None and job.cancelled:
+            _log(player, "SYS: operator stopped")
+            return
         _log(player, f"SYS: operator failed: {e}")
         _say(player, f"The task could not be finished ({e}). Tell the user briefly in {lang}.")
         return
+    finally:
+        sensors.stop("operator")
     from core.charts import extract, render
 
     body, charts = extract(text)
