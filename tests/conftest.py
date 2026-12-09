@@ -15,3 +15,11 @@ def _no_live_machine_checks(monkeypatch):
 
     monkeypatch.setattr(models, "ollama_installed", lambda base: [])
     monkeypatch.setattr(verify, "after_show", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
+def _private_home_menu(tmp_path, monkeypatch):
+    from core import home_menu
+
+    monkeypatch.setattr(home_menu, "PATH", tmp_path / "home_menu.json")
+    monkeypatch.setattr(home_menu, "_MENU", None)
