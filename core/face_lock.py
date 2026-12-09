@@ -13,8 +13,11 @@ DETECTOR = ("face_detection_yunet_2023mar.onnx", ZOO + "face_detection_yunet/fac
 RECOGNIZER = ("face_recognition_sface_2021dec.onnx", ZOO + "face_recognition_sface/face_recognition_sface_2021dec.onnx")
 MATCH = 0.40
 CHECK_EVERY = 20.0
+HELD_CHECK_EVERY = 3.0     # while input is held: let the owner back in quickly
 AWAY_SECONDS = 120.0
 STRANGER_HITS = 2
+FAILS_TO_RELEASE = 3       # a camera that stops working never locks the owner out
+HOLD = "face lock"
 
 
 def _model(name: str, url: str) -> Path:
@@ -147,6 +150,7 @@ class FaceLock:
 
     def disarm(self) -> None:
         self._stop.set()
+        _release_input()
 
     def _watch(self) -> None:
         from core import sensors
@@ -157,22 +161,62 @@ class FaceLock:
         try:
             self._watch_loop(decider)
         finally:
+            _release_input()
             sensors.stop("face lock")
         self.log("SYS: face lock off")
 
     def _watch_loop(self, decider) -> None:
-        while not self._stop.wait(CHECK_EVERY):
+        """Owner away: the assistant's input is held (core/inputlock) until the
+        owner's face is seen again. Someone else at the PC: input held and the
+        Windows session locked. `face_lock_windows` in the settings also locks
+        Windows when the owner is merely away (the behaviour before the input
+        lock)."""
+        from core import inputlock
+
+        fails = 0
+        while not self._stop.wait(HELD_CHECK_EVERY if inputlock.held() else CHECK_EVERY):
             try:
                 seen = self.look()
+                fails = 0
             except Exception as e:
+                fails += 1
                 self.log(f"SYS: face lock check failed: {e}")
+                if fails >= FAILS_TO_RELEASE and inputlock.holder()[0] == HOLD:
+                    self.log("SYS: face lock cannot see through the camera, input unlocked")
+                    _release_input()
                 continue
+            if seen == "owner" and inputlock.holder()[0] == HOLD:
+                _release_input()
+                self.log("SYS: face lock: welcome back, input unlocked")
             why = decider.step(seen, time.monotonic())
-            if why:
-                self.log(f"SYS: face lock: {'someone else at the PC' if why == 'stranger' else 'you left'}, locking")
+            if not why:
+                continue
+            if not inputlock.held():
+                self.log(f"SYS: face lock: {'someone else at the PC' if why == 'stranger' else 'you left'}, "
+                         "input locked until I see you")
+            inputlock.hold(HOLD, "someone else is at the PC" if why == "stranger" else "the owner is away")
+            if why == "stranger" or _windows_when_away():
                 lock_screen()
                 decider.reset(time.monotonic())
                 self._stop.wait(60)
+
+
+def _release_input() -> None:
+    try:
+        from core import inputlock
+
+        inputlock.release(HOLD)
+    except Exception:
+        pass
+
+
+def _windows_when_away() -> bool:
+    try:
+        from memory.config_manager import load_api_keys
+
+        return bool(load_api_keys().get("face_lock_windows", False))
+    except Exception:
+        return False
 
 
 _instance: FaceLock | None = None
