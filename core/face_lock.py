@@ -8,7 +8,6 @@ from pathlib import Path
 
 HOME = Path.home() / ".vortis"
 MODELS = HOME / "models"
-OWNER = HOME / "face_owner.npy"
 ZOO = "https://github.com/opencv/opencv_zoo/raw/main/models/"
 DETECTOR = ("face_detection_yunet_2023mar.onnx", ZOO + "face_detection_yunet/face_detection_yunet_2023mar.onnx")
 RECOGNIZER = ("face_recognition_sface_2021dec.onnx", ZOO + "face_recognition_sface/face_recognition_sface_2021dec.onnx")
@@ -94,6 +93,9 @@ class FaceLock:
         self._faces: Faces | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        # The owner's face template lives only in memory: nothing derived from
+        # the webcam is ever written to disk, so it is enrolled again per run.
+        self._owner: list = []
 
     def faces(self) -> Faces:
         if self._faces is None:
@@ -101,15 +103,12 @@ class FaceLock:
         return self._faces
 
     def owner(self) -> list:
-        import numpy as np
+        return list(self._owner)
 
-        if not OWNER.exists():
-            return []
-        return list(np.load(OWNER))
+    def forget(self) -> None:
+        self._owner = []
 
     def enroll(self, shots: int = 10) -> int:
-        import numpy as np
-
         from core import webcam
 
         found = []
@@ -119,8 +118,7 @@ class FaceLock:
                 found.append(feats[0])
         if len(found) < 3:
             raise RuntimeError("I could not see one clear face; sit in front of the webcam in good light")
-        HOME.mkdir(parents=True, exist_ok=True)
-        np.save(OWNER, np.array(found))
+        self._owner = found
         return len(found)
 
     def look(self) -> str:
