@@ -100,10 +100,30 @@ def build(language: str = "English", drafts: bool = True, timeout: float = 420) 
                           errors="replace", timeout=timeout, cwd=str(HOME if HOME.exists() else Path.home()))
     text = (done.stdout or "").strip()
     if done.returncode != 0 or not text:
-        raise RuntimeError((done.stderr or "no answer").strip()[-300:])
+        raise RuntimeError(failure(done.returncode, done.stdout, done.stderr))
     BRIEFS.mkdir(parents=True, exist_ok=True)
     (BRIEFS / f"{time.strftime('%Y-%m-%d')}.md").write_text(text, encoding="utf-8")
     return text
+
+
+# Notices the claude command prints on stderr that are not the error itself.
+# Reporting one of them as the reason hid the real cause (an expired sign-in,
+# printed on stdout).
+NOISE = ("Denying Bash also turns off the PowerShell tool", "CLAUDE_CODE_USE_POWERSHELL_TOOL")
+
+
+def failure(code: int, stdout: str, stderr: str) -> str:
+    """Why the claude command gave no brief, in words the user can act on."""
+    lines = [ln.strip() for ln in ((stderr or "").splitlines() + (stdout or "").splitlines())
+             if ln.strip() and not any(n in ln for n in NOISE)]
+    msg = " ".join(lines)[-300:]
+    if not msg:
+        return f"the claude command gave no answer (exit code {code})"
+    low = msg.lower()
+    if any(k in low for k in ("authenticate", "oauth", "not logged in", "please log in", "/login")):
+        return (f"the claude command is signed out ({msg[:160]}). Open a terminal, run claude "
+                "and sign in again")
+    return msg
 
 
 def today_path() -> Path:
@@ -115,7 +135,9 @@ def _read_mark() -> Path:
 
 
 def was_read() -> bool:
-    return _read_mark().exists()
+    """Read today. A mark without today's brief (left by a failed run) does not
+    count: the brief still has to be made."""
+    return _read_mark().exists() and today_path().exists()
 
 
 def mark_read() -> None:
@@ -157,6 +179,9 @@ def start(language: str, drafts: bool, player):
     from core import lifecycle
 
     lang = language or "English"
+    for job in lifecycle.registry().running():
+        if job.title == "Morning brief":
+            return job                       # already being prepared: one at a time
     return lifecycle.spawn(
         "Morning brief", _work, lang, drafts, player=player, name="morning-brief",
         on_error=lambda e: f"The morning brief could not be prepared ({e}). Tell the user briefly in {lang}.")

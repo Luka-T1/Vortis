@@ -47,11 +47,53 @@ def catalog(kind: str = "") -> list[dict]:
     return out
 
 
+LATEST = ("", "latest", "last", "newest", "recent", "current", "today", "todays", "today's",
+          "danas", "danasnji", "današnji", "najnoviji", "poslednji")
+TODAY_WORDS = ("today", "danas", "današ", "danasn")
+BRIEF_WORDS = ("brief", "morning", "jutar")
+
+
+def today() -> str:
+    return time.strftime("%Y-%m-%d")
+
+
+def day(item: dict) -> str:
+    """The day a saved document belongs to: the date its name starts with, or
+    the day it was last written."""
+    m = re.match(r"(\d{4}-\d{2}-\d{2})", item.get("name") or "")
+    if m:
+        return m.group(1)
+    return time.strftime("%Y-%m-%d", time.localtime(item.get("mtime") or 0))
+
+
+def is_brief_request(query: str, kind: str = "") -> bool:
+    q = (query or "").lower()
+    return kind == "brief" or any(w in q for w in BRIEF_WORDS)
+
+
+def wants_current(query: str) -> bool:
+    """Does the request mean the current one (today's, the latest), rather than
+    a particular older document named by a title word or "yesterday"?"""
+    q = (query or "").strip().lower()
+    if "yesterday" in q or "juče" in q or "juce" in q or re.search(r"\d{4}-\d{2}-\d{2}", q):
+        return False
+    words = [w for w in re.split(r"[^\w']+", q) if w]
+    rest = [w for w in words if w not in LATEST and not any(b in w for b in BRIEF_WORDS)
+            and w not in ("the", "my", "a", "show", "read", "report", "reports", "summary")]
+    return not rest or any(t in q for t in TODAY_WORDS)
+
+
 def find(query: str = "", kind: str = "") -> dict | None:
     items = catalog(kind)
     q = (query or "").strip().lower()
     if not items:
         return None
+    if any(t in q for t in TODAY_WORDS):
+        now = today()
+        pool = [i for i in items if i["kind"] == "brief"] if is_brief_request(q, kind) else items
+        for i in pool:
+            if day(i) == now:
+                return i
     if q in ("", "latest", "last", "newest", "recent"):
         return items[0]
     if "brief" in q or "morning" in q or "jutar" in q:
@@ -60,11 +102,6 @@ def find(query: str = "", kind: str = "") -> dict | None:
             return briefs[1]
         if briefs:
             return briefs[0]
-    if q in ("today",):
-        day = time.strftime("%Y-%m-%d")
-        for i in items:
-            if day in i["name"]:
-                return i
     words = [w for w in re.split(r"\W+", q) if len(w) > 2]
     best, score = None, 0
     for i in items:

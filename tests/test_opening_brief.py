@@ -14,6 +14,7 @@ def test_read_instruction_asks_for_the_whole_text():
 
 def test_brief_is_read_once_a_day(tmp_path, monkeypatch):
     monkeypatch.setattr(morning_brief, "BRIEFS", tmp_path)
+    morning_brief.today_path().write_text("Good morning.", encoding="utf-8")
     assert not morning_brief.was_read()
     morning_brief.mark_read()
     assert morning_brief.was_read()
