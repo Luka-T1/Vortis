@@ -215,11 +215,24 @@ def _hand_detector():
         return _hands or None
 
 
+class _Coarse(list):
+    """Hand outlines from the palm-box fallback: rougher than MediaPipe's
+    landmarks, so they never unblur the middle of a face (see hide_faces)."""
+
+
 def hand_regions(frame) -> list:
-    """Convex outlines (Nx2 int arrays, pixels) of the hands in a BGR frame; empty when no detector is available."""
+    """Convex outlines (Nx2 int arrays, pixels) of the hands in a BGR frame; empty when no detector is available.
+
+    MediaPipe's gesture recognizer first; without it, the palm detector run by
+    OpenCV's DNN module (core/hands_dnn, models/hands)."""
     det = _hand_detector()
     if det is None:
-        return []
+        try:
+            from core import hands_dnn
+
+            return _Coarse(hands_dnn.hand_regions(frame)) if hands_dnn.available() else []
+        except Exception:
+            return []
     import cv2
     import mediapipe as mp
     import numpy as np
@@ -293,6 +306,17 @@ def hide_faces(frame):
         for poly in hands:
             cv2.fillConvexPoly(keep, np.asarray(poly, np.int32).reshape(-1, 1, 2), 1.0)
         keep = cv2.GaussianBlur(keep, (0, 0), 2.0)
+        if isinstance(hands, _Coarse):
+            # Palm boxes are rough: one next to a face must not unblur the
+            # face itself, so the middle of each face (eyes, nose, mouth)
+            # stays blurred whatever such an outline overlaps.
+            core = np.zeros((h, w), np.float32)
+            for fx1, fy1, fx2, fy2 in boxes:
+                if fx2 - fx1 >= 2 and fy2 - fy1 >= 2:
+                    cv2.ellipse(core, ((fx1 + fx2) // 2, (fy1 + fy2) // 2),
+                                (max(1, int((fx2 - fx1) * 0.35)), max(1, int((fy2 - fy1) * 0.4))),
+                                0, 0, 360, 1.0, -1)
+            keep = keep * (1.0 - core)
         mask = mask * (1.0 - keep)
     roi = frame[y1:y2, x1:x2]
     blurred = _blur_patch(roi)
