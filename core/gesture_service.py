@@ -101,6 +101,9 @@ class GestureService:
         seq = 0
         fps = 0.0
         self.log("SYS: hand gestures on.")
+        from core import sensors
+
+        sensors.start("gestures", "camera", stop=self.stop)
         try:
             while not self._stop.is_set():
                 want = TARGET_FPS if time.monotonic() - seen < IDLE_AFTER else IDLE_FPS
@@ -135,6 +138,7 @@ class GestureService:
                     self._stop.wait(spare)
         finally:
             webcam.drop("gestures")
+            sensors.stop("gestures")
             recognizer.close()
 
     def _demote(self) -> None:

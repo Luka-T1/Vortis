@@ -134,17 +134,22 @@ function pf(){return S.holo_desk?'rgba(6,18,40,.64)':PF;}
 const STATUS={LISTENING:'LISTENING',THINKING:'THINKING',PROCESSING:'THINKING',SPEAKING:'SPEAKING',SLEEPING:'SLEEP',MUTED:'MUTED',OFFLINE:'OFFLINE',ERROR:'ERROR',CONNECTING:'CONNECTING',ONLINE:'READY',IDLE:'READY'};
 const MODE={hud:'HUD',desktop:'DESKTOP',inventor:'INVENTOR'};
 const S={status:'CONNECTING',level:0,name:'VORTIS',mark:'',
- log:[],errors:[],devices:[],models:[],tasks:[],inbox:[],views:[],dock:[],holo_desk:false,caption:'',hint:'',
+ sensors:[],log:[],errors:[],devices:[],models:[],tasks:[],inbox:[],views:[],dock:[],holo_desk:false,caption:'',hint:'',
  hands:{count:0,gesture:'',score:0,points:null,pinch:0,mode:'hud'},pointer:null,card:null,toast:null,doc:null,scroll:null,
  menu:['CAMERA','HOLO','VIEW','MEMORY','WEATHER','AGENDA','MUSIC','NOTES']};
 let send=()=>{};
 const DRAG={kind:'',el:null,ox:0,oy:0,sx:0,sy:0,cx:0,cy:0,hot:null,moved:false,px:0,py:0,keys:null,l0:'',t0:''};
 const CAM={on:false,img:null},CAM_OK=!location.protocol.startsWith('http');
 let lastToast='',lastScroll='',docKey='',panelsDirty=true;
-const PANEL_KEYS=new Set(['log','errors','devices','models','tasks','name','mark','menu','menu_app','inbox','views','holo_desk','dock']);
+const PANEL_KEYS=new Set(['sensors','log','errors','devices','models','tasks','name','mark','menu','menu_app','inbox','views','holo_desk','dock']);
 const GREEN='#46f08c',AMBER='#ffb020',VPOS={},VD={k:'',ox:0,oy:0,sel:'',selT:0};
 function viewRects(){const v=(S.views||[]).slice(-3),n=v.length,out={};if(!n)return out;const holo=!!S.holo_desk;const w=n===1?680:n===2?520:420,h=holo?(n===1?560:520):(n===1?640:600),gap=24,L=24,Rr=W-48,x0=L+((Rr-L)-(n*w+(n-1)*gap))/2;
  v.forEach((k,i)=>{let x=Math.round(x0+i*(w+gap)),y=84;if(holo&&VD.k===k){x=P.x-VD.ox;y=P.y-VD.oy;}else if(holo&&VPOS[k]){x=VPOS[k][0];y=VPOS[k][1];}out[k]=[Math.round(clamp(x,-w+80,W-80)),Math.round(clamp(y,56,H-120)),w,h];});return out;}
+function sensorBtn(){const n=(S.sensors||[]).length;if(!n)return null;return [W-142,14,118,24];}
+function sensorAt(x,y){const r=sensorBtn();return !!r&&x>=r[0]&&x<=r[0]+r[2]&&y>=r[1]&&y<=r[1]+r[3];}
+function drawSensors(){const ss=S.sensors||[];const r=sensorBtn();if(!r)return;let x=r[0]-14;
+ for(const [kind,key] of ss.slice().reverse()){const lab=cut(String(key).toUpperCase(),16);const w=lab.length*7+26;x-=w;const col=kind==='camera'?CR:AMBER;glow(x+9,27,6,col,.9);txt(lab,x+20,31,{s:9,w:700,f:FD,c:rgba(col,.95),ls:1});x-=8;}
+ g.fillStyle=rgba(CR,.18);g.fillRect(r[0],r[1],r[2],r[3]);g.strokeStyle=rgba(CR,.9);g.lineWidth=1;g.strokeRect(r[0],r[1],r[2],r[3]);txt('STOP ALL',r[0]+r[2]/2,r[1]+16,{s:10,w:700,f:FD,a:'center',c:'#ffffff',ls:2});}
 function dockSlots(){const d=(S.dock||[]).slice(0,14),n=d.length,sp=Math.min(96,(W-120)/Math.max(1,n)),x0=W/2-(n-1)*sp/2;return d.map((it,i)=>({label:it[0],kind:it[1],x:x0+i*sp,y:H-96,r:30}));}
 function dockAt(x,y){if(!S.holo_desk)return null;return dockSlots().find(s=>Math.hypot(x-s.x,y-s.y)<=s.r+6)||null;}
 function viewAt(x,y){const vr=viewRects();for(const k of Object.keys(vr).reverse()){const r=vr[k];if(x>=r[0]&&x<=r[0]+r[2]&&y>=r[1]&&y<=r[1]+r[3])return k;}return '';}
@@ -216,6 +221,7 @@ const R={
   for(const el of [bgC,panC])el.style.display=LOW?'none':'';
  },
  down(){if(this.menu&&P.src==='hand')return;
+  if(!this.menu&&sensorAt(P.x,P.y)){send({type:'sensors_stop'});toast('STOPPING ALL');return;}
   if(S.holo_desk){const d=dockAt(P.x,P.y);if(d){if(P.src==='hand')toast(`SAY "OPEN ${d.label}"`);else send({type:'dock',label:d.label});return;}
    const k=viewAt(P.x,P.y);if(k){const r=viewRects()[k];VD.k=k;VD.ox=P.x-r[0];VD.oy=P.y-r[1];panelsDirty=true;return;}}
   RADIAL.open(P.x,P.y);this.menuFresh=true;},
@@ -240,6 +246,7 @@ const R={
  drawPanels(){g.clearRect(0,0,W,H);const holo=!!S.holo_desk;
   g.fillStyle=holo?'rgba(2,6,16,.55)':'rgba(2,6,16,.75)';g.fillRect(0,0,W,52);line(0,52,W,52,CY,.18);line(0,54,420,54,CR,.6,1);
   txt(S.name||'VORTIS',66,27,{s:18,w:600,f:FD,ls:5,c:FG,b:'middle'});
+  drawSensors();
   if(holo){g.strokeStyle=rgba(GREEN,.8);g.lineWidth=1;g.strokeRect(196,16,112,22);txt('HOLO DESK',252,31,{s:10,w:700,f:FD,a:'center',c:GREEN,ls:2});}
   const vr=viewRects();for(const k in vr){if(k===VD.k)continue;this.view(k,...vr[k]);if(holo&&k===VD.sel){g.strokeStyle=rgba(AMBER,.95);g.lineWidth=2;g.strokeRect(vr[k][0]+1,vr[k][1]+1,vr[k][2]-2,vr[k][3]-2);}}
   if(holo)this.dock(null);

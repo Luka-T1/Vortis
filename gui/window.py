@@ -506,7 +506,10 @@ class MainWindow(QMainWindow):
     def _cam_loop(self) -> None:
         from core import webcam
 
+        from core import sensors
+
         webcam.need("stream", 15.0)
+        sensors.start("camera stream", "camera", stop=self.stop_camera_stream)
         try:
             import cv2
 
@@ -524,6 +527,7 @@ class MainWindow(QMainWindow):
             print(f"[Camera] Stream error: {e}")
         finally:
             webcam.drop("stream")
+            sensors.stop("camera stream")
             self._cam_stream_sig.emit(False)
 
     def stop_camera_stream(self) -> None:

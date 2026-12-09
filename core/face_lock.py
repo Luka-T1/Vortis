@@ -149,8 +149,18 @@ class FaceLock:
         self._stop.set()
 
     def _watch(self) -> None:
+        from core import sensors
+
         decider = Decider()
         self.log("SYS: face lock on")
+        sensors.start("face lock", "camera", stop=self.disarm)
+        try:
+            self._watch_loop(decider)
+        finally:
+            sensors.stop("face lock")
+        self.log("SYS: face lock off")
+
+    def _watch_loop(self, decider) -> None:
         while not self._stop.wait(CHECK_EVERY):
             try:
                 seen = self.look()
@@ -163,7 +173,6 @@ class FaceLock:
                 lock_screen()
                 decider.reset(time.monotonic())
                 self._stop.wait(60)
-        self.log("SYS: face lock off")
 
 
 _instance: FaceLock | None = None

@@ -67,7 +67,12 @@ async def _loop(task: str, language: str, model: str, log: Callable[[str], None]
     declared = tools.DECLARATIONS
     text = ""
     try:
+        from core import lifecycle
+
+        job = lifecycle.current()
         for _ in range(DEEP_STEPS if model == "opus" else MAX_STEPS):
+            if job is not None and job.cancelled:
+                raise RuntimeError("stopped by the user")
             text = ""
             calls = []
             async for ev in llm.chat(messages, declared):
@@ -108,7 +113,12 @@ def _cheap(task: str, plan: str, log: Callable[[str], None]) -> str:
     turns = [{"role": "user", "text": f"Language: {_sr.language() or 'English'}.\n\nTask: {task}"}]
     cascade = Cascade(log=lambda m: log(f"SYS: {m}"), label="operate")
     level = "hard" if plan else "normal"
+    from core import lifecycle
+
+    job = lifecycle.current()
     for _ in range(MAX_STEPS):
+        if job is not None and job.cancelled:
+            raise RuntimeError("stopped by the user")
         reply = cascade.turn(system, turns, decls, level=level, job="operate", cheap_only=True)
         if not reply["calls"]:
             if reply["text"]:
@@ -140,6 +150,10 @@ def run(task: str, language: str = "", deep: bool = False,
     try:
         return _cheap(task, plan, log)
     except Exception as e:
+        from core import lifecycle
+
+        if lifecycle.current() is not None and lifecycle.current().cancelled:
+            raise
         mode = str(models.settings().get("claude") or "hard").lower()
         if mode == "never" or (mode == "hard" and not router.is_complex(task, deep)):
             raise RuntimeError(f"the cheaper models could not finish: {str(e)[:160]}") from e

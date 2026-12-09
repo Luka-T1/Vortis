@@ -824,6 +824,11 @@ class JarvisLive:
         self.ui.bind_presence(lambda: self.power_event(power.WAKE, "hotkey"),
                               lambda: self.power_event(power.SLEEP, "tray"),
                               self._on_manual_mute)
+        from core import sensors
+
+        # "Stop all" (HUD button, voice) stops every camera/screen watcher
+        # and mutes the microphone through the same path as the mute button.
+        sensors.on_stop_all(lambda: self.power_event(power.MUTE, "button"))
         if os.environ.get("VORTIS_START") == "background" and self._wake_enabled:
             self._awake = False
 
@@ -2496,7 +2501,12 @@ class JarvisLive:
                                 if killphrase.is_kill(txt) or killphrase.is_kill(heard):
                                     self.power_event(power.SHUTDOWN, power.VOICE)
                                 _cmd = voicecmd.parse(txt) or voicecmd.parse(heard)
-                                if _cmd:
+                                if _cmd == voicecmd.STOP_ALL:
+                                    from core import sensors
+
+                                    sensors.stop_all()
+                                    self.ui.write_log("SYS: stopped camera, screen and microphone")
+                                elif _cmd:
                                     self.power_event(_cmd, power.VOICE)
                                 from core import confirm as _confirm, usage as _usage
 
