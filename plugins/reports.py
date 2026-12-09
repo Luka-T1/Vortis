@@ -69,8 +69,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         newest = item or next(iter(reports.catalog(kind)), None)
         older = (f" The newest saved one is '{newest['title']}' from {reports.day(newest)}; it was "
                  "NOT shown." if newest else "")
+        ask = "that older one or " if newest else ""
         return (f"There is no {kind or 'report'} from today ({today}).{older} Tell the user so, and "
-                "ask whether they want that older one or a new one made now.")
+                f"ask whether they want {ask}a new one made now.")
     if not item:
         return "No matching report. Use action=list to see what exists."
     try:
