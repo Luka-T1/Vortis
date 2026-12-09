@@ -72,7 +72,7 @@ from memory.memory_manager import (
 # Only tools that are tied to live-session state stay inline in this file
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
-from core import outcome
+from core import inputlock, outcome
 from core import habits
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
@@ -783,6 +783,10 @@ class JarvisLive:
         except Exception as e:
             print(f"[Tasks] background tasks unavailable: {e}")
 
+        # The input lock (core/inputlock): Face Lock holds this computer's own
+        # input while the owner is away. Let go = the owner is back.
+        inputlock.on_change(self._on_input_lock)
+
         # Routines (core/routines): the opening briefing, the check-in, the news
         # watch and every scheduled thing the user sets up. If they cannot load,
         # _routines stays None and the fixed schedules they replaced run instead.
@@ -1229,8 +1233,25 @@ class JarvisLive:
     # said now, and how to say it. Everything reaches the session the way a
     # plugin's speech does.
 
+    def _on_input_lock(self, held: bool) -> None:
+        """Input locked or let go (core/inputlock). Let go is when the user
+        arrived: the idle clock starts again and routines look once more."""
+        if held:
+            return
+        self._last_user_speech = time.monotonic()
+        poke = getattr(getattr(self, "_routines", None), "poke", None)
+        if callable(poke):
+            try:
+                poke()
+            except Exception:
+                pass
+
     def _routine_ready(self) -> bool:
         if not getattr(self, "session", None) or not getattr(self, "_loop", None):
+            return False
+        # Nothing is said to the room while the input is locked: whoever sits
+        # down is not necessarily the owner.
+        if inputlock.held():
             return False
         if not getattr(self, "_awake", False):
             return False
@@ -1581,6 +1602,9 @@ class JarvisLive:
 
     def _on_text_command(self, text: str):
         if not self._loop or not self.session:
+            return
+        if inputlock.held():
+            self.ui.write_log("SYS: input is locked until Face Lock sees you.")
             return
         # Respect wake-word sleep: a typed command must not be answered while
         # asleep either (the sleep gate is not just for the mic). Wake first with
@@ -2251,6 +2275,10 @@ class JarvisLive:
         loop = asyncio.get_event_loop()
 
         def callback(indata, frames, time_info, status):
+            # Locked (core/inputlock): this computer's microphone is not
+            # listened to at all - not even for the wake word.
+            if inputlock.held():
+                return
             # ── Wake-word gate ───────────────────────────────────────────────
             # While asleep, the mic audio NEVER goes to Gemini (nothing is
             # streamed, so JARVIS can't respond to speech not addressed to it and
@@ -3076,6 +3104,11 @@ class JarvisLive:
                     self._dashboard._command_queue.get(), timeout=0.5
                 )
                 if not text:
+                    continue
+                # Locked (core/inputlock, Face Lock): a command from the web
+                # dashboard is input to this computer too.
+                if inputlock.held():
+                    print("[Dashboard] Command refused: input is locked")
                     continue
                 # Wait up to 8s for session to become ready after a wake
                 for _ in range(80):
