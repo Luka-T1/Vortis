@@ -829,6 +829,13 @@ class JarvisLive:
         # "Stop all" (HUD button, voice) stops every camera/screen watcher
         # and mutes the microphone through the same path as the mute button.
         sensors.on_stop_all(lambda: self.power_event(power.MUTE, "button"))
+        # The installed-programs list takes a few seconds to read on Windows;
+        # read it now so the first "open X" does not wait for it.
+        try:
+            from core import installed_apps
+            installed_apps.warm()
+        except Exception as exc:
+            print(f"[main] installed apps not pre-read: {exc}")
         if os.environ.get("VORTIS_START") == "background" and self._wake_enabled:
             self._awake = False
 
