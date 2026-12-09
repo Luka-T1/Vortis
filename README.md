@@ -14,6 +14,7 @@ It runs on Windows, macOS and Linux. The Windows build has the most features (gl
 - **Background tasks.** Long research and drafting jobs run as checkpointed background agents that survive restarts and produce cited Markdown reports.
 - **Specialists.** Domain specialists defined as Markdown files in `specialists/` (engineering, software, maths, business and more) that can be combined into a team for multi-step goals.
 - **Privacy controls.** Screens are blurred before they are sent to a model when sensitive windows are open, destructive actions need confirmation, and content from outside (web pages, mail) is marked as untrusted.
+- **Camera faces.** Faces (with hair and ears) are blurred on the device before any webcam frame goes to Gemini. Hands are kept sharp so gestures and held objects still work (hand detection uses MediaPipe when it is installed; without it faces are still blurred). If a face cannot be checked, the picture is not sent. To opt out, set `privacy.camera_faces` to `send` in your settings; the default is `hide`.
 
 See [VORTIS.md](VORTIS.md) for the feature guide (HUD, gestures, revolver, Inventor, models, team mode).
 

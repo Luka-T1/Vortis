@@ -188,10 +188,15 @@ def frames(count: int = 1, gap: float = 0.15) -> list:
     return out
 
 
-def snapshot(path: Path) -> Path:
+def snapshot(path: Path, private: bool = True) -> Path:
+    """Save one picture. Snapshots are meant for models, so faces are blurred unless the user opted out."""
     import cv2
 
     frame = frames(1)[0]
+    if private:
+        from core import privacy
+
+        frame = privacy.camera_frame(frame)
     path.parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(str(path), frame):
         raise RuntimeError("could not save the picture")
