@@ -1,0 +1,107 @@
+# Vortis feature guide
+
+Vortis is an extension of Mark LVII: the "Chaos core" reactor HUD, hand-gesture control, mouse-free Inventor modelling and a daily hackathon radar.
+
+## Install and launch
+
+Once, from the project folder:
+
+```
+Vortis.cmd
+```
+
+or `powershell -ExecutionPolicy Bypass -File scripts\install-vortis.ps1`. The script creates `.venv`, installs the dependencies, shortcuts and autostart.
+
+After that, Vortis can be started in any of these ways:
+
+| Way | What it does |
+|---|---|
+| `Ctrl+Alt+J` | anywhere in Windows: opens Vortis, or brings it to the front and wakes it |
+| `Win+R` then `vortis` | the same, and it works from any terminal too |
+| Vortis icon | desktop and Start menu |
+| Windows sign-in | Vortis starts hidden in the tray and waits for the wake word |
+
+Only one copy runs at a time; every later launch just shows the window. `vortis --quit` shuts Vortis down, `scripts\install-vortis.ps1 -Uninstall` removes the shortcuts and autostart.
+
+## HUD
+
+The home screen is the reactor HUD (`gui/web_hud/hud.html`) inside the app window. It shows the state (listening, thinking, speaking, asleep), per-core load, network, events, devices, models, hand tracking and tasks. While Vortis speaks, the vortex speeds up and the core pulses crimson.
+
+Holding a click or a pinch opens the revolver of the foreground app (see "Revolver"). Double-click the reactor to listen.
+
+The same HUD is available on the network for a TV and a phone: `http://<computer-ip>:8766/?k=<key>` (the key is in `~/.vortis/hud_key`, and the link is shown in the "Phone" menu). To open it automatically on a Fox Android TV, enable network debugging on the TV and add `"tv_adb": "<tv-ip>"` to `config/api_keys.json`. The TV's camera and microphone are never used. `"hud_web": false` brings back the old screen.
+
+## Hands
+
+Computer camera, MediaPipe, three modes. The mode follows the foreground window (Inventor selects Inventor, Vortis selects HUD, anything else selects desktop), and a voice command locks it: "hands on Inventor", "gestures for desktop", "air mouse", "gestures automatic". Voice always takes priority over a gesture.
+
+| Mode | Gestures |
+|---|---|
+| HUD | the index finger steers the crosshair, a pinch opens the menu, releasing selects |
+| desktop | a V sign turns on the air mouse, the index finger moves the cursor, a pinch is a click, holding a pinch is a drag |
+| Inventor | a fist rotates the model, a pinch pans, two hands zoom, an open palm fits the whole model, V gives the isometric view |
+
+Gestures can be changed in `~/.vortis/gestures.json`, per mode under the `"modes"` key, for example `{"modes": {"inventor": {"swipe_up": "inventor_top"}}}`.
+
+## Revolver
+
+Holding a finger (or a click) opens a cylinder with chambers around the finger. Moving the finger onto a chamber pops out its bullets, releasing on a bullet fires it, and releasing in the centre cancels. The content depends on the foreground app (`core/revolver.py`). Bullets only navigate and adjust the app; none of them launches, opens or closes an application, which is voice-only, and `revolver.check()` verifies this.
+
+| Inventor | Bullets |
+|---|---|
+| VIEW | ISO, TOP (bird's-eye), FRONT, RIGHT, FIT, SECTION (X/Y/Z cut, moved from the chip) |
+| PLAN | DRAW, HOLE, POCKET, SLOT, BOSS: the hologram switches to a top-down view with a grid, the finger draws on the top face and it becomes a hole, pocket, slot or boss at that spot; LIGHTEN: lightening holes through the top face |
+| SHAPE | PULL, FILLET, CHAMFER, SHELL, MIRROR (across YZ), PATTERN (circular, 4) |
+| MEASURE | DIMS (dimensions on the hologram, always on), MEASURE (two points), MASS (mass, volume, centre of gravity), MATERIAL (Al 7075-T6 → Ti-6Al-4V → CFRP → 4340), PARAMS, CHECK |
+| REF | IMAGE (the newest picture from Pictures/Downloads/Desktop as a backdrop on the top plane, at the part's width), PHOTO (photograph a paper sketch with the camera), TRACE (Vortis reads the dimensions from the picture and waits for your yes), SNAP (grid 0.5/1/5/10 mm) |
+| OUT | UNDO, REDO, SAVE, STEP, STL, STATUS |
+
+Vortis proposes the sizes (`core/inventor/sizes.py`): holes at ISO clearance sizes M2-M20 or a drill series, wall, radius and chamfer taken from the part's smallest dimension, a pocket leaves a floor, and lightening holes keep their distance from the edge and from each other.
+
+## Inventor
+
+By voice, without touching Inventor (Inventor 2023, COM through pywin32). Examples: "new part", "box 60 by 40, height 20", "hole diameter 8 in the centre", "fillet the vertical edges 3 millimetres", "shell 2 millimetres open at the top", "circular pattern of 6", "parameter wall 4", "front view", "export STL", "mirror across YZ", "material titanium", "what is the mass", "lighten the part". Every command is one step and one undo; after each step Vortis reads the dimensions, volume, mass and feature count back from the model. Exports go to `Documents\Vortis\Inventor`.
+
+## Hackathon radar
+
+Every morning at 07:00 (or on the first launch after that if the computer was off) Vortis scans Devpost and Devfolio, scores each hackathon against your project profile and shows the best on the HUD. The profile is `~/.vortis/hackathon_profile.md`: keywords with weights, locations and exclusions. Edit it freely. By voice: "which hackathon fits my project", "scan hackathons".
+
+## Specialists
+
+`specialists/*.md` holds one specialist each (mechanics and CAD, structures and FEA, aero, thermal, electrical, embedded, control and robotics, materials, neuro, software, maths, physics, business, tutor, markets). Add your own as a `.md` in `~/.vortis/specialists/` with the same header format; the same name replaces the built-in one. By voice: "ask the aero specialist ...", or just ask and Vortis picks one; "ask the panel ..." sends the question to two to four at once and merges the answers. Every number is computed in Python (`core/pycalc.py`), and the answer is shown on screen and spoken. Without a Claude account a local model answers, with a note saying so.
+
+`specialists/agency/` holds 22 more specialists adapted from [agency-agents](https://github.com/msitarzewski/agency-agents) (MIT, licence in the same folder): multi-agent systems, AI engineer, software architect, code review, rapid prototype, prompts, RAG, training your own model, IoT, technical writing, DevOps, security, reality check, statistician, literature review, financial analyst, investment, civil engineering, business strategy, grants, MCP servers, project management.
+
+## Models
+
+Every job goes first to the cheapest model that fits: Gemini, then DeepSeek, then local Ollama. Claude comes last and only for hard tasks (analysis, design, proofs, comparisons), or when you ask for "deep". An empty answer or a call to a tool that does not exist goes straight to the next model; a model that returns an error rests for 45 s, and after a rate limit (429, quota) for 10 min. On the HUD, the MODELS panel shows which model is working and on what, and the MIND satellite shows the same in brief.
+
+Keys go in `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` and `MANUS_API_KEY=...`. Ollama uses the address and model from the existing settings (`llm_url`, `llm_model`). Everything else is optional, in `config/api_keys.json`:
+
+```json
+"cascade": {
+  "order": ["gemini", "deepseek", "ollama"],
+  "claude": "hard",
+  "deepseek": {"model": "deepseek-flash", "strong_model": "deepseek-v4-pro"},
+  "ollama": {"base_url": "http://127.0.0.1:11434/v1", "model": "qwen3:8b"},
+  "manus": {"profile": "standard"}
+}
+```
+
+`claude` can be `hard` (default), `always` (Claude rescues easy tasks too when all the cheap models fail) or `never`. For hard steps DeepSeek uses `strong_model`.
+
+## Team
+
+"Build a team for ..." or any goal that spans several fields: a lead splits the goal into at most six steps and gives each to the matching specialist. Steps that do not depend on each other run at the same time (up to three); dependent ones wait for the previous result. A reviewer checks the work; a weak step is sent back once, at a harder tier and on another model. In the end one merged answer is shown on screen and spoken. The lead rates each step as easy, medium or hard, so easy and medium steps stay on cheap models. "Stop team" cancels.
+
+For long jobs on the internet (broad research, a report, a small app) there is Manus: it runs in its own cloud, Vortis follows the progress and shows the result when it finishes. "Stop Manus" cancels.
+
+## Markets
+
+The markets specialist uses the tools from [day-trader-skill](https://github.com/Jakeschincariol/day-trader-skill) (MIT, licence in `core/market/tools/LICENSE`): scanner, news, entry, exit, a 10,000-run simulation, budget, risk, alerts, earnings reports. The data is public and free, and the working folder is `~/.vortis/trader/`.
+
+- Alpaca **paper** account only. Put the keys in `~/.vortis/trader.env` as `APCA_API_KEY_ID=...` and `APCA_API_SECRET_KEY=...`.
+- Limits live in `~/.vortis/trader/config.json` (by default a 500 USD budget, at most 10 USD loss per trade, 25 USD per day, 2 trades per day). The code enforces them, not the model.
+- An order goes out only after the risk check and your CONFIRM on the HUD. "Stop trading" immediately halts trading and cancels open orders.
+- Real money is disabled in the code.
+- This is not financial advice; a simulation is not a prediction.

@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+import ctypes
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+HOME = Path.home() / ".vortis"
+MODELS = HOME / "models"
+ZOO = "https://github.com/opencv/opencv_zoo/raw/main/models/"
+DETECTOR = ("face_detection_yunet_2023mar.onnx", ZOO + "face_detection_yunet/face_detection_yunet_2023mar.onnx")
+RECOGNIZER = ("face_recognition_sface_2021dec.onnx", ZOO + "face_recognition_sface/face_recognition_sface_2021dec.onnx")
+MATCH = 0.40
+CHECK_EVERY = 20.0
+AWAY_SECONDS = 120.0
+STRANGER_HITS = 2
+
+
+def _model(name: str, url: str) -> Path:
+    path = MODELS / name
+    if not path.exists() or path.stat().st_size < 10000:
+        MODELS.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".part")
+        urllib.request.urlretrieve(url, tmp)
+        tmp.replace(path)
+    return path
+
+
+class Faces:
+    def __init__(self):
+        import cv2
+
+        self.cv2 = cv2
+        self.detector = cv2.FaceDetectorYN.create(str(_model(*DETECTOR)), "", (320, 320), 0.8, 0.3, 5000)
+        self.recognizer = cv2.FaceRecognizerSF.create(str(_model(*RECOGNIZER)), "")
+
+    def features(self, frame) -> list:
+        h, w = frame.shape[:2]
+        self.detector.setInputSize((w, h))
+        _, faces = self.detector.detect(frame)
+        out = []
+        for face in ([] if faces is None else faces):
+            aligned = self.recognizer.alignCrop(frame, face)
+            out.append(self.recognizer.feature(aligned).flatten())
+        return out
+
+
+def cosine(a, b) -> float:
+    import numpy as np
+
+    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9))
+
+
+def classify(features: list, owner: list, match: float = MATCH) -> str:
+    if not features:
+        return "none"
+    best = max((cosine(f, o) for f in features for o in owner), default=-1.0)
+    return "owner" if best >= match else "stranger"
+
+
+class Decider:
+    def __init__(self, away: float = AWAY_SECONDS, hits: int = STRANGER_HITS):
+        self.away, self.hits = away, hits
+        self.last_owner = time.monotonic()
+        self.strangers = 0
+
+    def step(self, seen: str, now: float) -> str:
+        if seen == "owner":
+            self.last_owner, self.strangers = now, 0
+            return ""
+        self.strangers = self.strangers + 1 if seen == "stranger" else 0
+        if self.strangers >= self.hits:
+            return "stranger"
+        if now - self.last_owner >= self.away:
+            return "away"
+        return ""
+
+    def reset(self, now: float) -> None:
+        self.last_owner, self.strangers = now, 0
+
+
+def lock_screen() -> bool:
+    try:
+        return bool(ctypes.windll.user32.LockWorkStation())
+    except Exception:
+        return False
+
+
+class FaceLock:
+    def __init__(self, log=print):
+        self.log = log
+        self._faces: Faces | None = None
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        # The owner's face template lives only in memory: nothing derived from
+        # the webcam is ever written to disk, so it is enrolled again per run.
+        self._owner: list = []
+
+    def faces(self) -> Faces:
+        if self._faces is None:
+            self._faces = Faces()
+        return self._faces
+
+    def owner(self) -> list:
+        return list(self._owner)
+
+    def forget(self) -> None:
+        self._owner = []
+
+    def enroll(self, shots: int = 10) -> int:
+        from core import webcam
+
+        found = []
+        for frame in webcam.frames(shots, 0.25):
+            feats = self.faces().features(frame)
+            if len(feats) == 1:
+                found.append(feats[0])
+        if len(found) < 3:
+            raise RuntimeError("I could not see one clear face; sit in front of the webcam in good light")
+        self._owner = found
+        return len(found)
+
+    def look(self) -> str:
+        from core import webcam
+
+        owner = self.owner()
+        if not owner:
+            raise RuntimeError("no face is enrolled yet")
+        feats = []
+        for frame in webcam.frames(2, 0.3):
+            feats += self.faces().features(frame)
+        return classify(feats, owner)
+
+    @property
+    def armed(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
+    def arm(self) -> None:
+        if not self.owner():
+            raise RuntimeError("no face is enrolled yet")
+        if self.armed:
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._watch, daemon=True, name="face-lock")
+        self._thread.start()
+
+    def disarm(self) -> None:
+        self._stop.set()
+
+    def _watch(self) -> None:
+        decider = Decider()
+        self.log("SYS: face lock on")
+        while not self._stop.wait(CHECK_EVERY):
+            try:
+                seen = self.look()
+            except Exception as e:
+                self.log(f"SYS: face lock check failed: {e}")
+                continue
+            why = decider.step(seen, time.monotonic())
+            if why:
+                self.log(f"SYS: face lock: {'someone else at the PC' if why == 'stranger' else 'you left'}, locking")
+                lock_screen()
+                decider.reset(time.monotonic())
+                self._stop.wait(60)
+        self.log("SYS: face lock off")
+
+
+_instance: FaceLock | None = None
+
+
+def instance(log=print) -> FaceLock:
+    global _instance
+    if _instance is None:
+        _instance = FaceLock(log)
+    return _instance

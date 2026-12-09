@@ -1,7 +1,28 @@
 Vortis
-Copyright 2026 Luka Tomasevic
+Copyright (c) 2026 Luka Tomasevic
 
-Portions of this software are derived from OpenJarvis
-(https://github.com/open-jarvis/OpenJarvis), Copyright 2025 The OpenJarvis
-Authors, licensed under the Apache License, Version 2.0. Those files have
-been modified.
+Vortis is based on MARK 56/LVII - JARVIS, Copyright (c) 2026 FatihMakes,
+which is licensed under the Creative Commons Attribution-NonCommercial 4.0
+International License (CC BY-NC 4.0). Vortis is distributed under the same
+license; see the LICENSE file. Commercial use is not permitted.
+
+Changes: the original files were modified and new files were added. The
+changes include a reactor HUD, hand-gesture control, additional providers,
+plugins and specialists, and an English-language default configuration.
+
+Third-party material
+--------------------
+
+core/face_model.obj
+    The canonical face model from MediaPipe
+    (https://github.com/google-ai-edge/mediapipe), licensed under the
+    Apache License 2.0.
+
+specialists/agency/
+    Adapted from agency-agents (https://github.com/msitarzewski/agency-agents),
+    MIT license. The license text is in specialists/agency/LICENSE.
+
+core/market/tools/
+    Adapted from day-trader-skill
+    (https://github.com/Jakeschincariol/day-trader-skill), MIT license. The
+    license text is in core/market/tools/LICENSE.

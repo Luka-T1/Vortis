@@ -1,0 +1,177 @@
+"""Morning brief: today's calendar, mail that needs an answer (drafts only),
+priorities and one thing worth knowing, shown on screen and read aloud."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from core import profile
+
+PLUGIN = {
+    "name": "morning_brief",
+    "description": (
+        "Prepare the user's morning brief from their Google Calendar, Gmail and "
+        "priorities list: today's schedule, mail that needs a reply (reply drafts "
+        "are saved in Gmail, never sent), the top priorities and one thing worth "
+        "knowing today. Use it when the user asks for the brief, the plan for the "
+        "day or what is on today. It works in the background: tell the user in a "
+        "few words that you are preparing it. The brief is shown on screen and "
+        "you will be asked to read it when it is ready."
+    ),
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {
+            "language": {"type": "STRING", "description": "The language the user is speaking, e.g. English"},
+            "drafts": {"type": "BOOLEAN", "description": "Save reply drafts in Gmail (default true)"},
+        },
+    },
+}
+
+HOME = Path.home() / ".vortis"
+PRIORITIES = HOME / "priorities.md"
+BRIEFS = HOME / "briefs"
+GMAIL = "mcp__claude_ai_Gmail__"
+CALENDAR = "mcp__claude_ai_Google_Calendar__"
+READ = tuple(GMAIL + t for t in ("search_threads", "get_thread", "get_message", "list_drafts",
+                                 "get_draft", "list_labels")) + \
+    tuple(CALENDAR + t for t in ("list_calendars", "list_events", "get_event", "search_events"))
+BLOCKED = tuple(GMAIL + t for t in ("send_message", "reply", "forward", "update_draft", "delete_draft",
+                                   "trash_message", "trash_thread")) + ("Bash", "Write", "Edit", "WebFetch")
+
+
+def allowed(drafts: bool) -> tuple:
+    return READ + (("WebSearch",) + ((GMAIL + "create_draft",) if drafts else ()))
+
+
+def _prompt(language: str, drafts: bool) -> str:
+    today = time.strftime("%A %d %B %Y")
+    priorities = PRIORITIES.read_text(encoding="utf-8").strip() if PRIORITIES.exists() else ""
+    mail = ("For each email that clearly needs a reply from the user, save a short reply "
+            "as a Gmail DRAFT with create_draft. Never send, reply, forward or delete anything."
+            if drafts else "Do not create drafts. Never send, reply, forward or delete anything.")
+    parts = [
+        f"Prepare the user's morning brief for {today}. Write it in {language}.",
+        "1. Read today's events from Google Calendar (all calendars). Merge exact duplicates.",
+        "2. Search Gmail for unread or important threads from the last 24 hours that need the user. "
+        + mail,
+        "3. Rank today's top three priorities using the user's profile, the priorities list and "
+        "today's calendar.",
+        "4. Find one thing worth knowing today that fits the user's work (one web search at most).",
+        "Reply with two or three short spoken sentences that give the essence, then a line with "
+        "three dashes, then the full brief in Markdown with the headings Schedule, Mail, "
+        "Priorities and One thing to know. Name each draft you saved. Do not invent events or mail.",
+    ]
+    if profile.load():
+        parts.append("User profile:\n" + profile.load())
+    if priorities:
+        parts.append("Priorities list:\n" + priorities[:3000])
+    extras = _extras()
+    if extras:
+        parts.append("Add a short heading Personal with these facts, as given:\n" + extras)
+    return "\n\n".join(parts)
+
+
+def _extras() -> str:
+    lines = []
+    for name in ("srs", "shopping", "health"):
+        try:
+            mod = __import__(f"core.{name}", fromlist=["brief_line"])
+            line = mod.brief_line()
+        except Exception:
+            line = ""
+        if line:
+            lines.append("- " + line)
+    return "\n".join(lines)
+
+
+def _claude() -> str | None:
+    return shutil.which("claude")
+
+
+def build(language: str = "English", drafts: bool = True, timeout: float = 420) -> str:
+    exe = _claude()
+    if not exe:
+        raise RuntimeError("the claude command is not installed")
+    cmd = [exe, "-p", _prompt(language, drafts), "--output-format", "text",
+           "--allowedTools", *allowed(drafts), "--disallowedTools", *BLOCKED]
+    done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, cwd=str(HOME if HOME.exists() else Path.home()))
+    text = (done.stdout or "").strip()
+    if done.returncode != 0 or not text:
+        raise RuntimeError((done.stderr or "no answer").strip()[-300:])
+    BRIEFS.mkdir(parents=True, exist_ok=True)
+    (BRIEFS / f"{time.strftime('%Y-%m-%d')}.md").write_text(text, encoding="utf-8")
+    return text
+
+
+def today_path() -> Path:
+    return BRIEFS / f"{time.strftime('%Y-%m-%d')}.md"
+
+
+def _read_mark() -> Path:
+    return BRIEFS / f"{time.strftime('%Y-%m-%d')}.read"
+
+
+def was_read() -> bool:
+    return _read_mark().exists()
+
+
+def mark_read() -> None:
+    BRIEFS.mkdir(parents=True, exist_ok=True)
+    _read_mark().touch()
+
+
+def split(text: str) -> tuple:
+    spoken, _, detail = text.partition("\n---")
+    return spoken.strip() or detail.strip()[:1500], detail.strip() or text
+
+
+def read_instruction(language: str, spoken: str) -> str:
+    return ("The morning brief is ready and is on the screen. Read it to the user now, in "
+            f"{language or 'English'}, word for word and all the way to the end. Do not shorten, "
+            "summarize, skip or add anything, and do not stop before the last sentence: " + spoken)
+
+
+def _say(player, instruction: str) -> None:
+    say = getattr(player, "request_say", None) if player else None
+    if callable(say):
+        say(instruction)
+
+
+def _work(language: str, drafts: bool, player) -> None:
+    lang = language or "English"
+    text = build(lang, drafts)
+    spoken, detail = split(text)
+    if player:
+        try:
+            player.show_content("Morning brief", detail)
+        except Exception:
+            pass
+    _say(player, read_instruction(lang, spoken))
+    mark_read()
+
+
+def start(language: str, drafts: bool, player):
+    from core import lifecycle
+
+    lang = language or "English"
+    return lifecycle.spawn(
+        "Morning brief", _work, lang, drafts, player=player, name="morning-brief",
+        on_error=lambda e: f"The morning brief could not be prepared ({e}). Tell the user briefly in {lang}.")
+
+
+def run(parameters: dict, player=None, session_memory=None) -> str:
+    language = str(parameters.get("language") or "English").strip()
+    drafts = parameters.get("drafts")
+    drafts = True if drafts is None else bool(drafts)
+    if player:
+        try:
+            player.write_log("SYS: preparing the morning brief")
+        except Exception:
+            pass
+    job = start(language, drafts, player)
+    return (f"Started as task {job.id}. The brief is being prepared in the background and will be "
+            "shown on screen and handed to you to read when it is ready. Tell the user in a few "
+            "words that you are preparing it.")
