@@ -292,6 +292,8 @@ class Router:
     _rclick: bool = False
     _anchor: Optional[tuple] = None
     _fg_t: float = 0.0
+    palm_hold: float = 0.45
+    _palm_t: Optional[float] = None
     bindings: dict = field(default_factory=lambda: {m: dict(b) for m, b in MODE_BINDINGS.items()})
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -344,6 +346,7 @@ class Router:
                 self._below = 0
                 if not self._pinched and pinch > self.pinch_on:
                     self._pinched = True
+            palm = self._palm(hands[0], now)
             tip = points[8]
             if self.mode == "hud":
                 tip = ((points[4][0] + points[8][0]) / 2, (points[4][1] + points[8][1]) / 2)
@@ -353,14 +356,32 @@ class Router:
                 self.hud({"points": [[round(p[0], 4), round(p[1], 4)] for p in points],
                           "pinch": round(pinch, 2), "mode": self.mode,
                           "pointer": {"x": round(ux, 4), "y": round(uy, 4),
-                                      "down": self._pinched,
+                                      "down": self._pinched, "palm": palm,
                                       "on": self.mode == "hud" and len(hands) == 1}})
             if self.mode == "desktop":
                 self._desktop(ux, uy, points)
             elif self.mode == "inventor":
                 self._inventor(hands, now)
 
+    def _palm(self, hand, now: float) -> bool:
+        """An open palm held still for `palm_hold` seconds: the HUD closes an
+        open menu on it. Never while pinched."""
+        label = hand[1] if len(hand) > 1 else ""
+        score = hand[2] if len(hand) > 2 else 1.0
+        if label != "Open_Palm" or score < 0.6 or self._pinched:
+            self._palm_t = None
+            return False
+        if self._palm_t is None:
+            self._palm_t = now
+        return now - self._palm_t >= self.palm_hold
+
+    def lost(self) -> None:
+        """The camera stopped or stalled: let go of everything the hand held."""
+        with self._lock:
+            self._lost()
+
     def _lost(self) -> None:
+        self._palm_t = None
         self._end_stroke()
         self._end_pair()
         self._pinched, self._below = False, 0
@@ -371,7 +392,7 @@ class Router:
             self.mouse.press(False)
         if self.hud:
             self.hud({"points": None, "pinch": 0.0, "mode": self.mode,
-                      "pointer": {"x": 0.5, "y": 0.5, "down": False, "on": False}})
+                      "pointer": {"x": 0.5, "y": 0.5, "down": False, "palm": False, "on": False}})
 
     def _desktop(self, ux: float, uy: float, points: list) -> None:
         if not self.mouse or not self.air_mouse:

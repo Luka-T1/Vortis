@@ -113,6 +113,10 @@ class GestureService:
                 tick = time.monotonic()
                 seq, frame = webcam.latest(seq, 3.0)
                 if frame is None:
+                    # No picture: the hand is not known to be there any more.
+                    # A HUD pointer left "on" would keep the HUD in hand mode
+                    # and ignore the mouse.
+                    self._drop_hand()
                     if webcam.error():
                         self._stop.wait(RETRY)
                     continue
@@ -137,9 +141,16 @@ class GestureService:
                 if spare > 0:
                     self._stop.wait(spare)
         finally:
+            self._drop_hand()
             webcam.drop("gestures")
             sensors.stop("gestures")
             recognizer.close()
+
+    def _drop_hand(self) -> None:
+        try:
+            self.router.lost()
+        except Exception as e:
+            self.log(f"SYS: hand reset failed: {e}")
 
     def _demote(self) -> None:
         from core import lowprio
