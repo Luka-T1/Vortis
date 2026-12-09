@@ -68,6 +68,27 @@ Minimal example:
 
 Engines, voices, languages and the wake word are chosen in the app under the settings panel (ENGINE & PROVIDERS, WAKE WORD). The default assistant language is English; say "let's work in Serbian" (or any other language) to change it for a session.
 
+## Customizing the main menu
+
+The radial menu on the HUD is yours to arrange, by voice. It holds up to eight entries.
+
+- "Put the weather on the main menu."
+- "Make the menu for studying." / "Change the main menu to work mode."
+- "Take INVENTOR off the menu." / "Move Camera to first place."
+- "What is on my menu?" / "Reset the menu."
+
+Each entry is a built-in HUD feature (holo, tv, phone, camera, view, memory, inventor), a panel (logger, devices, models, tasks, hands), an allowed app, a web address, or a sentence that is sent to the assistant as if you had typed it (for example "What's the weather today?"). Typed sentences follow the same rules as typed commands, so the assistant must be awake.
+
+| Template | Entries |
+| --- | --- |
+| essentials (default) | Camera, Holo, View, Memory, Weather, Agenda, Music, Notes |
+| work | Mail, Agenda, Focus, Notes, Files, Browser, Tasks, View |
+| study | Focus, Cards, Quiz, Notes, Search, View, Camera, Memory |
+| media | Music, TV, Phone, Camera, Volume Up, Volume Down, View, Holo |
+| maker | Inventor, Holo, Camera, View, TV, Phone, Devices, Models |
+
+The menu is saved in `~/.vortis/home_menu.json`. Delete the file, or say "reset the menu", to return to the essentials. The row of circles on the holo desk is a separate list, the dock (`~/.vortis/dock.json`).
+
 ## Your data
 
 Everything stays on your machine unless you choose a hosted provider. There is no Vortis server and no telemetry.

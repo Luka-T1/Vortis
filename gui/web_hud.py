@@ -17,7 +17,6 @@ from PyQt6.QtCore import QEvent, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 from core.hud_state import STATE
 
 PAGE = Path(__file__).resolve().parent / "web_hud" / "hud.html"
-MENU = ["INVENTOR", "HOLO", "TV", "PHONE", "CAMERA", "VIEW", "MEMORY"]
 CAM_FPS = 10
 CAM_SIZE = (480, 270)
 
@@ -49,6 +48,13 @@ class Radial:
 
 
 RADIAL = Radial()
+
+
+def main_menu() -> list:
+    """The labels of the global radial menu, as the user arranged them."""
+    from core import home_menu
+
+    return home_menu.labels()
 
 
 def available() -> bool:
@@ -441,7 +447,7 @@ class Feeder:
             title, labels = hooked
             labels = list(labels)
         elif getattr(self.win, "_menu_global", False):
-            labels, title = MENU + ["APP"], "HUD"
+            labels, title = main_menu() + ["APP"], "HUD"
         else:
             labels, title = [n for n, _ in appmenu.items(kind)] + ["HUD"], appmenu.TITLES[kind]
         if (labels, title) != self._menu_sig:
@@ -566,7 +572,7 @@ def attach(win) -> bool:
     if footer is not None:
         footer.hide()
 
-    STATE.update(name=win._assistant_name.upper(), menu=MENU,
+    STATE.update(name=win._assistant_name.upper(), menu=main_menu(),
                  hint="")
     win._log_sig.connect(STATE.log)
     win._state_sig.connect(lambda s: STATE.update(status=str(s)))
@@ -596,6 +602,9 @@ def attach(win) -> bool:
     revolver.install(RADIAL, say=lambda text: _say(win, text))
     feeder = Feeder(win)
     win._web_feeder = feeder
+    from core import home_menu
+
+    home_menu.on_change(feeder.menu)
     slow = QTimer(win)
     slow.timeout.connect(feeder.tick)
     slow.start(1000)
@@ -832,7 +841,27 @@ def on_action(win, payload: dict) -> None:
         return
     win._menu_global = False
     win._web_feeder.menu()
-    if item == "INVENTOR":
+    from core import home_menu
+
+    entry = home_menu.find(str(item or ""))
+    if entry is not None and entry["kind"] == "builtin":
+        run_builtin(win, entry["target"])
+    elif entry is not None:
+        _bg(_menu_run, win, str(item))
+    elif str(item or "").lower() in home_menu.BUILTINS:
+        run_builtin(win, str(item).lower())
+
+
+def _menu_run(win, label: str) -> None:
+    from core import home_menu
+
+    STATE.toast(str(home_menu.run(label, win) or label).upper()[:60])
+
+
+def run_builtin(win, name: str) -> str:
+    """The HUD's own features behind the menu: the pick itself shows the result."""
+    name = str(name or "").lower()
+    if name == "inventor":
         try:
             from core.gesture_modes import set_mode
 
@@ -840,17 +869,20 @@ def on_action(win, payload: dict) -> None:
         except Exception:
             pass
         _bg(_inventor)
-    elif item == "HOLO":
+    elif name == "holo":
         _bg(_holo)
-    elif item == "TV":
+    elif name == "tv":
         _bg(_tv)
-    elif item == "PHONE":
+    elif name == "phone":
         _phone_open(win)
-    elif item == "CAMERA":
+    elif name == "camera":
         camera_backdrop(True)
-    elif item == "VIEW":
+    elif name == "view":
         if not close_doc() and _LAST.get("doc"):
             STATE.update(doc=_LAST["doc"])
-    elif item == "MEMORY":
+    elif name == "memory":
         win._swap(win._right_panel, win._cc_right)
         win._cc_right.hide()
+    else:
+        return ""
+    return name.upper()

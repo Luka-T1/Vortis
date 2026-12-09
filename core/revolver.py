@@ -84,7 +84,7 @@ def _app(rid, label, name, combo=None) -> Round:
 
 HOME = (
     Chamber("vortis", "VORTIS", tuple(Round(n.lower(), n, "hud", n)
-                                      for n in ("CAMERA", "HOLO", "VIEW", "MEMORY", "PHONE", "TV"))),
+                                      for n in ("CAMERA", "HOLO", "VIEW", "MEMORY", "PHONE", "TV"))),  # fallback
     Chamber("inventor", "INVENTOR", (
         Round("open", "OPEN", "hud", "INVENTOR"),
         Round("image", "IMAGE", "inventor", ("image", {})),
@@ -186,8 +186,23 @@ def current_kind() -> str:
     return kind if kind in REVOLVERS else "default"
 
 
+def _chambers(kind: str) -> tuple:
+    """The chambers of a revolver; the home one follows the user's main menu."""
+    chambers = REVOLVERS.get(kind, REVOLVERS["default"])[1]
+    if kind != "home":
+        return chambers
+    try:
+        from core import home_menu
+
+        rounds = tuple(Round(i["label"].lower().replace(" ", "_"), i["label"], "hud", i["label"])
+                       for i in home_menu.items() if i["target"] != "inventor")[:MAX_ROUNDS]
+    except Exception:
+        return chambers
+    return tuple(Chamber(c.id, c.label, rounds) if c.id == "vortis" and rounds else c for c in chambers)
+
+
 def payload(kind: str) -> dict:
-    title, chambers = REVOLVERS.get(kind, REVOLVERS["default"])
+    title, chambers = REVOLVERS.get(kind, REVOLVERS["default"])[0], _chambers(kind)
     return {"app": kind, "title": title,
             "chambers": [{"id": c.id, "label": c.label,
                           "rounds": [{"id": f"{c.id}.{r.id}", "label": r.label} for r in c.rounds]}
@@ -200,7 +215,7 @@ def labels(kind: str) -> list[str]:
 
 def find(kind: str, item: str) -> Optional[Round]:
     chamber, _, rid = str(item or "").partition(".")
-    for c in REVOLVERS.get(kind, REVOLVERS["default"])[1]:
+    for c in _chambers(kind):
         if c.id == chamber:
             for r in c.rounds:
                 if r.id == rid:
