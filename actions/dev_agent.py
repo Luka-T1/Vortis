@@ -17,7 +17,8 @@ def get_base_dir():
 
 BASE_DIR         = get_base_dir()
 API_CONFIG_PATH  = BASE_DIR / "config" / "api_keys.json"
-PROJECTS_DIR     = Path.home() / "Desktop" / "JarvisProjects"
+from core.user_dirs import folder as _user_folder
+PROJECTS_DIR     = _user_folder("desktop") / "JarvisProjects"
 MAX_FIX_ATTEMPTS = 5
 # Model choice, timeout and fallback ladder all live in core/gemini.py.
 from core import gemini
@@ -772,7 +773,7 @@ def _resolve_folder(raw: str) -> Path | None:
     raw = (raw or "").strip().strip('"')
     if not raw:
         return None
-    for cand in (Path(raw).expanduser(), Path.home() / "Desktop" / raw,
+    for cand in (Path(raw).expanduser(), _user_folder("desktop") / raw,
                  Path.home() / raw):
         try:
             if cand.is_dir():
@@ -791,7 +792,8 @@ def _refusal(folder: Path) -> str:
     for bad in ("/windows", "/program files", "/programdata", "/usr/", "/system/"):
         if bad in low + "/":
             return "That is a system folder, sir — I will not let a model rewrite it."
-    if folder in {(home / n).resolve() for n in ("Desktop", "Documents", "Downloads")}:
+    if folder in {(home / n).resolve() for n in ("Desktop", "Documents", "Downloads")} | {
+            _user_folder(n).resolve() for n in ("desktop", "documents", "downloads")}:
         return "That is a whole personal folder, sir — pick the project folder inside it."
     return ""
 

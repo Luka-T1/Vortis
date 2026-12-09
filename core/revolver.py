@@ -12,7 +12,9 @@ BLOCKED_ACTIONS = {"new_part", "launch", "launch_app", "open", "close", "quit", 
 MATERIAL_ORDER = ("al7075", "ti64", "cfrp", "steel4340")
 SNAP_STEPS = (0.5, 1.0, 5.0, 10.0)
 IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".bmp")
-REF_DIR = Path.home() / "Documents" / "Vortis" / "Inventor" / "refs"
+from core.user_dirs import folder as _user_folder
+
+REF_DIR = _user_folder("documents") / "Vortis" / "Inventor" / "refs"
 MAX_CHAMBERS = 6
 MAX_ROUNDS = 6
 
@@ -247,7 +249,7 @@ def holo(tool: dict) -> str:
 
 def newest_image(dirs=None) -> Optional[Path]:
     home = Path.home()
-    dirs = dirs or (REF_DIR, home / "Pictures", home / "Downloads", home / "Desktop")
+    dirs = dirs or (REF_DIR, _user_folder("pictures"), _user_folder("downloads"), _user_folder("desktop"))
     best = None
     for d in dirs:
         try:

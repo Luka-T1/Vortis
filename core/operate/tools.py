@@ -13,7 +13,9 @@ from core.operate import apps, connectors, linked
 
 MAX_OUT = 8000
 HOME = Path.home()
-ROOTS = [HOME / "Documents", HOME / "Downloads", HOME / "Desktop", HOME / "workplace"]
+from core.user_dirs import folder as _user_folder
+
+ROOTS = [_user_folder("documents"), _user_folder("downloads"), _user_folder("desktop"), HOME / "workplace"]
 
 SAFE_HEAD = {
     "get-childitem", "gci", "ls", "dir", "get-content", "gc", "cat", "type", "select-string",

@@ -82,7 +82,8 @@ def _tv_set() -> bool:
 def evidence(base: Path | None = None, marks_path: Path | None = None) -> dict[str, bool]:
     base = Path(base or BASE)
     marks = _marks(marks_path or base / "first_steps.json")
-    docs = Path.home() / "Documents" / "Vortis"
+    from core.user_dirs import folder
+    docs = folder("documents") / "Vortis"
     probes = {
         "talk": lambda: (base / "recall.db").exists(),
         "routine": lambda: _routine_made(base),

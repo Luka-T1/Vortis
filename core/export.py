@@ -30,18 +30,8 @@ def fmt_of(name: str) -> str:
 
 
 def documents_dir() -> Path:
-    base = Path.home() / "Documents"
-    if sys.platform == "win32":
-        try:
-            import ctypes
-            from ctypes import wintypes
-
-            buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
-            if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:
-                base = Path(buf.value)
-        except Exception:
-            pass
-    return base / "Vortis"
+    from core.user_dirs import folder
+    return folder("documents") / "Vortis"
 
 
 def slug(text: str) -> str:

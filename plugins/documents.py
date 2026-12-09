@@ -2,8 +2,9 @@ import sys
 from pathlib import Path
 
 from core import lifecycle
+from core.user_dirs import folder as _user_folder
 
-OUT = Path.home() / "Documents" / "Vortis"
+OUT = _user_folder("documents") / "Vortis"
 REPO = Path(__file__).resolve().parent.parent
 
 PLUGIN = {

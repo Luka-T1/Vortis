@@ -196,7 +196,8 @@ def _summarize_with_gemini(transcript: str, video_url: str) -> str:
 def _save_summary(content: str, video_url: str) -> str:
     ts       = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"youtube_summary_{ts}.txt"
-    desktop  = Path.home() / "Desktop"
+    from core.user_dirs import folder
+    desktop  = folder("desktop")
     desktop.mkdir(parents=True, exist_ok=True)
     filepath = desktop / filename
 

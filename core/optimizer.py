@@ -202,6 +202,7 @@ def check_fast(s: Sampler, now: float) -> list[Finding]:
 def check_slow(now: float, ps=None, home: Path | None = None) -> list[Finding]:
     if ps is None:
         import psutil as ps
+    given = home is not None
     home = home or Path.home()
     out = []
     root = os.environ.get("SystemDrive", "C:") + "\\" if sys.platform == "win32" else "/"
@@ -225,7 +226,8 @@ def check_slow(now: float, ps=None, home: Path | None = None) -> list[Finding]:
                            ["Settings, System, Storage, Temporary files, then remove them.",
                             "Or run cleanmgr and tick Temporary files."], 1, "disk",
                            {"temp_gb": round(size, 2), "files": count}))
-    dl = home / "Downloads"
+    from core.user_dirs import folder
+    dl = home / "Downloads" if given else folder("downloads")
     if dl.is_dir():
         inst, n = 0.0, 0
         try:
