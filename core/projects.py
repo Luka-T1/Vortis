@@ -40,7 +40,8 @@ class Param:
 
 def roots() -> list[Path]:
     home = Path.home()
-    found = [home / "workplace", home / "source" / "repos", home / "Documents", home / "Desktop",
+    from core.user_dirs import folder
+    found = [home / "workplace", home / "source" / "repos", folder("documents"), folder("desktop"),
              home / "projects", home / "dev", home / "code"]
     extra = os.environ.get("VORTIS_PROJECT_ROOTS", "")
     found += [Path(p).expanduser() for p in extra.split(os.pathsep) if p.strip()]

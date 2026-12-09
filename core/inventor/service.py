@@ -11,7 +11,9 @@ from core.copilot import copilot
 from core.inventor import mesh, ops, plan, sizes
 from core.inventor.com import ComWorker, InventorUnavailable
 
-EXPORT_DIR = Path.home() / "Documents" / "Vortis" / "Inventor"
+from core.user_dirs import folder as _user_folder
+
+EXPORT_DIR = _user_folder("documents") / "Vortis" / "Inventor"
 SHAPES = {"box": "rectangle", "rectangle": "rectangle", "cylinder": "circle", "circle": "circle",
           "polygon": "polygon", "slot": "slot"}
 MODELING = {"new_part", "pull", "resize", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",

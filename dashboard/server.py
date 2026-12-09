@@ -57,9 +57,14 @@ MAX_UPLOAD_MB = 500
 
 def _make_uploads_dir() -> Path:
     """Return (and create) the cross-platform uploads folder."""
+    try:
+        from core.user_dirs import folder as _user_folder
+    except Exception:
+        def _user_folder(name):
+            return Path.home() / name.capitalize()
     for candidate in [
-        Path.home() / "Downloads" / "JARVIS Uploads",
-        Path.home() / "Documents" / "JARVIS Uploads",
+        _user_folder("downloads") / "JARVIS Uploads",
+        _user_folder("documents") / "JARVIS Uploads",
         BASE_DIR / "uploads",
     ]:
         try:

@@ -67,7 +67,8 @@ _SAFE_SCREENSHOT_ROOTS = (
 )
 
 def _safe_screenshot_path(requested: str | None) -> Path:
-    fallback = Path.home() / "Desktop" / "jarvis_screenshot.png"
+    from core.user_dirs import folder
+    fallback = folder("desktop") / "vortis_screenshot.png"
     if not requested:
         return fallback
     try:
