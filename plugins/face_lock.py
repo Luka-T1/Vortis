@@ -61,8 +61,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                     "none": "Nobody is in front of the webcam."}[seen]
         if action == "forget":
             lock.disarm()
-            face_lock.OWNER.unlink(missing_ok=True)
-            return "The stored face is deleted."
+            lock.forget()
+            return "The face template is cleared."
         if action == "status":
             enrolled = "enrolled" if lock.owner() else "not enrolled"
             return f"Face Lock is {'on' if lock.armed else 'off'}; face {enrolled}."

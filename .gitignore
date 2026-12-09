@@ -60,3 +60,9 @@ screenshot.png
 error_message_plain.txt
 kalendar_memory_sync.py
 providers/claude_account/package-lock.json
+
+# Camera and biometric data never belongs in the repository
+*.npy
+*.mp4
+*.avi
+captures/
