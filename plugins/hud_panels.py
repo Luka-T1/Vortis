@@ -7,7 +7,7 @@ PLUGIN = {
         "Use action close for 'close', 'close the logger', 'close it', 'hide everything' (panel empty closes "
         "everything; with nothing open it leaves the holo desk). Use holo_on for 'holo mode', "
         "'holo desk', 'turn on holo' and holo_off for 'leave holo mode'. The dock is the row of "
-        "circles at the bottom of the holo desk: dock_add for 'put Google on the bar' or 'add Inventor "
+        "circles at the bottom of the holo desk (not the radial main menu, which is the main_menu tool): dock_add for 'put Google on the bar' or 'add Inventor "
         "to the dock' (give label plus url for a website or app for an allowed app or panel for a panel), "
         "dock_remove to take one off, dock_open for 'open Google' when Google is on the dock, "
         "dock_list to say what is on it, dock_reset to restore the defaults. "
