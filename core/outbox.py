@@ -6,7 +6,7 @@ import re
 import threading
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -58,6 +58,7 @@ class Draft:
     text: str
     subject: str = ""
     origin: str = "user"
+    created: float = field(default_factory=time.time)
 
 
 _pending: Optional[Draft] = None
