@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import time
+from datetime import datetime
 from pathlib import Path
 
 from core import profile
@@ -70,6 +71,10 @@ def _prompt(language: str, drafts: bool) -> str:
     extras = _extras()
     if extras:
         parts.append("Add a short heading Personal with these facts, as given:\n" + extras)
+    sections = _sections()
+    if sections:
+        parts.append("Add each of the following as its own short heading with the facts as given, "
+                     "one or two spoken-friendly sentences, nothing invented:\n" + sections)
     return "\n\n".join(parts)
 
 
@@ -87,6 +92,53 @@ def _extras() -> str:
     if line:
         lines.append("- " + line)
     return "\n".join(lines)
+
+
+def _agenda_section() -> str:
+    try:
+        from core import agenda
+
+        entry = agenda.load()
+        if entry is None:
+            return ""
+        lines = []
+        for event in entry["events"]:
+            start = datetime.fromisoformat(event["start"]).strftime("%H:%M")
+            lines.append(f"{start} {event['title']}")
+        todo = entry["todoist_due"]
+        late = sum(1 for t in todo if t["overdue"])
+        if todo:
+            lines.append(f"Todoist: {len(todo)} due, {late} overdue")
+        return "Agenda: " + ("; ".join(lines) if lines else "nothing scheduled")
+    except Exception:
+        return ""
+
+
+def _reply_section() -> str:
+    try:
+        from core import attention
+
+        now = datetime.now().astimezone()
+        items = attention.gather(now)
+        if not items:
+            return "Needs your reply: nothing"
+        top = "; ".join(f"{i['title']} ({attention.age(i['when'], now)})" for i in items[:3])
+        return f"Needs your reply: {len(items)} waiting, oldest first: {top}"
+    except Exception:
+        return ""
+
+
+def _status_section() -> str:
+    try:
+        from core import duet_selftest
+
+        return "Integrations: " + duet_selftest.status_line()
+    except Exception:
+        return ""
+
+
+def _sections() -> str:
+    return "\n".join("- " + s for s in (_agenda_section(), _reply_section(), _status_section()) if s)
 
 
 def _duet_line() -> str:

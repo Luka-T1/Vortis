@@ -116,3 +116,22 @@ def check(now: datetime | None = None) -> str | None:
         problems.append("inbox poller is not running")
     _fail(data, problems, moment)
     return "failed"
+
+
+def status_line() -> str:
+    data = _load()
+    status = data.get("status")
+    started = duet_bridge.aware(data.get("started"))
+    when = f" ({started.astimezone().strftime('%d.%m. %H:%M')})" if started else ""
+    if status == "ok":
+        result = f"last Duet self-test passed{when}"
+    elif status == "failed":
+        result = f"last Duet self-test FAILED{when}: " + "; ".join(data.get("problems") or ["unknown"])
+    elif status == "pending":
+        result = f"Duet self-test is waiting for an answer{when}"
+    elif status in ("stale", "invalid"):
+        result = f"last Duet self-test did not complete{when}"
+    else:
+        result = "no Duet self-test has run yet"
+    poller = "inbox poller running" if duet_bridge.poller_alive() else "inbox poller NOT running"
+    return f"{result}; {poller}"
