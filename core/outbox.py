@@ -329,6 +329,12 @@ def _deliver(draft: Draft) -> str:
                                     platform=draft.platform, to=draft.to)
         if result.startswith((f"status={outcome.DONE} ", f"status={outcome.UNVERIFIED} ")):
             record_send(draft.platform)
+            try:
+                from core import notify_cache
+
+                notify_cache.mark_answered(draft.to)
+            except Exception:
+                pass
     if outcome.is_problem(result):
         _say("Tell the user, in one or two short sentences in Serbian (ekavian), "
              "exactly what this says happened, and if the message was not sent "

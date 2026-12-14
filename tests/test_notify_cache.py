@@ -1,0 +1,133 @@
+import json
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from core import notify_cache as nc
+
+NOW = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)
+
+
+def raw(app_id="WhatsApp", name="WhatsApp", title="Marko", body="gde si", minutes=5, nid="1"):
+    return {"id": nid, "app_id": app_id, "app_name": name, "title": title, "body": body,
+            "time": NOW - timedelta(minutes=minutes)}
+
+
+@pytest.fixture(autouse=True)
+def cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(nc, "CACHE", tmp_path / "notify_cache.jsonl")
+    monkeypatch.setattr(nc, "available", lambda: True)
+    monkeypatch.setattr(nc, "_access", lambda: "allowed")
+    nc._spoken.clear()
+    nc.bind(None)
+    yield
+
+
+def feed(monkeypatch, items):
+    monkeypatch.setattr(nc, "_raw", lambda: items)
+
+
+def test_access_denied_returns_settings_path(monkeypatch):
+    monkeypatch.setattr(nc, "_access", lambda: "denied")
+    feed(monkeypatch, [raw()])
+    result = nc.poll(NOW, 0)
+    assert "Privatnost i bezbednost > Obaveštenja" in result
+    assert not nc.CACHE.exists()
+
+
+def test_access_error_is_unavailable(monkeypatch):
+    def boom():
+        raise OSError("no identity")
+
+    monkeypatch.setattr(nc, "_access", boom)
+    assert nc.poll(NOW, 0) == nc.UNAVAILABLE
+
+
+def test_non_target_apps_ignored(monkeypatch):
+    feed(monkeypatch, [raw("Slack", "Slack"), raw("Microsoft.Teams", "Teams", nid="2"),
+                       raw("chrome", "Google Chrome", "News", "Breaking story", nid="3")])
+    assert nc.poll(NOW, 0) == "ok:0"
+    assert nc.load(NOW) == []
+
+
+def test_browser_only_instagram_and_linkedin(monkeypatch):
+    feed(monkeypatch, [raw("chrome", "Google Chrome", "www.instagram.com", "ana sent you a message", nid="a"),
+                       raw("msedge", "Microsoft Edge", "LinkedIn", "Ivan messaged you", nid="b"),
+                       raw("chrome", "Google Chrome", "shop.example", "sale", nid="c")])
+    nc.poll(NOW, 0)
+    apps = sorted(i["app"] for i in nc.load(NOW))
+    assert apps == ["instagram", "linkedin"]
+
+
+def test_text_truncated_and_stored_locally_only(monkeypatch):
+    feed(monkeypatch, [raw(body="x" * 300)])
+    nc.poll(NOW, 0)
+    item = nc.load(NOW)[0]
+    assert len(item["text"]) == 80
+    assert set(item) >= {"app", "who", "text", "time"}
+
+
+def test_purge_older_than_24h_on_write_and_read(monkeypatch):
+    old = {"key": "old", "app": "whatsapp", "who": "A", "text": "t", "kind": "dm",
+           "time": (NOW - timedelta(hours=25)).isoformat()}
+    keep = {"key": "keep", "app": "whatsapp", "who": "B", "text": "t", "kind": "dm",
+            "time": (NOW - timedelta(hours=23)).isoformat()}
+    nc.CACHE.write_text("\n".join(json.dumps(i) for i in (old, keep)) + "\n", encoding="utf-8")
+    assert [i["key"] for i in nc.load(NOW)] == ["keep"]
+    assert "old" not in nc.CACHE.read_text(encoding="utf-8")
+    nc.CACHE.write_text(json.dumps(old) + "\n", encoding="utf-8")
+    feed(monkeypatch, [raw(nid="n")])
+    nc.poll(NOW, 0)
+    keys = [i["key"] for i in nc.load(NOW)]
+    assert "old" not in keys and len(keys) == 1
+
+
+def test_old_notifications_not_cached(monkeypatch):
+    feed(monkeypatch, [raw(minutes=60 * 30)])
+    nc.poll(NOW, 0)
+    assert nc.load(NOW) == []
+
+
+def test_kind_heuristic(monkeypatch):
+    feed(monkeypatch, [raw(title="Marko", body="gde si", nid="1"),
+                       raw(title="Fakultet", body="Petar: ispit sutra", nid="2"),
+                       raw(title="Shop", body="Velika akcija 50% popust", nid="3"),
+                       raw("chrome", "Chrome", "instagram.com", "ana started following you", nid="4")])
+    nc.poll(NOW, 0)
+    kinds = {i["key"].split("|")[-1]: i["kind"] for i in nc.load(NOW)}
+    assert kinds == {"1": "dm", "2": "group", "3": "promo", "4": "other"}
+
+
+def test_important_announced_and_rate_limited(monkeypatch):
+    lines = []
+    nc.bind(lambda text, speak: lines.append((text, speak)))
+    feed(monkeypatch, [raw(nid="1"), raw(title="Jovan", body="javi se", nid="2")])
+    nc.poll(NOW, 1000.0)
+    assert [s for _, s in lines] == [True, False]
+    assert "Marko" in lines[0][0]
+    feed(monkeypatch, [raw(title="Ana", body="ej", nid="3")])
+    nc.poll(NOW, 1000.0 + nc.SPEAK_GAP + 1)
+    assert lines[-1][1] is True
+
+
+def test_group_and_promo_not_announced(monkeypatch):
+    lines = []
+    nc.bind(lambda text, speak: lines.append(text))
+    feed(monkeypatch, [raw(title="Grupa", body="Petar: ispit", nid="1"), raw(title="X", body="akcija", nid="2")])
+    nc.poll(NOW, 0)
+    assert lines == []
+
+
+def test_duplicates_not_stored_twice(monkeypatch):
+    feed(monkeypatch, [raw()])
+    nc.poll(NOW, 0)
+    nc.poll(NOW, 1)
+    assert len(nc.load(NOW)) == 1
+
+
+def test_mark_answered(monkeypatch):
+    feed(monkeypatch, [raw(title="Marko Marković")])
+    nc.poll(NOW, 0)
+    assert len(nc.unanswered(NOW)) == 1
+    assert nc.mark_answered("marko", NOW) == 1
+    assert nc.unanswered(NOW) == []

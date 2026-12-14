@@ -88,6 +88,15 @@ wmi;        sys_platform == "win32"
 # game_updater (Steam's install dialog).
 pywinauto;  sys_platform == "win32"
 
+# core/notify_cache.py reads Windows toast notifications locally through the
+# UserNotificationListener API. These are the maintained per-namespace
+# projections; winsdk is unmaintained.
+winrt-runtime;                              sys_platform == "win32"
+winrt-Windows.Foundation;                   sys_platform == "win32"
+winrt-Windows.Foundation.Collections;       sys_platform == "win32"
+winrt-Windows.UI.Notifications;             sys_platform == "win32"
+winrt-Windows.UI.Notifications.Management;  sys_platform == "win32"
+
 # ── Documents, media & hardware readouts ──────────────────────────────────────
 # Also try/except-guarded at the point of use. They are declared because a
 # feature that silently does nothing is worse than a slightly longer install.
