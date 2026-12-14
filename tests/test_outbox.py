@@ -4,6 +4,7 @@ import time
 import pytest
 
 from actions import browser_dm, send_message
+from core import duet_context
 from core import confirm, last_utterance, outbox, outcome
 
 
@@ -59,6 +60,7 @@ def gate(tmp_path, monkeypatch):
     confirm.bind(lambda t, d: shown.append((t, d)), lambda: None)
     monkeypatch.setattr(outbox, "RATE_PATH", tmp_path / "rate.json")
     monkeypatch.setattr(outbox, "STYLE_DIR", tmp_path / "style")
+    monkeypatch.setattr(duet_context, "brand_note", lambda: "")
     monkeypatch.setattr(outbox, "pause", lambda lo, hi: None)
     monkeypatch.setattr(outbox, "_pending", None)
     monkeypatch.setattr(outbox, "_report", None)
