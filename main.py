@@ -1292,6 +1292,11 @@ class JarvisLive:
         if name == "morning_brief":
             self._routine_morning_brief(options)
             return
+        if name == "duet_scan":
+            from core import duet_scan
+
+            duet_scan.run()
+            return
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             raise RuntimeError("the assistant is not connected")
