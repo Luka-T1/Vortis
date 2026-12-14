@@ -18,6 +18,7 @@ STYLE_DIR = HOME / "style_samples"
 LIMIT = 10
 GLOBAL_LIMIT = 20
 WINDOW = 3600.0
+SPOKEN_WINDOW = 30.0
 KEY = "outbox"
 STYLE_LIMIT = 1500
 STYLE_SUFFIXES = {".txt", ".md"}
@@ -306,6 +307,11 @@ def answer(text: str) -> str:
         return outcome.failed("send_message", "there is no draft waiting for an "
                               "answer, nothing was sent")
     if kind == "send":
+        if time.time() - draft.created > SPOKEN_WINDOW:
+            return outcome.ask(
+                "send_message", "Nothing was sent: the spoken answer came more than 30 seconds "
+                "after the draft was shown. Only the CONFIRM button on the screen can send it now. "
+                "Do not call this again on your own.", platform=draft.platform, to=draft.to)
         if classify(last_utterance.latest())[0] != "send":
             return outcome.ask(
                 "send_message", "Nothing was sent: the user's own spoken 'pošalji' was "

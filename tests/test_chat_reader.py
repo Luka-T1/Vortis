@@ -89,3 +89,19 @@ def test_first_result_falls_back_to_top_row():
 def test_first_result_ignores_chat_pane_and_search_band():
     items = [row("Marko", 40), {"text": "Marko", "type": "ListItem", "left": 500, "top": 300, "right": 900, "bottom": 340}]
     assert cr.first_result(items, RECT, "Marko") is None
+
+
+def test_delivered_matches_folded_tail():
+    assert cr.delivered(["ok", "Vidimo se u 5, poneću knjigu"], "vidimo se u 5, poneću knjigu")
+    assert not cr.delivered(["ok"], "vidimo se")
+    assert not cr.delivered(["vidimo se"], "")
+
+
+def test_send_refuses_when_header_is_someone_else(monkeypatch):
+    monkeypatch.setattr(cr, "_open_chat", lambda p: object())
+    monkeypatch.setattr(cr, "_collect", lambda w: ([el("Jelena", 400, 20)], RECT))
+    typed = []
+    from actions import send_message as sm
+    monkeypatch.setattr(sm, "_paste_text", typed.append)
+    sent, why = cr.send_message_to("Marko", "zdravo")
+    assert not sent and typed == [] and "Jelena" in why

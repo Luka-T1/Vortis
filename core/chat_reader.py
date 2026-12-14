@@ -124,6 +124,36 @@ def _collect(win) -> tuple[list[dict], tuple[int, int, int, int]]:
     return items, (rect.left, rect.top, rect.right, rect.bottom)
 
 
+def delivered(messages: list[str], text: str) -> bool:
+    probe = fold(text)[:40]
+    return bool(probe) and any(probe in fold(m) for m in messages[-3:])
+
+
+def send_message_to(person: str, text: str) -> tuple[bool, str]:
+    from actions import send_message as sm
+
+    name = " ".join(str(person or "").split())
+    body = str(text or "").strip()
+    if not name or not body:
+        return False, "no recipient or no text was given, nothing was sent"
+    win = _open_chat(name)
+    if win is None:
+        return False, "WhatsApp could not be opened, nothing was sent"
+    ok, header, _messages = analyse(*_collect(win), name)
+    if not ok:
+        seen = f" (open chat: {header})" if header else ""
+        return False, f"the open chat could not be confirmed as {name}'s{seen}, nothing was sent"
+    sm._paste_text(body)
+    time.sleep(0.3)
+    sm.pyautogui.press("enter")
+    time.sleep(1.5)
+    win = _window() or win
+    ok, _header, messages = analyse(*_collect(win), name)
+    if ok and delivered(messages, body):
+        return True, ""
+    return False, "the text was typed but did not appear in the chat, check WhatsApp"
+
+
 def read(person: str) -> str:
     name = " ".join(str(person or "").split())
     if not name:

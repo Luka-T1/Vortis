@@ -362,3 +362,15 @@ def test_global_cap_spans_all_platforms(gate):
     blocked = outbox.propose("linkedin", "Ana", "tekst")
     assert blocked.startswith("status=failed") and "global limit" in blocked
     assert outbox.rate_left("linkedin") == 0
+
+
+def test_spoken_posalji_after_30_seconds_is_refused(gate):
+    outbox.propose("whatsapp", "Marko", "kasnim 10 minuta")
+    outbox.pending().created -= outbox.SPOKEN_WINDOW + 1
+    result = user_says("pošalji")
+    settle()
+    assert result.startswith("status=ask") and "CONFIRM" in result
+    assert gate.sent == []
+    confirm.resolve(True)
+    settle()
+    assert gate.sent == [("Marko", "kasnim 10 minuta", "")]

@@ -204,6 +204,13 @@ def _send_whatsapp(receiver: str, message: str) -> str:
         "is refused, so nothing was sent", platform="WhatsApp", to=receiver)
     try:
         from plugins import _whatsapp_core as wa
+    except ImportError:
+        from core import chat_reader
+
+        sent, failure = chat_reader.send_message_to(receiver, message)
+        if sent:
+            return outcome.done("send_message", platform="WhatsApp", to=receiver, verified=True)
+        return outcome.failed("send_message", failure, platform="WhatsApp", to=receiver)
     except Exception as e:
         print(f"[SendMessage] WhatsApp driver unavailable ({e}).")
         return unavailable
