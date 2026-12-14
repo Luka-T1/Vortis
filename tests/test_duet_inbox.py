@@ -49,3 +49,19 @@ def test_morning_result_needs_today_and_brief_marker(base):
 def test_morning_result_none_when_folder_missing(monkeypatch):
     monkeypatch.delenv("DUET_DIR")
     assert duet.morning_result() is None and duet_inbox.run({}).startswith("Duet has not")
+
+
+def test_brief_extras_include_the_duet_morning_result(base):
+    from plugins import morning_brief
+
+    put(base, "m1.md", {"id": "20261214-0700_jutarnji-pregled", "type": "result", "created": stamp(0),
+                        "speak": "Danas imas rok u 14h."}, "# Jutro\n\nTekst.")
+    assert "Duet's morning report" in morning_brief._extras()
+    assert "Danas imas rok u 14h." in morning_brief._extras()
+
+
+def test_brief_extras_skip_duet_without_a_morning_result(base):
+    from plugins import morning_brief
+
+    put(base, "o.md", {"id": "x", "type": "result", "created": stamp(0)}, "# Obican")
+    assert "Duet" not in morning_brief._extras()

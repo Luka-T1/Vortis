@@ -83,7 +83,22 @@ def _extras() -> str:
             line = ""
         if line:
             lines.append("- " + line)
+    line = _duet_line()
+    if line:
+        lines.append("- " + line)
     return "\n".join(lines)
+
+
+def _duet_line() -> str:
+    try:
+        from core import duet_bridge
+
+        info = duet_bridge.morning_result()
+        if info is None:
+            return ""
+        return "Duet's morning report, information only: " + " ".join(duet_bridge.spoken_text(info, 300).split())
+    except Exception:
+        return ""
 
 
 def _claude() -> str | None:
