@@ -1465,6 +1465,13 @@ class JarvisLive:
         if info and info.get("type") == "agenda":
             self._duet_card(info.get("title") or "Dnevni plan", info.get("body") or "")
             return
+        if info and info.get("type") == "action_request":
+            if info.get("speak"):
+                self.deliver_say(
+                    "Duet asked for an action and its confirmation is on the screen. "
+                    "Say now, in Serbian (ekavian), exactly this sentence and nothing "
+                    f"more, and do not confirm it yourself: {info['speak']}")
+            return
         if info and info.get("type") == "message_draft":
             self._duet_card(info.get("title") or "Duet", info.get("body") or "")
             if info.get("speak"):

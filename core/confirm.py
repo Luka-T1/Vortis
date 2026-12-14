@@ -53,6 +53,7 @@ class _Pending:
     detail:  str
     run:     Callable[[], str]
     at:      float
+    on_cancel: Optional[Callable[[], None]] = None
 
 
 _pending: Optional[_Pending] = None
@@ -79,7 +80,8 @@ def _log(msg: str) -> None:
             pass
 
 
-def request(key: str, title: str, detail: str, run: Callable[[], str]) -> str:
+def request(key: str, title: str, detail: str, run: Callable[[], str],
+            on_cancel: Optional[Callable[[], None]] = None) -> str:
     """Park an irreversible action behind the on-screen gate.
 
     Returns the sentence the tool should hand back to the model — phrased as an
@@ -100,7 +102,7 @@ def request(key: str, title: str, detail: str, run: Callable[[], str]) -> str:
             return (f"Another confirmation is already on screen ({busy.title}). "
                     f"Ask the user to answer that one first; '{title}' was not started.")
         _pending = _Pending(key=key, title=title, detail=detail,
-                            run=run, at=time.monotonic())
+                            run=run, at=time.monotonic(), on_cancel=on_cancel)
 
     try:
         _show_cb(title, detail)
@@ -143,6 +145,9 @@ def resolve(accepted: bool) -> None:
 
     if not accepted:
         _log(f"SYS: Cancelled — {p.title}")
+        if p.on_cancel is not None:
+            threading.Thread(target=_safe(p.on_cancel), daemon=True,
+                             name=f"cancel-{p.key}").start()
         return
 
     def _worker():
@@ -154,6 +159,15 @@ def resolve(accepted: bool) -> None:
 
     threading.Thread(target=_worker, daemon=True,
                      name=f"confirm-{p.key}").start()
+
+
+def _safe(fn: Callable[[], None]) -> Callable[[], None]:
+    def _call():
+        try:
+            fn()
+        except Exception as e:
+            _log(f"ERR: cancel handler failed — {e}")
+    return _call
 
 
 def pending_key() -> str:

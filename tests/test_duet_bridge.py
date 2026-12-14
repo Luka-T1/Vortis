@@ -173,9 +173,20 @@ def test_action_runs_once_and_reports(bridge, tmp_path):
 
 
 def test_action_end_to_end_through_poll(bridge, tmp_path, monkeypatch):
+    from core import confirm
+
+    shown = []
+    monkeypatch.setattr(confirm, "_pending", None)
+    confirm.bind(lambda t, d: shown.append((t, d)), lambda: None)
     monkeypatch.setattr(duet, "_now", lambda: NOW)
     drop(bridge, "20261212-1500_test.md", action_doc())
-    assert duet.poll_once() == 1
+    assert duet.poll_once() == 0
+    assert not (tmp_path / "local" / "probe.txt").exists()
+    confirm.resolve(True)
+    for t in __import__("threading").enumerate():
+        if t.name.startswith("confirm-"):
+            t.join(5)
+    confirm.bind(None, None)
     assert (tmp_path / "local" / "probe.txt").exists()
     result = next((bridge / duet.OUTBOX).glob("*result-*.md"))
     meta, _ = front(result)
@@ -291,9 +302,10 @@ def test_srs_add_uses_the_srs_module(bridge, monkeypatch):
     assert added == [("Q", "A", "general"), ("Q2", "A2", "os")]
 
 
-def test_run_check_runs_whitelisted_pytest_inside_roots(bridge, tmp_path):
-    local = tmp_path / "local"
+def test_run_check_runs_whitelisted_pytest_inside_roots(bridge, tmp_path, monkeypatch):
+    local = tmp_path / "checks"
     local.mkdir()
+    monkeypatch.setenv("DUET_CHECK_ROOTS", str(local))
     (local / "test_ok.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
     out = run_steps(bridge, [{"op": "run_check", "check": "pytest", "path": "test_ok.py"}])
     assert out["status"] == "done" and "pytest passed" in out["proof"][0]

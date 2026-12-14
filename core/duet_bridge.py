@@ -57,6 +57,9 @@ CARD_BODY_LIMIT = 20_000
 PATH_OPS = {"write_file", "replace_text"}
 FORBIDDEN_PARTS = {".git", ".env", ".ssh"}
 ACTION_SECTION = "tacno sta uraditi"
+REPROMPT_SECONDS = 600.0
+GATE_TITLE = "DUET AKCIJA"
+GATE_LINES = 10
 
 Notify = Callable[[str, str], None]
 Sink = Callable[..., None]
@@ -67,6 +70,7 @@ _lock = threading.RLock()
 _pending_log: deque = deque(maxlen=LOG_BUFFER)
 _warned: set = set()
 _bad_files: set = set()
+_gates: dict = {}
 
 
 class DuetUnavailable(Exception):
@@ -457,6 +461,29 @@ def local_roots() -> list[Path]:
     return [r.resolve() for r in roots]
 
 
+def check_roots() -> list[Path]:
+    raw = _read_env_value("DUET_CHECK_ROOTS")
+    if not raw:
+        return []
+    return [Path(p).expanduser().resolve() for p in raw.split(os.pathsep) if p.strip()]
+
+
+def _overlaps(a: Path, b: Path) -> bool:
+    return a == b or a in b.parents or b in a.parents
+
+
+def _guard_checks(plan: list[dict], roots: list[Path]) -> None:
+    written = [step["path"] for step in plan if step["op"] in PATH_OPS]
+    for step in plan:
+        if step["op"] != "run_check":
+            continue
+        target = step["path"]
+        if any(_overlaps(target, root) for root in roots):
+            raise ValueError(f"run_check target is inside a writable folder: {target.name}")
+        if any(_overlaps(target, path) for path in written):
+            raise ValueError(f"run_check target was written by the same action: {target.name}")
+
+
 def _safe_path(raw, roots: list[Path]) -> Path:
     if not isinstance(raw, str) or not raw.strip() or "\x00" in raw:
         raise ValueError("path is missing")
@@ -507,7 +534,10 @@ def _validate_effect(index: int, op: str, step: dict, roots: list[Path]) -> dict
     check = step.get("check")
     if not isinstance(check, str) or check not in CHECK_COMMANDS:
         raise ValueError(f"step {index}: check not allowed: {check}")
-    path = _safe_path(step.get("path"), roots)
+    allowed = check_roots()
+    if not allowed:
+        raise ValueError(f"step {index}: run_check is disabled, DUET_CHECK_ROOTS is not set")
+    path = _safe_path(step.get("path"), allowed)
     if not path.exists():
         raise ValueError(f"step {index}: path does not exist: {path.name}")
     return {"op": op, "check": check, "path": path}
@@ -553,13 +583,14 @@ def validate_steps(steps: list, roots: list[Path]) -> list[dict]:
             if path.read_text(encoding="utf-8").count(old) != 1:
                 raise ValueError(f"step {index}: old text must match exactly once")
             plan.append({"op": op, "path": path, "old": old, "new": new})
+    _guard_checks(plan, roots)
     return plan
 
 
 def _run_check(step: dict) -> str:
     path = step["path"]
     cwd = path if path.is_dir() else path.parent
-    command = list(CHECK_COMMANDS[step["check"]]) + [str(path)]
+    command = list(CHECK_COMMANDS[step["check"]]) + [f"--confcutdir={cwd}", str(path)]
     try:
         done = subprocess.run(command, cwd=str(cwd), capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=CHECK_TIMEOUT, shell=False)
@@ -682,6 +713,108 @@ def report_action(meta: dict, outcome: dict) -> str:
     )
 
 
+def _plain(text, limit: int = 60) -> str:
+    return " ".join("".join(" " if unicodedata.category(c).startswith("C") else c
+                            for c in str(text)).split())[:limit]
+
+
+def describe_plan(plan: list[dict]) -> str:
+    lines = []
+    for index, step in enumerate(plan[:GATE_LINES], 1):
+        op = step["op"]
+        if op in PATH_OPS:
+            target = str(step["path"])
+        elif op == "run_check":
+            target = f"{step['check']} {step['path']}"
+        elif op == "show_card":
+            target = step["title"]
+        elif op == "notify":
+            target = step["text"]
+        else:
+            target = step["front"]
+        lines.append(f"{index}. {op}: {_plain(target, 120)}")
+    if len(plan) > GATE_LINES:
+        lines.append(f"... i još {len(plan) - GATE_LINES}")
+    return "\n".join(lines)
+
+
+def _speak_plan(plan: list[dict]) -> str:
+    ops = ", ".join(dict.fromkeys(step["op"] for step in plan))
+    return f"Ser, Duet traži akciju: {len(plan)} koraka ({ops}). Potvrdite na ekranu."
+
+
+def _finish_gate(meta: dict, outcome: dict, path: Path, done: Path, notify: Notify | None) -> None:
+    item_id = meta.get("id")
+    try:
+        report_action(meta, outcome)
+        log_event("action", f"{item_id} {outcome['status']}: {outcome['reason']}")
+        if notify:
+            notify("high", f"action {item_id}: {outcome['status']}")
+    finally:
+        _move_to_done(path, done)
+        with _lock:
+            _gates.pop(item_id, None)
+
+
+def _run_confirmed(meta: dict, body: str, path: Path, done: Path, notify: Notify | None) -> str:
+    with _lock:
+        gate = _gates.get(meta["id"])
+        if gate is not None:
+            gate["state"] = "running"
+    outcome = run_action(meta, body)
+    _finish_gate(meta, outcome, path, done, notify)
+    return f"{outcome['status']}: {outcome['reason']}"
+
+
+def _declined(meta: dict, path: Path, done: Path, notify: Notify | None) -> None:
+    with _lock:
+        ledger = _ledger()
+        ledger["actions"][meta["id"]] = {"time": _now().isoformat(), "status": "declined"}
+        _save_ledger(ledger)
+    outcome = {"status": "declined", "reason": "the user declined on the screen", "proof": []}
+    _finish_gate(meta, outcome, path, done, notify)
+
+
+def gate_action(meta: dict, body: str, path: Path, done: Path,
+                notify: Notify | None = None) -> dict | None:
+    from core import confirm
+
+    moment = _now()
+    key = f"duet-action:{meta.get('id')}"
+    with _lock:
+        ledger = _ledger()
+        reason = check_action(meta, moment, ledger)
+        if reason:
+            return {"status": "rejected", "reason": reason, "proof": []}
+        item_id = meta["id"]
+        try:
+            plan = validate_steps(extract_steps(body), local_roots())
+        except (ValueError, OSError) as e:
+            ledger["actions"][item_id] = {"time": moment.isoformat(), "status": "blocked"}
+            _save_ledger(ledger)
+            return {"status": "blocked", "reason": str(e), "proof": []}
+        gate = _gates.get(item_id)
+        if gate is not None:
+            if gate["state"] == "running" or confirm.pending_key() == key:
+                return None
+            if time.monotonic() - gate["asked"] < REPROMPT_SECONDS:
+                return None
+        shown = confirm.request(
+            key, GATE_TITLE, f"{item_id}\n{describe_plan(plan)}",
+            lambda: _run_confirmed(meta, body, path, done, notify),
+            on_cancel=lambda: _declined(meta, path, done, notify))
+        if not shown.startswith("[CONFIRMATION_PENDING]"):
+            _warn_once(f"gate-{item_id}", f"action {item_id} is waiting, no confirmation shown")
+            return None
+        _gates[item_id] = {"asked": time.monotonic(), "state": "asked"}
+    log_event("action", f"{item_id} waiting for confirmation")
+    if notify:
+        info = {"type": "action_request", "id": item_id, "title": GATE_TITLE,
+                "body": describe_plan(plan), "priority": "high", "speak": _speak_plan(plan)}
+        _call_notify(notify, "high", f"{GATE_TITLE}: {item_id}", info)
+    return None
+
+
 def handle_draft(meta: dict, body: str) -> dict | None:
     from core import outbox
 
@@ -770,7 +903,9 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
         if notify:
             _call_notify(notify, "low", info["title"], info)
     elif kind == "action":
-        outcome = run_action(meta, body)
+        outcome = gate_action(meta, body, path, done, notify)
+        if outcome is None:
+            return False
         report_action(meta, outcome)
         log_event("action", f"{meta.get('id')} {outcome['status']}: {outcome['reason']}")
         if notify:
