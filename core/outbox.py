@@ -16,6 +16,7 @@ HOME = Path.home() / ".vortis"
 RATE_PATH = HOME / "outbox_rate.json"
 STYLE_DIR = HOME / "style_samples"
 LIMIT = 10
+GLOBAL_LIMIT = 20
 WINDOW = 3600.0
 KEY = "outbox"
 STYLE_LIMIT = 1500
@@ -121,28 +122,61 @@ def is_bulk(to) -> bool:
     return len([p for p in BULK_SPLIT.split(text) if p.strip()]) > 1
 
 
-def _load_rate() -> dict:
+def _read_rate() -> tuple[dict, bool]:
     try:
-        data = json.loads(RATE_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+        raw = RATE_PATH.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}, True
+    except OSError:
+        return {}, False
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}, False
+    return (data, True) if isinstance(data, dict) else ({}, False)
+
+
+def _load_rate() -> dict:
+    return _read_rate()[0]
 
 
 def _recent(platform: str, now: float) -> list[float]:
     stamps = _load_rate().get(platform, [])
+    if not isinstance(stamps, list):
+        return []
     return [t for t in stamps if isinstance(t, (int, float)) and now - t < WINDOW]
+
+
+def _total_recent(now: float) -> int:
+    return sum(len(_recent(name, now)) for name in _load_rate())
+
+
+def rate_block(platform: str, now: float | None = None) -> str:
+    now = time.time() if now is None else now
+    data, ok = _read_rate()
+    if not ok:
+        return ("Ser, datoteka sa brojačem poslatih poruka je oštećena ili nečitljiva, "
+                "pa iz opreza ne šaljem ništa dok se ne popravi (outbox_rate.json)")
+    if _total_recent(now) >= GLOBAL_LIMIT:
+        return f"the global limit of {GLOBAL_LIMIT} messages per hour across all apps is used up"
+    if len(_recent(platform, now)) >= LIMIT:
+        return f"the limit of {LIMIT} messages per hour on {label(platform)} is used up"
+    return ""
 
 
 def rate_left(platform: str, now: float | None = None) -> int:
     now = time.time() if now is None else now
-    return max(0, LIMIT - len(_recent(platform, now)))
+    if rate_block(platform, now):
+        return 0
+    return max(0, min(LIMIT - len(_recent(platform, now)), GLOBAL_LIMIT - _total_recent(now)))
 
 
 def record_send(platform: str, now: float | None = None) -> None:
     now = time.time() if now is None else now
     with _lock:
-        data = _load_rate()
+        data, ok = _read_rate()
+        if not ok:
+            return
         data[platform] = _recent(platform, now) + [now]
         try:
             RATE_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -244,11 +278,10 @@ def propose(platform: str, to: str, text: str, subject: str = "",
                               "allowed, bulk sending is refused", to=to)
     if not text:
         return outcome.failed("send_message", "no message text was given", to=to)
-    if rate_left(platform) <= 0:
-        return outcome.failed(
-            "send_message", f"the limit of {LIMIT} messages per hour on "
-            f"{label(platform)} is used up, so no draft was prepared",
-            platform=platform, to=to)
+    blocked = rate_block(platform)
+    if blocked:
+        return outcome.failed("send_message", f"{blocked}, so no draft was prepared",
+                              platform=platform, to=to)
     draft = Draft(platform, to, text, str(subject or "").strip(), origin)
     with _lock:
         if not replace and pending() is not None:
@@ -323,20 +356,18 @@ def _deliver(draft: Draft) -> str:
     if sender is None:
         result = outcome.failed("send_message", f"{label(draft.platform)} is not "
                                 "supported for sending", to=draft.to)
-    elif rate_left(draft.platform) <= 0:
-        result = outcome.failed(
-            "send_message", f"the limit of {LIMIT} messages per hour on "
-            f"{label(draft.platform)} is used up, nothing was sent",
-            platform=draft.platform, to=draft.to)
+    elif rate_block(draft.platform):
+        result = outcome.failed("send_message", f"{rate_block(draft.platform)}, "
+                                "nothing was sent", platform=draft.platform, to=draft.to)
     else:
         step_pause()
+        record_send(draft.platform)
         try:
             result = sender(draft.to, draft.text, draft.subject)
         except Exception as exc:
             result = outcome.failed("send_message", f"it failed: {exc}",
                                     platform=draft.platform, to=draft.to)
         if result.startswith((f"status={outcome.DONE} ", f"status={outcome.UNVERIFIED} ")):
-            record_send(draft.platform)
             try:
                 from core import notify_cache
 

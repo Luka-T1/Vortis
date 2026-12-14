@@ -313,3 +313,50 @@ def test_cancel_still_works_without_a_spoken_utterance(gate):
     outbox.propose("whatsapp", "Marko", "tekst")
     assert "declined" in outbox.answer("ne šalji")
     assert outbox.pending() is None
+
+
+def test_corrupt_rate_file_blocks_sending(gate, tmp_path):
+    (tmp_path / "rate.json").write_text("{not json", encoding="utf-8")
+    blocked = outbox.propose("whatsapp", "Marko", "tekst")
+    assert blocked.startswith("status=failed") and "oštećena" in blocked
+    assert gate.shown == [] and outbox.pending() is None
+
+
+def test_rate_file_that_is_not_an_object_blocks_sending(gate, tmp_path):
+    (tmp_path / "rate.json").write_text("[1, 2]", encoding="utf-8")
+    assert outbox.rate_left("whatsapp") == 0
+    assert outbox.propose("whatsapp", "Marko", "tekst").startswith("status=failed")
+
+
+def test_file_corrupted_after_the_draft_still_blocks_the_send(gate, tmp_path):
+    outbox.propose("whatsapp", "Marko", "tekst")
+    (tmp_path / "rate.json").write_text("garbage", encoding="utf-8")
+    user_says("pošalji")
+    settle()
+    assert gate.sent == []
+
+
+def test_missing_rate_file_is_a_fresh_start(gate):
+    assert outbox.propose("whatsapp", "Marko", "tekst").startswith("status=ask")
+
+
+def test_failed_attempts_count_toward_the_limit(gate, monkeypatch):
+    def broken(to, text, subject=""):
+        raise RuntimeError("nema mreže")
+
+    monkeypatch.setattr(outbox, "_senders", {"whatsapp": broken})
+    for i in range(outbox.LIMIT):
+        outbox.propose("whatsapp", "Marko", f"poruka {i}")
+        user_says("pošalji")
+        settle()
+    assert outbox.rate_left("whatsapp") == 0
+    assert outbox.propose("whatsapp", "Marko", "još jedna").startswith("status=failed")
+
+
+def test_global_cap_spans_all_platforms(gate):
+    for name in ("whatsapp", "instagram"):
+        for _ in range(outbox.LIMIT):
+            outbox.record_send(name)
+    blocked = outbox.propose("linkedin", "Ana", "tekst")
+    assert blocked.startswith("status=failed") and "global limit" in blocked
+    assert outbox.rate_left("linkedin") == 0
