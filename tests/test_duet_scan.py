@@ -14,6 +14,7 @@ def bridge(tmp_path, monkeypatch):
     monkeypatch.setattr(duet, "LEDGER", tmp_path / "home" / "duet_ledger.json")
     monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))
     monkeypatch.setattr(duet_scan, "quick_tests", lambda: "- quick tests: passed")
+    monkeypatch.setattr(duet_scan, "github_lines", lambda: ["- github: nothing waiting"])
     return base
 
 
@@ -40,3 +41,7 @@ def test_git_failure_is_reported_not_raised(monkeypatch):
 
     monkeypatch.setattr(duet_scan, "_git", broken)
     assert duet_scan.repo_state()[0].startswith("- git: unavailable")
+
+
+def test_build_includes_github_section():
+    assert "## GitHub waiting" in duet_scan.build()
