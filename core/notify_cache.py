@@ -32,9 +32,21 @@ UNAVAILABLE = "Ser, čitanje Windows obaveštenja trenutno nije dostupno na ovom
 APPS = {
     "whatsapp": ("whatsapp",),
     "linkedin": ("linkedin",),
+    "facebook": ("facebook", "messenger"),
+    "x": ("twitter", "x corp"),
     "browser": ("chrome", "msedge", "microsoft edge", "firefox", "brave", "opera", "vivaldi"),
 }
-SITES = ("instagram", "linkedin")
+SITES = {
+    "instagram": ("instagram",),
+    "linkedin": ("linkedin",),
+    "facebook": ("facebook", "messenger"),
+    "x": ("x.com", "twitter"),
+    "gmail": ("gmail", "mail.google.com"),
+}
+LABELS = {"whatsapp": "WhatsApp", "instagram": "Instagram", "linkedin": "LinkedIn",
+          "facebook": "Facebook", "x": "X", "gmail": "Gmail"}
+REPLY_WORDS = ("replied to you", "replied to your", "mentioned you", "tagged you", "odgovorio",
+               "odgovorila", "spomenuo", "spomenula", "oznacio", "oznacila")
 MESSAGE_WORDS = ("poslao vam je poruku", "poslala vam je poruku", "poslao ti je poruku", "poslala ti je poruku",
                  "nova poruka", "sent you a message", "messaged you", "sent a message", "new message",
                  "direct message", "sent you a direct")
@@ -122,8 +134,8 @@ def _app_of(app_id: str, app_name: str, text: str) -> str:
             continue
         if key == "browser":
             blob = fold(text)
-            for site in SITES:
-                if site in blob:
+            for site, marks in SITES.items():
+                if any(m in blob for m in marks):
                     return site
             return ""
         return key
@@ -137,6 +149,10 @@ def _kind(app: str, title: str, body: str) -> str:
     if app == "whatsapp":
         if GROUP_BODY.match(body.strip()) or re.search(r"\b\d+ (new )?(messages|poruka|poruke)\b", blob):
             return "group"
+        return "dm"
+    if app == "gmail":
+        return "dm"
+    if any(w in blob for w in REPLY_WORDS):
         return "dm"
     if any(w in blob for w in PASSIVE_WORDS):
         return "other"
@@ -245,7 +261,7 @@ def _announce(entry: dict, now_ts: float) -> None:
     speak = _speak_ok(now_ts)
     if speak:
         _spoken.append(now_ts)
-    label = {"whatsapp": "WhatsApp", "instagram": "Instagram", "linkedin": "LinkedIn"}[entry["app"]]
+    label = LABELS.get(entry["app"], entry["app"])
     line = f"Nova poruka, {label}, od {names.display_name(entry['who'])}: {entry['text']}" if entry["who"] else f"Nova poruka, {label}"
     try:
         sink(line, speak)
