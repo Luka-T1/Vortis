@@ -827,14 +827,30 @@ class Poller:
                 poll_once(self.notify)
             except Exception as e:
                 _log(f"poll failed: {e!r}")
+            try:
+                from core import duet_selftest
+
+                duet_selftest.check()
+            except Exception as e:
+                _log(f"self-test check failed: {e!r}")
             self.stop_event.wait(self.interval)
 
 
+_poller: Poller | None = None
+
+
+def poller_alive() -> bool:
+    thread = _poller.thread if _poller else None
+    return bool(thread and thread.is_alive())
+
+
 def start(notify: Notify | None = None, interval: float = POLL_SECONDS) -> Poller | None:
+    global _poller
     if duet_dir() is None:
         return None
     poller = Poller(notify, interval)
     poller.start()
+    _poller = poller
     return poller
 
 

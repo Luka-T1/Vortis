@@ -1299,6 +1299,11 @@ class JarvisLive:
 
             duet_scan.run()
             return
+        if name == "duet_selftest":
+            from core import duet_selftest
+
+            duet_selftest.run()
+            return
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             raise RuntimeError("the assistant is not connected")
