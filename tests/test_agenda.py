@@ -148,3 +148,49 @@ def test_bridge_skips_invalid_agenda(tmp_path, monkeypatch):
     path.write_text("---\ntype: agenda\ndate: nesto\n---\n\nx\n", encoding="utf-8")
     assert duet.process_file(path, base / duet.DONE) is False
     assert path.exists()
+
+
+def tomorrow_at(h, m=0):
+    return datetime(2026, 12, 15, h, m, tzinfo=TZ)
+
+
+MORNING = {"date": "2026-12-15", "todoist_due": [], "events": [
+    {"title": "Rano predavanje", "start": "2026-12-15T07:30:00+00:00", "end": "2026-12-15T09:00:00+00:00"}]}
+
+
+def test_tomorrow_morning_event_remindes_across_midnight(store):
+    agenda.store(MORNING, DAY)
+    assert agenda.tick(at(23, 50)) == 0
+    assert agenda.tick(tomorrow_at(6, 30)) == 1
+    assert "za sat vremena" in store[0][0] and "Rano predavanje" in store[0][0] and "07:30" in store[0][0]
+    assert agenda.tick(tomorrow_at(7, 15)) == 1
+    assert "za 15 minuta" in store[1][0]
+
+
+def test_event_just_after_midnight_reminds_the_evening_before(store):
+    early = {"date": "2026-12-15", "todoist_due": [], "events": [
+        {"title": "Noćna smena", "start": "2026-12-15T00:30:00+00:00", "end": ""}]}
+    agenda.store(early, DAY)
+    assert agenda.tick(at(23, 30)) == 1
+    assert "Noćna smena" in store[0][0]
+    assert agenda.tick(tomorrow_at(0, 15)) == 1
+    assert agenda.tick(at(23, 31)) == 0
+
+
+def test_tomorrow_event_in_todays_entry_still_fires(store):
+    agenda.store({"date": "2026-12-14", "todoist_due": [], "events": [
+        {"title": "Rano", "start": "2026-12-15T00:20:00+00:00", "end": ""}]}, DAY)
+    assert agenda.tick(at(23, 20)) == 1
+
+
+def test_same_event_in_two_entries_fires_once(store):
+    agenda.store(MORNING, DAY)
+    agenda.store({"date": "2026-12-14", "todoist_due": [], "events": MORNING["events"]}, DAY)
+    assert agenda.tick(tomorrow_at(6, 31)) == 1
+    assert agenda.tick(tomorrow_at(6, 32)) == 0
+
+
+def test_tomorrow_entry_has_no_todoist_reminder_today(store):
+    agenda.store({**MORNING, "todoist_due": [{"title": "Zadatak", "due": "2026-12-15", "overdue": False}]}, DAY)
+    assert agenda.tick(at(9, 0)) == 0
+    assert store == []

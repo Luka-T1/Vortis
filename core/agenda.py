@@ -173,12 +173,26 @@ def due_todoist(entry: dict, fired: list[str], now: datetime) -> list[tuple[str,
 
 def tick(now: datetime | None = None) -> int:
     moment = now or datetime.now().astimezone()
+    today = moment.date()
+    days = [today.isoformat(), (today + timedelta(days=1)).isoformat()]
     with _lock:
         data = _read()
-        entry = data["days"].get(moment.date().isoformat())
-        if entry is None:
-            return 0
-        due = due_reminders(entry, data["fired"], moment) + due_todoist(entry, data["fired"], moment)
+        due: list[tuple[str, str, str]] = []
+        seen: set[str] = set()
+        for day in days:
+            entry = data["days"].get(day)
+            if entry is None:
+                continue
+            found = due_reminders(entry, data["fired"], moment)
+            if day == days[0]:
+                found += due_todoist(entry, data["fired"], moment)
+            for key, text, title in found:
+                if "|todoist|" not in key:
+                    identity = key.split("|", 1)[1]
+                    if identity in seen or any(k.split("|", 1)[1:] == [identity] for k in data["fired"]):
+                        continue
+                    seen.add(identity)
+                due.append((key, text, title))
         for key, _, _ in due:
             _claim(data, key)
         if due:
