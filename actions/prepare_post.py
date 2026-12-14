@@ -13,7 +13,14 @@ def prepare_post(
     text = str(params.get("post_text", "")).strip()
     if not platform:
         return outcome.failed("prepare_post", "no platform was given")
-    return browser_dm.prepare_post(platform, text)
+    result = browser_dm.prepare_post(platform, text)
+    try:
+        from core import duet_context
+
+        note = duet_context.brand_note()
+    except Exception:
+        note = ""
+    return f"{result}\n{note}" if note else result
 
 
 TOOL = {

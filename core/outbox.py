@@ -175,11 +175,20 @@ def style_samples(limit: int = STYLE_LIMIT) -> str:
 
 def style_note() -> str:
     samples = style_samples()
-    if not samples:
-        return ""
-    return ("Write the draft in the user's own humanized style, matching these "
-            "samples of how he writes (tone, length, punctuation), never copying "
-            f"them: {samples}")
+    parts = []
+    if samples:
+        parts.append("Write the draft in the user's own humanized style, matching these "
+                     "samples of how he writes (tone, length, punctuation), never copying "
+                     f"them: {samples}")
+    try:
+        from core import duet_context
+
+        brand = duet_context.brand_note()
+    except Exception:
+        brand = ""
+    if brand:
+        parts.append(brand)
+    return "\n".join(parts)
 
 
 def classify(answer: str) -> tuple[str, str]:
@@ -218,6 +227,11 @@ def _card(draft: Draft) -> tuple[str, str]:
     return "SLANJE PORUKE", "\n".join(lines)
 
 
+def _note_suffix() -> str:
+    note = style_note()
+    return "\n" + note if note else ""
+
+
 def propose(platform: str, to: str, text: str, subject: str = "",
             origin: str = "user", replace: bool = True) -> str:
     global _pending
@@ -248,7 +262,7 @@ def propose(platform: str, to: str, text: str, subject: str = "",
         _pending = draft
     return outcome.ask(
         "send_message", question(draft),
-        platform=platform, to=to) + ("\n" + style_note() if style_note() else "")
+        platform=platform, to=to) + _note_suffix()
 
 
 def answer(text: str) -> str:

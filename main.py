@@ -1949,6 +1949,9 @@ class JarvisLive:
         from core import profile as _profile
         if _profile.block():
             parts.append(_profile.block())
+        from core import duet_context as _duet_context
+        if _duet_context.profile_note():
+            parts.append(_duet_context.profile_note())
         if mem_str:
             parts.append(mem_str)
         parts.append(sys_prompt)
