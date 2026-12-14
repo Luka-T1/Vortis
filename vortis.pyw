@@ -43,6 +43,11 @@ def _prewarm() -> None:
 
 
 def run() -> None:
+    if any(a.lower().lstrip("-/") == "duet-ping" for a in sys.argv[1:]):
+        _log_to_file()
+        from core import duet_bridge
+
+        sys.exit(duet_bridge.cli(["duet-ping"]))
     from core.instance import signal_running, wait_until_free
 
     command, background = _args()

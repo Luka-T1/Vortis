@@ -89,6 +89,7 @@ from memory.config_manager     import (
 )
 from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
+from core                      import duet_bridge
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
 from core                      import audio_devices
@@ -757,6 +758,8 @@ class JarvisLive:
         self._tool_jobs: dict = {}
         self._last_reply_at = 0.0
         lifecycle.bind(player=self.ui, say=self.deliver_say, ready=self._delivery_ready)
+        self._duet = duet_bridge.start(
+            notify=lambda priority, text: self.ui.write_log(f"DUET: {text}"))
 
         # Tool access for plugins that ORCHESTRATE other tools rather than doing
         # a job themselves — screen_agent is the first, and the reason this
