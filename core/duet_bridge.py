@@ -188,6 +188,21 @@ def parse_document(text: str) -> tuple[dict, str]:
     return meta, parts[2].strip()
 
 
+def decode_text(data: bytes) -> str:
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = data.decode("utf-16")
+    else:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = data.decode("cp1250")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def read_text(path: Path) -> str:
+    return decode_text(path.read_bytes())
+
+
 def atomic_write(path: Path, text: str) -> None:
     tmp = path.with_name(path.name + ".tmp")
     try:
@@ -385,7 +400,7 @@ def recent_results(limit: int = 3, today_only: bool = False) -> list[dict]:
         try:
             if path.stat().st_size > MAX_FILE_BYTES:
                 continue
-            meta, body = parse_document(path.read_text(encoding="utf-8"))
+            meta, body = parse_document(read_text(path))
             if meta.get("type") not in RESULT_TYPES:
                 continue
             when = aware(meta.get("created")) or datetime.fromtimestamp(path.stat().st_mtime).astimezone()
@@ -866,7 +881,7 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
             raise ValueError("file too large")
-        meta, body = parse_document(path.read_text(encoding="utf-8"))
+        meta, body = parse_document(read_text(path))
         kind = meta.get("type")
         if kind not in TYPES:
             raise ValueError(f"unknown type: {kind}")
