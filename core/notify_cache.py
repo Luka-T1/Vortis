@@ -11,11 +11,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
+from core import names
+
 HOME = Path.home() / ".vortis"
 CACHE = HOME / "notify_cache.jsonl"
 KEEP = timedelta(hours=24)
 TEXT_LIMIT = 80
-WHO_LIMIT = 60
+WHO_LIMIT = 40
 SPEAK_GAP = 180.0
 SPEAK_PER_HOUR = 6
 
@@ -154,7 +156,7 @@ def _entry(raw: dict) -> dict | None:
     return {
         "key": str(raw.get("id") or f"{app}|{title}|{body[:40]}|{when.isoformat()}"),
         "app": app,
-        "who": title[:WHO_LIMIT],
+        "who": names.display_name(title, WHO_LIMIT),
         "text": " ".join(body.split())[:TEXT_LIMIT],
         "time": when.isoformat(),
         "kind": _kind(app, title, body),
@@ -239,7 +241,7 @@ def _announce(entry: dict, now_ts: float) -> None:
     if speak:
         _spoken.append(now_ts)
     label = {"whatsapp": "WhatsApp", "instagram": "Instagram", "linkedin": "LinkedIn"}[entry["app"]]
-    line = f"Nova poruka, {label}, od {entry['who']}: {entry['text']}" if entry["who"] else f"Nova poruka, {label}"
+    line = f"Nova poruka, {label}, od {names.display_name(entry['who'])}: {entry['text']}" if entry["who"] else f"Nova poruka, {label}"
     try:
         sink(line, speak)
     except Exception:
@@ -320,5 +322,5 @@ def summary(limit: int = 10, now: datetime | None = None) -> str:
     for item in items:
         when = datetime.fromisoformat(item["time"]).astimezone().strftime("%H:%M")
         mark = "" if not item.get("answered") else " (odgovoreno)"
-        lines.append(f"{when} {item['app']} {item['who']}: {item['text']}{mark}")
+        lines.append(f"{when} {item['app']} {names.display_name(item['who'])}: {item['text']}{mark}")
     return "\n".join(lines)

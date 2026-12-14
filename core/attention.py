@@ -1,10 +1,25 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
 
-from core import confirm, github_inbox, notify_cache, outbox
+from core import confirm, github_inbox, names, notify_cache, outbox
 
 TOP = 3
+MAX_AGE = timedelta(hours=72)
+CI_TYPES = {"checksuite", "checkrun", "workflowrun", "workflow"}
+CI_SENDER = re.compile(r"github[- ]?actions|\[bot\]|(^|[^a-z])ci([^a-z]|$)|\bbot$", re.I)
+CI_TEXT = re.compile(r"workflow run|check[- ]?(suite|run)|\brun (failed|cancelled|canceled|succeeded)|github actions", re.I)
+
+
+def is_ci(entry: dict) -> bool:
+    if str(entry.get("reason") or "").lower() == "ci_activity" or entry.get("kind") == "CI":
+        return True
+    if str(entry.get("type") or "").lower() in CI_TYPES:
+        return True
+    if CI_SENDER.search(str(entry.get("sender") or entry.get("who") or "")):
+        return True
+    return bool(CI_TEXT.search(str(entry.get("title") or "")))
 
 
 def _aware(value: datetime) -> datetime:
@@ -15,18 +30,23 @@ def gather(now: datetime | None = None) -> list[dict]:
     moment = now or datetime.now().astimezone()
     items: list[dict] = []
     for entry in notify_cache.unanswered(moment):
-        items.append({"source": "poruka", "title": f"{entry['app']}: {entry['who']}",
+        if is_ci(entry):
+            continue
+        items.append({"source": "poruka", "title": f"{entry['app']}: {names.display_name(entry['who'])}",
                       "detail": entry["text"], "when": _aware(datetime.fromisoformat(entry["time"]))})
     for entry in github_inbox.items():
+        if is_ci(entry):
+            continue
         items.append({"source": "github", "title": f"{entry['kind']}: {entry['repo']}",
                       "detail": entry["title"], "when": _aware(entry["when"])})
     draft = outbox.pending()
     if draft is not None:
-        items.append({"source": "nacrt", "title": f"Nacrt za {draft.to} čeka potvrdu",
+        items.append({"source": "nacrt", "title": f"Nacrt za {names.display_name(draft.to)} čeka potvrdu",
                       "detail": draft.text[:80],
                       "when": datetime.fromtimestamp(draft.created, timezone.utc)})
     elif confirm.pending_key():
         items.append({"source": "potvrda", "title": confirm.pending_title(), "detail": "", "when": moment})
+    items = [i for i in items if moment - i["when"] <= MAX_AGE]
     items.sort(key=lambda i: i["when"])
     return items
 

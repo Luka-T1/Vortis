@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from core import confirm, last_utterance, outcome
+from core import confirm, last_utterance, names, outcome
 
 HOME = Path.home() / ".vortis"
 RATE_PATH = HOME / "outbox_rate.json"
@@ -250,12 +250,12 @@ def pending() -> Optional[Draft]:
 
 
 def question(draft: Draft) -> str:
-    return (f"Ser, da li da pošaljem poruku za {draft.to} preko {label(draft.platform)}? "
+    return (f"Ser, da li da pošaljem poruku za {names.display_name(draft.to)} preko {label(draft.platform)}? "
             f"Kaži pošalji, ne šalji ili izmeni.")
 
 
 def _card(draft: Draft) -> tuple[str, str]:
-    lines = [f"Primalac: {draft.to}", f"Aplikacija: {label(draft.platform)}"]
+    lines = [f"Primalac: {names.display_name(draft.to)}", f"Aplikacija: {label(draft.platform)}"]
     if draft.subject:
         lines.append(f"Naslov: {draft.subject}")
     lines.append(f"Tekst: {draft.text}")

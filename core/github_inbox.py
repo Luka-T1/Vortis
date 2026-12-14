@@ -48,7 +48,9 @@ def _notification_items(rows: list) -> list[dict]:
         if blocked(repo, title, subject.get("url"), (row.get("repository") or {}).get("name")):
             continue
         items.append({"kind": REASONS.get(row.get("reason"), "obaveštenje"), "repo": repo, "title": title,
-                      "type": subject.get("type") or "", "when": _when(row.get("updated_at"))})
+                      "type": subject.get("type") or "", "reason": row.get("reason") or "",
+                      "sender": (row.get("subject") or {}).get("sender") or "",
+                      "when": _when(row.get("updated_at"))})
     return items
 
 
