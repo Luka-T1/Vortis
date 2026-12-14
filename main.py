@@ -90,6 +90,7 @@ from memory.config_manager     import (
 from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import duet_bridge
+from core                      import outbox
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
 from core                      import audio_devices
@@ -1425,6 +1426,14 @@ class JarvisLive:
 
     def _on_duet(self, priority: str, text: str, info: dict | None = None) -> None:
         self.ui.write_log(f"DUET: {text}")
+        if info and info.get("type") == "message_draft":
+            self._duet_card(info.get("title") or "Duet", info.get("body") or "")
+            if info.get("speak"):
+                self.deliver_say(
+                    "Duet prepared a message draft and its confirmation card is on the "
+                    "screen. Ask the user now, in Serbian (ekavian), exactly this "
+                    f"question and wait for his answer: {info['speak']}")
+            return
         if not info or info.get("type") != "result":
             return
         title, body = info.get("title") or "Duet", info.get("body") or ""
@@ -3334,6 +3343,7 @@ class JarvisLive:
             log  = self.ui.write_log,
         )
         set_trim_notifier(self.ui.write_log)
+        outbox.bind(self.deliver_say)
 
         # Tell the device picker the exact rates the streams open at, from the
         # constants that actually open them — so it can never list a device that

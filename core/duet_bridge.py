@@ -35,9 +35,10 @@ MAX_WRITE_BYTES = 200_000
 MAX_STEPS = 20
 LOG_BUFFER = 500
 
-TYPES = {"request", "result", "scan", "action", "action_result", "log", "ping"}
+TYPES = {"request", "result", "scan", "action", "action_result", "log", "ping", "message_draft"}
 RESULT_TYPES = {"result", "report"}
 PRIORITIES = {"high", "normal", "low"}
+DRAFT_TEXT_LIMIT = 4000
 ALLOWED_TARGETS = {"local"}
 ALLOWED_OPS = {
     "write_file": {"op", "path", "content", "overwrite"},
@@ -681,6 +682,44 @@ def report_action(meta: dict, outcome: dict) -> str:
     )
 
 
+def handle_draft(meta: dict, body: str) -> dict | None:
+    from core import outbox
+
+    fields = {}
+    for key in ("platform", "to", "subject"):
+        value = meta.get(key)
+        fields[key] = value.strip() if isinstance(value, str) else ""
+    text = meta.get("text") if isinstance(meta.get("text"), str) else body
+    fields["text"] = text.strip()[:DRAFT_TEXT_LIMIT]
+    for key in ("platform", "to", "text"):
+        if not fields[key]:
+            raise ValueError(f"message_draft needs '{key}'")
+    result = outbox.propose(fields["platform"], fields["to"], fields["text"],
+                            fields["subject"], origin="duet", replace=False)
+    if "another draft is already waiting" in result or "interface is not available" in result:
+        return None
+    draft = outbox.pending()
+    if draft is None:
+        return {
+            "type": "message_draft",
+            "id": meta.get("id") if isinstance(meta.get("id"), str) else "",
+            "title": f"Nacrt poruke za {fields['to']} nije prikazan",
+            "body": result,
+            "priority": "high",
+            "speak": "",
+            "result": result,
+        }
+    return {
+        "type": "message_draft",
+        "id": meta.get("id") if isinstance(meta.get("id"), str) else "",
+        "title": f"Nacrt poruke za {fields['to']}",
+        "body": fields["text"],
+        "priority": "high",
+        "speak": outbox.question(draft),
+        "result": result,
+    }
+
+
 def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
@@ -695,7 +734,21 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
             _log(f"skipped {path.name}: {e}")
             log_event("skipped", f"{path.name}: {e}")
         return False
-    if kind == "action":
+    if kind == "message_draft":
+        try:
+            info = handle_draft(meta, body)
+        except ValueError as e:
+            if path.name not in _bad_files:
+                _bad_files.add(path.name)
+                _log(f"skipped {path.name}: {e}")
+                log_event("skipped", f"{path.name}: {e}")
+            return False
+        if info is None:
+            return False
+        log_event("draft", f"{meta.get('id', path.stem)} waiting for confirmation")
+        if notify:
+            _call_notify(notify, "high", info["title"], info)
+    elif kind == "action":
         outcome = run_action(meta, body)
         report_action(meta, outcome)
         log_event("action", f"{meta.get('id')} {outcome['status']}: {outcome['reason']}")
