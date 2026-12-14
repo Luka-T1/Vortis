@@ -47,3 +47,16 @@ def require_ui() -> None:
     reason = ui_reason()
     if reason:
         raise SendBlocked(reason)
+
+
+TEST_FLAG = "VORTIS_SEND_TEST"
+SELF_MARKS = ("(you)", "(ti)", "(vi)", "message yourself", "poruka sebi")
+
+
+def self_chat_only() -> bool:
+    return (os.environ.get(TEST_FLAG) or "").strip() != "0"
+
+
+def is_self_chat(header: str) -> bool:
+    text = " ".join(str(header or "").lower().split())
+    return any(mark in text for mark in SELF_MARKS)

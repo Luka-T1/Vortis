@@ -148,6 +148,8 @@ def send_message_to(person: str, text: str) -> tuple[bool, str]:
     if win is None:
         return False, "WhatsApp could not be opened, nothing was sent"
     ok, header, _messages = analyse(*_collect(win), name)
+    if send_guard.self_chat_only() and not send_guard.is_self_chat(header):
+        return False, f"test mode allows only your own chat with yourself, the open chat is {header or 'unknown'}, nothing was sent"
     if not ok:
         seen = f" (open chat: {header})" if header else ""
         return False, f"the open chat could not be confirmed as {name}'s{seen}, nothing was sent"

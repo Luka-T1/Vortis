@@ -64,14 +64,14 @@ def test_message_draft_creates_a_pending_confirmation_and_sends_nothing(bridge):
     assert (bridge.base / duet.DONE / "20261212-1600_d1.md").exists()
 
 
-def test_a_duet_draft_only_goes_out_after_the_users_pošalji(bridge):
+def test_a_duet_draft_only_goes_out_after_the_users_confirm_click(bridge):
     drop(bridge.base, "20261212-1600_d1.md", draft_meta())
     duet.poll_once()
     outbox.answer("ne šalji")
     assert bridge.sent == []
     drop(bridge.base, "20261212-1601_d2.md", draft_meta(id="d2"))
     duet.poll_once()
-    user_says("pošalji")
+    confirm.resolve(True)
     for t in __import__("threading").enumerate():
         if t.name == f"confirm-{outbox.KEY}":
             t.join(2)

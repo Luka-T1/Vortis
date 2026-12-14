@@ -52,6 +52,10 @@ def user_says(text):
     return outbox.answer(text)
 
 
+def click_confirm():
+    confirm.resolve(True)
+
+
 @pytest.fixture(autouse=True)
 def gate(tmp_path, monkeypatch):
     shown = []
@@ -93,7 +97,10 @@ def test_nothing_is_sent_without_confirmation(gate):
 
 def test_posalji_sends_exactly_once(gate):
     outbox.propose("whatsapp", "Marko", "vidimo se u 5")
-    assert user_says("Pošalji").startswith("status=started")
+    assert "Nothing was sent" in user_says("Pošalji")
+    settle()
+    assert gate.sent == []
+    click_confirm()
     settle()
     assert gate.sent == [("Marko", "vidimo se u 5", "")]
     assert user_says("pošalji").startswith("status=failed")
@@ -128,7 +135,7 @@ def test_izmeni_loops_and_only_the_final_text_goes(gate):
     assert gate.sent == []
     outbox.propose("whatsapp", "Marko", "druga")
     assert len(gate.shown) == 2 and "druga" in gate.shown[-1][1]
-    user_says("pošalji")
+    click_confirm()
     settle()
     assert gate.sent == [("Marko", "druga", "")]
 
@@ -136,7 +143,7 @@ def test_izmeni_loops_and_only_the_final_text_goes(gate):
 def test_rate_limit_blocks_the_eleventh_message_in_an_hour(gate):
     for i in range(outbox.LIMIT):
         assert outbox.propose("whatsapp", "Marko", f"poruka {i}").startswith("status=ask")
-        user_says("pošalji")
+        click_confirm()
         settle()
     assert len(gate.sent) == 10
     blocked = outbox.propose("whatsapp", "Marko", "jedanaesta")
@@ -149,7 +156,7 @@ def test_rate_limit_is_rechecked_at_send_time(gate):
     outbox.propose("whatsapp", "Marko", "tekst")
     for _ in range(outbox.LIMIT):
         outbox.record_send("whatsapp")
-    user_says("pošalji")
+    click_confirm()
     settle()
     assert gate.sent == []
 
@@ -265,7 +272,7 @@ def test_email_opens_the_draft_only_after_confirmation(gate, monkeypatch):
     outbox.propose("mejl", "ana@example.com", "Dobar dan", "Pitanje")
     settle()
     assert opened == []
-    user_says("pošalji")
+    click_confirm()
     settle()
     assert len(opened) == 1 and opened[0].startswith("mailto:ana%40example.com?subject=Pitanje")
 
@@ -309,10 +316,14 @@ def test_a_stale_spoken_posalji_is_ignored(gate, monkeypatch):
     assert gate.sent == []
 
 
-def test_a_fresh_spoken_posalji_sends_once(gate):
+def test_a_fresh_spoken_posalji_never_sends(gate):
     outbox.propose("whatsapp", "Marko", "tekst")
-    last_utterance.record("molim te pošalji", now=time.monotonic() - 5)
-    assert outbox.answer("pošalji").startswith("status=started")
+    last_utterance.record("molim te pošalji", now=time.monotonic() - 1)
+    result = outbox.answer("pošalji")
+    settle()
+    assert "CONFIRM" in result and gate.sent == []
+    assert outbox.pending() is not None
+    click_confirm()
     settle()
     assert gate.sent == [("Marko", "tekst", "")]
 
@@ -340,7 +351,7 @@ def test_rate_file_that_is_not_an_object_blocks_sending(gate, tmp_path):
 def test_file_corrupted_after_the_draft_still_blocks_the_send(gate, tmp_path):
     outbox.propose("whatsapp", "Marko", "tekst")
     (tmp_path / "rate.json").write_text("garbage", encoding="utf-8")
-    user_says("pošalji")
+    click_confirm()
     settle()
     assert gate.sent == []
 
@@ -356,7 +367,7 @@ def test_failed_attempts_count_toward_the_limit(gate, monkeypatch):
     monkeypatch.setattr(outbox, "_senders", {"whatsapp": broken})
     for i in range(outbox.LIMIT):
         outbox.propose("whatsapp", "Marko", f"poruka {i}")
-        user_says("pošalji")
+        click_confirm()
         settle()
     assert outbox.rate_left("whatsapp") == 0
     assert outbox.propose("whatsapp", "Marko", "još jedna").startswith("status=failed")
@@ -369,15 +380,3 @@ def test_global_cap_spans_all_platforms(gate):
     blocked = outbox.propose("linkedin", "Ana", "tekst")
     assert blocked.startswith("status=failed") and "global limit" in blocked
     assert outbox.rate_left("linkedin") == 0
-
-
-def test_spoken_posalji_after_30_seconds_is_refused(gate):
-    outbox.propose("whatsapp", "Marko", "kasnim 10 minuta")
-    outbox.pending().created -= outbox.SPOKEN_WINDOW + 1
-    result = user_says("pošalji")
-    settle()
-    assert result.startswith("status=ask") and "CONFIRM" in result
-    assert gate.sent == []
-    confirm.resolve(True)
-    settle()
-    assert gate.sent == [("Marko", "kasnim 10 minuta", "")]
