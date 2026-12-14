@@ -237,3 +237,18 @@ def test_replace_text_needs_exact_single_match(bridge, tmp_path):
     bad = [{"op": "replace_text", "path": "cfg.txt", "old": "zzz", "new": "q"}]
     meta, body = duet.parse_document(action_doc("h", steps=bad))
     assert duet.run_action(meta, body, now=NOW)["status"] == "blocked"
+
+
+def test_notify_receives_result_info_when_it_accepts_three_arguments(bridge):
+    inbox = bridge / "duet-output"
+    inbox.mkdir()
+    doc = duet.build_document(
+        {"id": "r1", "from": "duet", "type": "result", "priority": "high", "speak": "Gotovo je."},
+        "# Naslov\n\nTelo")
+    (inbox / "r1.md").write_text(doc, encoding="utf-8")
+    old = __import__("time").time() - 100
+    got = []
+    assert duet.poll_once(notify=lambda p, t, i: got.append((p, t, i)), now=old + 200) == 1
+    priority, text, info = got[0]
+    assert priority == "high" and info["title"] == "Naslov" and info["speak"] == "Gotovo je."
+    assert info["body"].endswith("Telo") and info["type"] == "result"

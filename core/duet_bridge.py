@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import re
@@ -318,12 +319,41 @@ def _move_to_done(path: Path, done: Path) -> None:
     os.replace(path, target)
 
 
-def tldr(meta: dict, body: str) -> str:
-    title = ""
+def _heading(body: str) -> str:
     for line in body.splitlines():
         if line.strip():
-            title = line.strip().lstrip("#").strip()
-            break
+            return line.strip().lstrip("#").strip()
+    return ""
+
+
+def result_info(meta: dict, body: str, priority: str) -> dict:
+    title = meta.get("title") if isinstance(meta.get("title"), str) else ""
+    speak = meta.get("speak")
+    return {
+        "type": meta.get("type"),
+        "id": meta.get("id") if isinstance(meta.get("id"), str) else "",
+        "title": (title or _heading(body) or str(meta.get("type", "Duet")))[:120],
+        "body": body,
+        "priority": priority,
+        "speak": speak.strip() if isinstance(speak, str) and speak.strip() else "",
+    }
+
+
+def _call_notify(notify: Notify, priority: str, text: str, info: dict) -> None:
+    try:
+        params = inspect.signature(notify).parameters.values()
+        slots = [p for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+        rich = len(slots) >= 3
+    except (TypeError, ValueError):
+        rich = False
+    if rich:
+        notify(priority, text, info)
+    else:
+        notify(priority, text)
+
+
+def tldr(meta: dict, body: str) -> str:
+    title = _heading(body)
     kind = meta.get("type", "?")
     return f"{kind}: {title}"[:240]
 
@@ -537,7 +567,7 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
         priority = meta.get("priority") if meta.get("priority") in PRIORITIES else "normal"
         log_event("received", f"{kind} {meta.get('id', path.stem)}")
         if notify:
-            notify(priority, tldr(meta, body))
+            _call_notify(notify, priority, tldr(meta, body), result_info(meta, body, priority))
     _move_to_done(path, done)
     _bad_files.discard(path.name)
     return True

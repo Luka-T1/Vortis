@@ -758,8 +758,7 @@ class JarvisLive:
         self._tool_jobs: dict = {}
         self._last_reply_at = 0.0
         lifecycle.bind(player=self.ui, say=self.deliver_say, ready=self._delivery_ready)
-        self._duet = duet_bridge.start(
-            notify=lambda priority, text: self.ui.write_log(f"DUET: {text}"))
+        self._duet = duet_bridge.start(notify=self._on_duet)
 
         # Tool access for plugins that ORCHESTRATE other tools rather than doing
         # a job themselves — screen_agent is the first, and the reason this
@@ -1400,6 +1399,26 @@ class JarvisLive:
                 await asyncio.sleep(6)   # gap between consecutive alerts
         except Exception as e:
             print(f"[Monitor] ⚠️ Background check error: {e}")
+
+    def _on_duet(self, priority: str, text: str, info: dict | None = None) -> None:
+        self.ui.write_log(f"DUET: {text}")
+        if not info or info.get("type") != "result":
+            return
+        title, body = info.get("title") or "Duet", info.get("body") or ""
+        try:
+            from core import reports
+            from gui import web_hud
+
+            reports.remember(f"Duet {title}", body)
+            web_hud.show_doc(title, tag="DUET", html=reports.render(title, body),
+                             text=body[:4000], keep=True)
+        except Exception as e:
+            print(f"[Duet] card skipped: {e}")
+        spoken = info.get("speak") or (title if priority == "high" else "")
+        if info.get("speak") or priority == "high":
+            self.deliver_say(
+                "Duet sent the user a result and it is on the screen. Tell the user now, in "
+                f"Serbian (ekavian), in one or two short sentences: {spoken}")
 
     def plugin_say(self, instruction: str) -> None:
         """
