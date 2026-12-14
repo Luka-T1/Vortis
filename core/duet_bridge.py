@@ -36,6 +36,7 @@ MAX_STEPS = 20
 LOG_BUFFER = 500
 
 TYPES = {"request", "result", "scan", "action", "action_result", "log", "ping"}
+RESULT_TYPES = {"result", "report"}
 PRIORITIES = {"high", "normal", "low"}
 ALLOWED_TARGETS = {"local"}
 ALLOWED_OPS = {
@@ -365,6 +366,54 @@ def _call_notify(notify: Notify, priority: str, text: str, info: dict) -> None:
         notify(priority, text, info)
     else:
         notify(priority, text)
+
+
+def recent_results(limit: int = 3, today_only: bool = False) -> list[dict]:
+    try:
+        done = _folder(DONE)
+        files = list(done.glob("*.md"))
+    except (DuetUnavailable, OSError):
+        return []
+    today = _now().date()
+    items = []
+    for path in files:
+        try:
+            if path.stat().st_size > MAX_FILE_BYTES:
+                continue
+            meta, body = parse_document(path.read_text(encoding="utf-8"))
+            if meta.get("type") not in RESULT_TYPES:
+                continue
+            when = aware(meta.get("created")) or datetime.fromtimestamp(path.stat().st_mtime).astimezone()
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        if today_only and when.astimezone().date() != today:
+            continue
+        priority = meta.get("priority") if meta.get("priority") in PRIORITIES else "normal"
+        info = result_info(meta, body, priority)
+        info["when"] = when
+        info["brief"] = meta.get("brief") is True or "jutarnji" in info["id"].lower()
+        items.append(info)
+    items.sort(key=lambda i: i["when"], reverse=True)
+    return items[:limit]
+
+
+def spoken_text(info: dict, limit: int = 320) -> str:
+    if info.get("speak"):
+        return info["speak"][:limit]
+    try:
+        from core import reports
+
+        text = reports.spoken(info.get("body", ""), limit)
+    except Exception:
+        text = ""
+    return (text or info.get("title", ""))[:limit]
+
+
+def morning_result() -> dict | None:
+    for info in recent_results(limit=20, today_only=True):
+        if info["brief"]:
+            return info
+    return None
 
 
 def tldr(meta: dict, body: str) -> str:
