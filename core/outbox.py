@@ -357,9 +357,14 @@ def _say(text: str) -> None:
 
 
 def _deliver(draft: Draft) -> str:
+    from core import send_guard
+
     clear()
     sender = _senders.get(draft.platform)
-    if sender is None:
+    if send_guard.switch_reason():
+        result = outcome.failed("send_message", send_guard.switch_reason(),
+                                platform=draft.platform, to=draft.to)
+    elif sender is None:
         result = outcome.failed("send_message", f"{label(draft.platform)} is not "
                                 "supported for sending", to=draft.to)
     elif rate_block(draft.platform):

@@ -44,6 +44,9 @@ def _require_pyautogui():
 
 
 def _paste_text(text: str) -> None:
+    from core import send_guard
+
+    send_guard.require_ui()
     _require_pyautogui()
 
     os_name = _get_os()
@@ -140,6 +143,11 @@ def _search_in_app(query: str) -> None:
     time.sleep(1.0)
 
 def _desktop_send(app_name: str, receiver: str, message: str) -> str:
+    from core import send_guard
+
+    reason = send_guard.ui_reason()
+    if reason:
+        return outcome.failed("send_message", reason, platform=app_name, to=receiver)
     if not _open_app(app_name):
         return outcome.failed(
             "send_message", f"{app_name} could not be opened, so nothing was "

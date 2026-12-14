@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from core import confirm, duet_bridge as duet, last_utterance, outbox, outcome
+from core import confirm, duet_bridge as duet, last_utterance, outbox, outcome, send_guard
 
 
 def user_says(text):
@@ -25,6 +25,7 @@ def bridge(tmp_path, monkeypatch):
     monkeypatch.setattr(confirm, "_pending", None)
     monkeypatch.setattr(outbox, "_pending", None)
     monkeypatch.setattr(outbox, "RATE_PATH", tmp_path / "rate.json")
+    monkeypatch.setattr(send_guard, "switch_reason", lambda: "")
     monkeypatch.setattr(outbox, "STYLE_DIR", tmp_path / "style")
     monkeypatch.setattr(outbox, "_senders", {
         "whatsapp": lambda to, text, subject="": sent.append((to, text)) or outcome.done("send_message")})

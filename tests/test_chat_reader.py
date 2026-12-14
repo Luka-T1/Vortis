@@ -50,6 +50,8 @@ def test_matches_requires_all_tokens():
 
 def test_read_refuses_on_verification_failure(monkeypatch):
     monkeypatch.setattr(cr, "_open_chat", lambda p: object())
+    from core import send_guard
+    monkeypatch.setattr(send_guard, "ui_reason", lambda: "")
     monkeypatch.setattr(cr, "_collect", lambda w: (screen("Marija"), RECT))
     out = cr.read("Marko")
     assert "nisam mogao da potvrdim" in out and "Jutros" not in out
@@ -57,6 +59,8 @@ def test_read_refuses_on_verification_failure(monkeypatch):
 
 def test_read_returns_messages(monkeypatch):
     monkeypatch.setattr(cr, "_open_chat", lambda p: object())
+    from core import send_guard
+    monkeypatch.setattr(send_guard, "ui_reason", lambda: "")
     monkeypatch.setattr(cr, "_collect", lambda w: (screen(), RECT))
     out = cr.read("Marko")
     assert "Donesi laptop" in out and "nacrt" in out
@@ -99,6 +103,8 @@ def test_delivered_matches_folded_tail():
 
 def test_send_refuses_when_header_is_someone_else(monkeypatch):
     monkeypatch.setattr(cr, "_open_chat", lambda p: object())
+    from core import send_guard
+    monkeypatch.setattr(send_guard, "ui_reason", lambda: "")
     monkeypatch.setattr(cr, "_collect", lambda w: ([el("Jelena", 400, 20)], RECT))
     typed = []
     from actions import send_message as sm

@@ -83,6 +83,10 @@ def _window():
 
 def _open_chat(person: str):
     from actions import send_message as sm
+    from core import send_guard
+
+    if send_guard.under_test():
+        raise send_guard.SendBlocked("the real WhatsApp window is not used while tests run")
 
     win = _window()
     if win is None:
@@ -131,7 +135,11 @@ def delivered(messages: list[str], text: str) -> bool:
 
 def send_message_to(person: str, text: str) -> tuple[bool, str]:
     from actions import send_message as sm
+    from core import send_guard
 
+    reason = send_guard.ui_reason()
+    if reason:
+        return False, reason
     name = " ".join(str(person or "").split())
     body = str(text or "").strip()
     if not name or not body:
