@@ -131,3 +131,21 @@ def test_mark_answered(monkeypatch):
     assert len(nc.unanswered(NOW)) == 1
     assert nc.mark_answered("marko", NOW) == 1
     assert nc.unanswered(NOW) == []
+
+
+def test_read_failure_is_logged(monkeypatch, caplog):
+    def boom():
+        raise ModuleNotFoundError("winrt.windows.applicationmodel")
+    monkeypatch.setattr(nc, "_raw", boom)
+    with caplog.at_level("ERROR", logger="vortis.notify"):
+        assert nc.poll(NOW, 0.0) == nc.UNAVAILABLE
+    assert "applicationmodel" in caplog.text
+
+
+def test_access_failure_is_logged(monkeypatch, caplog):
+    def boom():
+        raise OSError("listener")
+    monkeypatch.setattr(nc, "_access", boom)
+    with caplog.at_level("ERROR", logger="vortis.notify"):
+        assert nc.check_access() == "unavailable"
+    assert "listener" in caplog.text

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import sys
 import threading
@@ -12,6 +13,8 @@ from pathlib import Path
 from typing import Callable
 
 from core import names
+
+log = logging.getLogger("vortis.notify")
 
 HOME = Path.home() / ".vortis"
 CACHE = HOME / "notify_cache.jsonl"
@@ -208,7 +211,8 @@ def _raw() -> list[dict]:
                 "body": " ".join(texts[1:]),
                 "time": item.creation_time,
             })
-        except Exception:
+        except Exception as exc:
+            log.warning("notification skipped: %s", exc)
             continue
     return found
 
@@ -222,7 +226,8 @@ def check_access() -> str:
         return "unavailable"
     try:
         return _access()
-    except Exception:
+    except Exception as exc:
+        log.error("notification access check failed: %s", exc)
         return "unavailable"
 
 
@@ -258,7 +263,8 @@ def poll(now: datetime | None = None, now_ts: float | None = None) -> str:
         return UNAVAILABLE if status == "unavailable" else DENIED
     try:
         raws = _raw()
-    except Exception:
+    except Exception as exc:
+        log.error("notification read failed: %s", exc)
         return UNAVAILABLE
     with _lock:
         items = _fresh(_read_all(), moment)
