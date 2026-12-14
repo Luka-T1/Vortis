@@ -70,3 +70,22 @@ def test_read_without_window(monkeypatch):
 def test_read_refuses_bulk_and_empty():
     assert "samo sa jednom" in cr.read("Marko i Ana")
     assert "nisam razumeo" in cr.read("  ")
+
+
+def row(text, top, kind="ListItem"):
+    return {"text": text, "type": kind, "left": 10, "top": top, "right": 290, "bottom": top + 60}
+
+
+def test_first_result_prefers_named_row():
+    items = [row("Pretraga", 20, "Edit"), row("Marko Petrovic, gde si", 300), row("Ana", 200)]
+    assert cr.first_result(items, RECT, "Marko") == (150, 330)
+
+
+def test_first_result_falls_back_to_top_row():
+    items = [row("Grupa fakultet", 260), row("Jelena", 180)]
+    assert cr.first_result(items, RECT, "Nikola") == (150, 210)
+
+
+def test_first_result_ignores_chat_pane_and_search_band():
+    items = [row("Marko", 40), {"text": "Marko", "type": "ListItem", "left": 500, "top": 300, "right": 900, "bottom": 340}]
+    assert cr.first_result(items, RECT, "Marko") is None
