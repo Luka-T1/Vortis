@@ -73,6 +73,8 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+from core import latency
+
 if getattr(sys, "frozen", False):
     _BASE = Path(sys.executable).parent
 else:
@@ -786,21 +788,28 @@ def call(contents, tier: str = FAST, config=None,
     for model in tried:
         if key_refused and not model.startswith(PROVIDER_PREFIX):
             continue                     # same key, same answer — a provider does not use it
+        _t_model = time.monotonic()
         try:
             if model == LIVE:
                 reply = _live_call(contents, config, timeout_ms, resolved_key)
                 if reply is not None:
+                    latency.record("model", model, _t_model)
                     return reply
                 raise RuntimeError("the Live turn came back empty")
             if model.startswith(PROVIDER_PREFIX):
-                return _provider_call(model, contents, config, timeout_ms)
+                reply = _provider_call(model, contents, config, timeout_ms)
+                latency.record("model", model, _t_model)
+                return reply
             if cl is None:
                 cl = client(timeout_ms=timeout_ms, key=resolved_key)
             kwargs = {"model": model, "contents": contents}
             if config is not None:
                 kwargs["config"] = config
-            return cl.models.generate_content(**kwargs)
+            reply = cl.models.generate_content(**kwargs)
+            latency.record("model", model, _t_model)
+            return reply
         except Exception as e:
+            latency.record("model", model, _t_model, ok=False)
             msg = str(e)
             if is_key_error(msg) and not model.startswith(PROVIDER_PREFIX):
                 key_refused = True

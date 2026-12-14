@@ -1,11 +1,11 @@
 import json
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
-from core import outcome
+from actions import browser_dm
+from core import outbox, outcome
 from core.lazyimport import LazyModule, installed
 
 # Imported on first USE, not at launch — see core/lazyimport.py. PAUSE is 0.06
@@ -199,21 +199,24 @@ def _send_whatsapp(receiver: str, message: str) -> str:
     refused to send is how a message ends up typed into the wrong
     conversation, which is worse than not sending it.
     """
+    unavailable = outcome.failed(
+        "send_message", "the WhatsApp driver is not available, and typing blind "
+        "is refused, so nothing was sent", platform="WhatsApp", to=receiver)
     try:
         from plugins import _whatsapp_core as wa
     except Exception as e:
-        print(f"[SendMessage] WhatsApp driver unavailable ({e}) — typing blind.")
-        return _desktop_send("WhatsApp", receiver, message)
+        print(f"[SendMessage] WhatsApp driver unavailable ({e}).")
+        return unavailable
 
     try:
         transport, why = wa.get()
     except Exception as e:
-        print(f"[SendMessage] WhatsApp driver failed to start ({e}) — typing blind.")
-        return _desktop_send("WhatsApp", receiver, message)
+        print(f"[SendMessage] WhatsApp driver failed to start ({e}).")
+        return unavailable
 
     if transport is None:
-        print(f"[SendMessage] {why} — typing blind.")
-        return _desktop_send("WhatsApp", receiver, message)
+        print(f"[SendMessage] {why}.")
+        return unavailable
 
     sent, failure = transport.send_message_to(receiver, message)
     if sent:
@@ -234,40 +237,6 @@ def _send_signal(receiver: str, message: str) -> str:
 
 def _send_discord(receiver: str, message: str) -> str:
     return _desktop_send("Discord", receiver, message)
-
-
-def _send_instagram(receiver: str, message: str) -> str:
-    _require_pyautogui()
-
-    if not _open_browser_url("https://www.instagram.com/direct/new/"):
-        return outcome.failed(
-            "send_message", "Instagram could not be opened in the browser, so "
-            "nothing was sent", platform="Instagram", to=receiver)
-
-    _paste_text(receiver)
-    time.sleep(1.5)
-
-    pyautogui.press("down")
-    time.sleep(0.3)
-    pyautogui.press("enter")   
-    time.sleep(0.4)
-
-    for _ in range(4):
-        pyautogui.press("tab")
-        time.sleep(0.15)
-    pyautogui.press("enter")
-    time.sleep(2.0)
-
-    _paste_text(message)
-    time.sleep(0.2)
-    pyautogui.press("enter")
-    time.sleep(0.3)
-
-    return outcome.unverified(
-        "send_message",
-        "the message was typed into Instagram in the browser blind - the page "
-        "was never read back, so it is NOT known to have been sent",
-        platform="Instagram", to=receiver)
 
 
 def _send_messenger(receiver: str, message: str) -> str:
@@ -297,22 +266,34 @@ def _send_messenger(receiver: str, message: str) -> str:
         "was never read back, so it is NOT known to have been sent",
         platform="Messenger", to=receiver)
 
-_PLATFORM_MAP = [
-    ({"whatsapp", "wp", "wapp"},              _send_whatsapp),
-    ({"telegram", "tg"},                      _send_telegram),
-    ({"instagram", "ig", "insta"},            _send_instagram),
-    ({"signal"},                               _send_signal),
-    ({"discord"},                              _send_discord),
-    ({"messenger", "facebook", "fb"},         _send_messenger),
-]
+_DESKTOP = {
+    "whatsapp":  _send_whatsapp,
+    "telegram":  _send_telegram,
+    "signal":    _send_signal,
+    "discord":   _send_discord,
+    "messenger": _send_messenger,
+}
 
 
-def _resolve_platform(platform_str: str):
-    key = platform_str.lower().strip()
-    for keywords, handler in _PLATFORM_MAP:
-        if any(k in key for k in keywords):
-            return handler
-    return lambda r, m: _desktop_send(platform_str.strip().title(), r, m)
+def _desktop_sender(handler):
+    def send(receiver: str, message: str, subject: str = "") -> str:
+        if not _PYAUTOGUI:
+            return outcome.failed(
+                "send_message", "PyAutoGUI is not installed, so the desktop "
+                "cannot be driven - run: pip install pyautogui", to=receiver)
+        return handler(receiver, message)
+    return send
+
+
+def _register() -> None:
+    for name, handler in _DESKTOP.items():
+        outbox.register(name, _desktop_sender(handler))
+    outbox.register("instagram", browser_dm.send_instagram)
+    outbox.register("linkedin", browser_dm.send_linkedin)
+    outbox.register("email", browser_dm.send_email)
+
+
+_register()
 
 
 def send_message(
@@ -322,104 +303,39 @@ def send_message(
     session_memory=None,
 ) -> str:
     params       = parameters or {}
-    receiver     = params.get("receiver", "").strip()
-    message_text = params.get("message_text", "").strip()
-    platform     = params.get("platform", "whatsapp").strip()
+    receiver     = str(params.get("receiver", "")).strip()
+    message_text = str(params.get("message_text", "")).strip()
+    platform     = str(params.get("platform", "whatsapp")).strip()
+    subject      = str(params.get("subject", "")).strip()
 
     if not receiver:
         return outcome.failed("send_message", "no recipient was given")
     if not message_text:
         return outcome.failed("send_message", "no message text was given",
                               to=receiver)
-    if not _PYAUTOGUI:
-        return outcome.failed(
-            "send_message",
-            "PyAutoGUI is not installed, so the desktop cannot be driven - "
-            "run: pip install pyautogui",
-            to=receiver, platform=platform,
-        )
 
-    preview = message_text[:50] + ("…" if len(message_text) > 50 else "")
-    print(f"[SendMessage] 📨 {platform} → {receiver}: {preview}")
     if player:
-        player.write_log(f"[msg] {platform} → {receiver}")   # the message itself IS the news
-
-    threading.Thread(
-        target=_send_and_report,
-        args=(player, platform, receiver, message_text),
-        daemon=True, name="send-message",
-    ).start()
-
-    # Sending opens an application, searches for a person and types — several
-    # seconds during which the old code held the whole conversation still. The
-    # answer goes out now and the result follows, which is the shape
-    # whatsapp_call.py settled on for the same reason.
-    return outcome.started("send_message", platform=platform, to=receiver)
-
-
-def _send_and_report(player, platform: str, receiver: str,
-                     message_text: str) -> None:
-    """Do the sending, then say what actually happened — including when it did
-    not happen, and including when nobody can tell.
-
-    Every path here reports. A tool that says `started` and then goes quiet on
-    failure has only moved the false success one step later, which is the whole
-    thing this rewrite exists to stop.
-    """
-    try:
-        result = _resolve_platform(platform)(receiver, message_text)
-    except Exception as exc:
-        print(f"[SendMessage] {type(exc).__name__}: {exc}")
-        result = outcome.failed("send_message", f"it failed: {exc}",
-                                to=receiver, platform=platform)
-
-    # A prefix test on a fixed vocabulary, not a search for the word "sent".
-    # The old check was `"sent" in text and "not sent" not in text`, which is
-    # one careless rewording away from putting a tick next to a message that
-    # never went.
-    verified = result.startswith(f"status={outcome.DONE} ")
-
-    # The full status line goes to the TERMINAL, where a developer reads it.
-    # The activity log beside the assistant's own sentences is for the
-    # conversation and for things that went wrong — a line reading
-    # `status=done action=send_message verified=true` there is machinery
-    # showing through, and it was reported as exactly that.
-    print(f"[SendMessage] {'✅' if verified else '⚠️'} {result[:160]}")
-    if player and outcome.is_problem(result):
-        player.write_log(f"[msg] could not confirm the message to {receiver} — "
-                         f"see the terminal")
-
-    if verified:
-        # It went, and the user asked for it to go. Announcing a success they
-        # already expect is noise — the log and the panel carry the record.
-        return
-
-    if player and hasattr(player, "request_say"):
-        try:
-            player.request_say(
-                "Tell the user, in one or two short sentences in their own "
-                "language, exactly what this says happened — and if it says "
-                "the message was not sent or not confirmed, say that plainly "
-                "rather than claiming it was sent: " + result
-            )
-        except Exception:
-            pass
+        player.write_log(f"[msg] draft for {receiver} on {platform}")
+        if hasattr(player, "request_say"):
+            outbox.bind(player.request_say)
+    return outbox.propose(platform, receiver, message_text, subject)
 
 
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "send_message",
     "description": (
-        "Sends a text message via WhatsApp, Telegram, or another messaging "
-        "platform. Write 'message_text' in the USER'S OWN LANGUAGE, exactly "
-        "what they asked to be said. "
-        "This tool answers immediately and sends in the background. On "
-        "status=started say only that you are sending it, never that it is "
-        "sent. The result follows separately: status=done means it was "
-        "confirmed delivered to the conversation, status=unverified means the "
-        "keystrokes went out and NOBODY can confirm it arrived - say exactly "
-        "that - and status=failed means it did not go. Never tell the user a "
-        "message was sent unless the result said status=done."
+        "Prepares a message for ONE recipient on WhatsApp, Instagram, LinkedIn, "
+        "Telegram, Signal, Discord, Messenger or e-mail. It NEVER sends by "
+        "itself: it writes the draft and puts a confirmation card with the "
+        "recipient, the app and the text on the screen. Write 'message_text' "
+        "in the USER'S OWN LANGUAGE and in his own humanized style, exactly "
+        "what he asked to be said; for e-mail give 'subject' too. After the "
+        "call, ask the user the short question from the result out loud, then "
+        "pass his exact words to message_decision. Calling this tool again "
+        "for the same recipient replaces the draft, which is how an edit is "
+        "done. Never tell the user a message was sent unless a later result "
+        "said status=done."
     ),
     "tier": "core",
     "parameters": {
@@ -435,7 +351,11 @@ TOOL = {
             },
             "platform": {
                 "type": "STRING",
-                "description": "Platform: WhatsApp, Telegram, etc."
+                "description": "Platform: WhatsApp, Instagram, LinkedIn, Telegram, e-mail, etc."
+            },
+            "subject": {
+                "type": "STRING",
+                "description": "E-mail subject, only for e-mail"
             }
         },
         "required": [

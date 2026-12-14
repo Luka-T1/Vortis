@@ -75,6 +75,16 @@ def attach(host, log=print):
                         trigger={"type": "time", "rule": {"type": "weekly", "time": "08:00",
                                                           "days": [1, 2, 3, 4, 5, 6, 7]}},
                         system=True, quiet=True, options={"language": "English", "drafts": True})
+            if eng.find_builtin("duet_scan") is None:
+                eng.add(name="Duet scan", kind="builtin", builtin="duet_scan",
+                        trigger={"type": "time", "rule": {"type": "weekly", "time": "20:30",
+                                                          "days": [1, 2, 3, 4, 5, 6, 7]}},
+                        system=True, quiet=True)
+            if eng.find_builtin("duet_selftest") is None:
+                eng.add(name="Duet self-test", kind="builtin", builtin="duet_selftest",
+                        trigger={"type": "time", "rule": {"type": "weekly", "time": "08:45",
+                                                          "days": [1, 2, 3, 4, 5, 6, 7]}},
+                        system=True, quiet=True)
             eng.start()
             _engine = eng
             try:
