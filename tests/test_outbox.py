@@ -241,8 +241,14 @@ def test_whatsapp_never_types_blind_without_the_driver(gate, monkeypatch):
     monkeypatch.setitem(sys.modules, "plugins._whatsapp_core", None)
     blind = []
     monkeypatch.setattr(send_message, "_desktop_send", lambda *a: blind.append(a) or "x")
+    from core import chat_reader
+    checked = []
+    monkeypatch.setattr(chat_reader, "send_message_to",
+                        lambda to, text: checked.append(to) or (False, "chat not confirmed"))
     assert send_message._send_whatsapp("Marko", "zdravo").startswith("status=failed")
-    assert blind == []
+    assert blind == [] and checked == ["Marko"]
+    monkeypatch.setattr(chat_reader, "send_message_to", lambda to, text: (True, ""))
+    assert send_message._send_whatsapp("Marko", "zdravo").startswith("status=done")
 
 
 def test_registered_senders_cover_the_gated_platforms(monkeypatch):
