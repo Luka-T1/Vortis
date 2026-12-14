@@ -252,3 +252,75 @@ def test_notify_receives_result_info_when_it_accepts_three_arguments(bridge):
     priority, text, info = got[0]
     assert priority == "high" and info["title"] == "Naslov" and info["speak"] == "Gotovo je."
     assert info["body"].endswith("Telo") and info["type"] == "result"
+
+
+def run_steps(bridge, steps, item_id="20261212-1500_ops"):
+    meta, body = front(drop(bridge, f"{item_id}.md", action_doc(item_id=item_id, steps=steps)))
+    return duet.run_action(meta, body, now=NOW)
+
+
+@pytest.fixture
+def sinks(monkeypatch):
+    seen = {"card": [], "notify": []}
+    monkeypatch.setitem(duet._sinks, "card", lambda t, b: seen["card"].append((t, b)))
+    monkeypatch.setitem(duet._sinks, "notify", lambda t, p: seen["notify"].append((t, p)))
+    return seen
+
+
+def test_show_card_and_notify_reach_their_sinks(bridge, sinks):
+    out = run_steps(bridge, [{"op": "show_card", "title": "Plan", "body": "- a"},
+                             {"op": "notify", "text": "Gotovo", "priority": "high"}])
+    assert out["status"] == "done"
+    assert sinks["card"] == [("Plan", "- a")] and sinks["notify"] == [("Gotovo", "high")]
+
+
+def test_effects_without_sinks_are_skipped_not_failed(bridge, monkeypatch):
+    monkeypatch.setitem(duet._sinks, "card", None)
+    out = run_steps(bridge, [{"op": "show_card", "title": "Plan", "body": "x"}])
+    assert out["status"] == "done" and "skipped" in out["proof"][0]
+
+
+def test_srs_add_uses_the_srs_module(bridge, monkeypatch):
+    from core import srs
+
+    added = []
+    monkeypatch.setattr(srs, "add", lambda f, b, d="general": added.append((f, b, d)) or {"id": "c1", "deck": d})
+    out = run_steps(bridge, [{"op": "srs_add", "front": "Q", "back": "A"},
+                             {"op": "srs_add", "front": "Q2", "back": "A2", "deck": "os"}])
+    assert out["status"] == "done"
+    assert added == [("Q", "A", "general"), ("Q2", "A2", "os")]
+
+
+def test_run_check_runs_whitelisted_pytest_inside_roots(bridge, tmp_path):
+    local = tmp_path / "local"
+    local.mkdir()
+    (local / "test_ok.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    out = run_steps(bridge, [{"op": "run_check", "check": "pytest", "path": "test_ok.py"}])
+    assert out["status"] == "done" and "pytest passed" in out["proof"][0]
+    (local / "test_bad.py").write_text("def test_bad():\n    assert False\n", encoding="utf-8")
+    out = run_steps(bridge, [{"op": "run_check", "check": "pytest", "path": "test_bad.py"}], "20261212-1501_bad")
+    assert out["status"] == "done" and "pytest failed" in out["proof"][0]
+
+
+@pytest.mark.parametrize("step", [
+    {"op": "show_card", "title": "", "body": "x"},
+    {"op": "show_card", "title": "t"},
+    {"op": "show_card", "title": "t", "body": "x", "html": "<b>"},
+    {"op": "show_card", "title": "t", "body": 5},
+    {"op": "notify", "text": "x", "priority": "urgent"},
+    {"op": "notify", "text": "x" * 501},
+    {"op": "notify", "text": "x", "extra": 1},
+    {"op": "srs_add", "front": "Q"},
+    {"op": "srs_add", "front": "Q", "back": "A", "deck": "d" * 41},
+    {"op": "srs_add", "front": "Q", "back": "A", "path": "x"},
+    {"op": "run_check", "check": "pytest", "path": "../outside"},
+    {"op": "run_check", "check": "pytest", "path": "missing_dir"},
+    {"op": "run_check", "check": "rm -rf /", "path": "."},
+    {"op": "run_check", "check": "pytest", "path": ".", "command": "whoami"},
+    {"op": "run_check", "check": "pytest", "path": "C:/Windows"},
+    {"op": "run_check", "path": "."},
+])
+def test_new_ops_refuse_bad_steps_and_run_nothing(bridge, tmp_path, sinks, step):
+    out = run_steps(bridge, [{"op": "notify", "text": "first"}, step])
+    assert out["status"] == "blocked"
+    assert sinks["notify"] == [] and sinks["card"] == []

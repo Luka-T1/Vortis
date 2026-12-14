@@ -4,6 +4,7 @@ import inspect
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -40,11 +41,25 @@ ALLOWED_TARGETS = {"local"}
 ALLOWED_OPS = {
     "write_file": {"op", "path", "content", "overwrite"},
     "replace_text": {"op", "path", "old", "new"},
+    "show_card": {"op", "title", "body"},
+    "notify": {"op", "text", "priority"},
+    "srs_add": {"op", "front", "back", "deck"},
+    "run_check": {"op", "check", "path"},
 }
+CHECK_COMMANDS = {
+    "pytest": [sys.executable, "-m", "pytest", "-q", "-x", "--no-header", "-p", "no:cacheprovider"],
+}
+CHECK_TIMEOUT = 300
+CHECK_TAIL = 12
+CARD_BODY_LIMIT = 20_000
+PATH_OPS = {"write_file", "replace_text"}
 FORBIDDEN_PARTS = {".git", ".env", ".ssh"}
 ACTION_SECTION = "tacno sta uraditi"
 
 Notify = Callable[[str, str], None]
+Sink = Callable[..., None]
+
+_sinks: dict[str, Sink | None] = {"card": None, "notify": None}
 
 _lock = threading.RLock()
 _pending_log: deque = deque(maxlen=LOG_BUFFER)
@@ -408,6 +423,46 @@ def _safe_path(raw, roots: list[Path]) -> Path:
     return resolved
 
 
+def bind_sinks(card: Sink | None = None, notify: Sink | None = None) -> None:
+    _sinks["card"], _sinks["notify"] = card, notify
+
+
+def _text(index: int, step: dict, key: str, limit: int, required: bool = True) -> str:
+    value = step.get(key)
+    if value is None and not required:
+        return ""
+    if not isinstance(value, str) or "\x00" in value:
+        raise ValueError(f"step {index}: {key} must be text")
+    value = value.strip()
+    if required and not value:
+        raise ValueError(f"step {index}: {key} must not be empty")
+    if len(value) > limit:
+        raise ValueError(f"step {index}: {key} is too long")
+    return value
+
+
+def _validate_effect(index: int, op: str, step: dict, roots: list[Path]) -> dict:
+    if op == "show_card":
+        return {"op": op, "title": _text(index, step, "title", 120),
+                "body": _text(index, step, "body", CARD_BODY_LIMIT)}
+    if op == "notify":
+        priority = step.get("priority", "normal")
+        if priority not in PRIORITIES:
+            raise ValueError(f"step {index}: unknown priority")
+        return {"op": op, "text": _text(index, step, "text", 500), "priority": priority}
+    if op == "srs_add":
+        return {"op": op, "front": _text(index, step, "front", 500),
+                "back": _text(index, step, "back", 2000),
+                "deck": _text(index, step, "deck", 40, required=False) or "general"}
+    check = step.get("check")
+    if not isinstance(check, str) or check not in CHECK_COMMANDS:
+        raise ValueError(f"step {index}: check not allowed: {check}")
+    path = _safe_path(step.get("path"), roots)
+    if not path.exists():
+        raise ValueError(f"step {index}: path does not exist: {path.name}")
+    return {"op": op, "check": check, "path": path}
+
+
 def validate_steps(steps: list, roots: list[Path]) -> list[dict]:
     if len(steps) > MAX_STEPS:
         raise ValueError("too many steps")
@@ -421,6 +476,9 @@ def validate_steps(steps: list, roots: list[Path]) -> list[dict]:
         extra = set(step) - ALLOWED_OPS[op]
         if extra:
             raise ValueError(f"step {index}: unknown fields {sorted(extra)}")
+        if op not in PATH_OPS:
+            plan.append(_validate_effect(index, op, step, roots))
+            continue
         path = _safe_path(step.get("path"), roots)
         if op == "write_file":
             content = step.get("content")
@@ -448,7 +506,45 @@ def validate_steps(steps: list, roots: list[Path]) -> list[dict]:
     return plan
 
 
+def _run_check(step: dict) -> str:
+    path = step["path"]
+    cwd = path if path.is_dir() else path.parent
+    command = list(CHECK_COMMANDS[step["check"]]) + [str(path)]
+    try:
+        done = subprocess.run(command, cwd=str(cwd), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=CHECK_TIMEOUT, shell=False)
+    except subprocess.TimeoutExpired:
+        return f"{step['check']} timed out after {CHECK_TIMEOUT}s"
+    except OSError as e:
+        return f"{step['check']} could not start: {e}"
+    lines = [ln for ln in (done.stdout or "").splitlines() if ln.strip()]
+    tail = " | ".join(lines[-CHECK_TAIL:]) if lines else (done.stderr or "").strip()[-300:]
+    verdict = "passed" if done.returncode == 0 else f"failed (exit {done.returncode})"
+    return f"{step['check']} {verdict}: {tail}"[:1500]
+
+
+def _apply_effect(step: dict) -> str:
+    op = step["op"]
+    if op == "run_check":
+        return _run_check(step)
+    if op == "srs_add":
+        from core import srs
+
+        card = srs.add(step["front"], step["back"], step["deck"])
+        return f"added study card {card['id']} to {card.get('deck', 'general')}"
+    sink = _sinks["card" if op == "show_card" else "notify"]
+    if sink is None:
+        return f"{op} skipped: no display attached"
+    if op == "show_card":
+        sink(step["title"], step["body"])
+        return f"showed card {step['title']}"
+    sink(step["text"], step["priority"])
+    return "notified the user"
+
+
 def _apply(step: dict) -> str:
+    if step["op"] not in PATH_OPS:
+        return _apply_effect(step)
     path = step["path"]
     if step["op"] == "write_file":
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -512,7 +608,7 @@ def run_action(meta: dict, body: str, now: datetime | None = None) -> dict:
         for index, step in enumerate(plan, 1):
             try:
                 proof.append(_apply(step))
-            except OSError as e:
+            except (OSError, ValueError) as e:
                 status = "partial" if proof else "blocked"
                 reason = f"step {index} failed: {e}"
                 break

@@ -758,6 +758,7 @@ class JarvisLive:
         self._tool_jobs: dict = {}
         self._last_reply_at = 0.0
         lifecycle.bind(player=self.ui, say=self.deliver_say, ready=self._delivery_ready)
+        duet_bridge.bind_sinks(card=self._duet_card, notify=self._duet_notice)
         self._duet = duet_bridge.start(notify=self._on_duet)
 
         # Tool access for plugins that ORCHESTRATE other tools rather than doing
@@ -1400,11 +1401,7 @@ class JarvisLive:
         except Exception as e:
             print(f"[Monitor] ⚠️ Background check error: {e}")
 
-    def _on_duet(self, priority: str, text: str, info: dict | None = None) -> None:
-        self.ui.write_log(f"DUET: {text}")
-        if not info or info.get("type") != "result":
-            return
-        title, body = info.get("title") or "Duet", info.get("body") or ""
+    def _duet_card(self, title: str, body: str) -> None:
         try:
             from core import reports
             from gui import web_hud
@@ -1414,6 +1411,19 @@ class JarvisLive:
                              text=body[:4000], keep=True)
         except Exception as e:
             print(f"[Duet] card skipped: {e}")
+
+    def _duet_notice(self, text: str, priority: str) -> None:
+        self.ui.write_log(f"DUET: {text}")
+        if priority == "high":
+            self.deliver_say("Duet has a short notice for the user. Say it now, in Serbian "
+                             f"(ekavian), in one short sentence: {text}")
+
+    def _on_duet(self, priority: str, text: str, info: dict | None = None) -> None:
+        self.ui.write_log(f"DUET: {text}")
+        if not info or info.get("type") != "result":
+            return
+        title, body = info.get("title") or "Duet", info.get("body") or ""
+        self._duet_card(title, body)
         spoken = info.get("speak") or (title if priority == "high" else "")
         if info.get("speak") or priority == "high":
             self.deliver_say(
