@@ -92,21 +92,27 @@ def to_openai(turns: list, system: str) -> list:
 def _ask_gemini(model: str, system: str, turns: list, decls) -> dict:
     from google.genai import types
 
-    from core import gemini
+    from core import gemini, latency
 
     cfg = {"system_instruction": system,
            "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True)}
     if decls:
         cfg["tools"] = [{"function_declarations": decls}]
     client = gemini.client(timeout_ms=40_000)
+    started = time.monotonic()
     try:
-        resp = client.models.generate_content(model=model, contents=to_gemini(turns),
-                                              config=types.GenerateContentConfig(**cfg))
-    except Exception as e:
-        if "signature" not in str(e).lower():
-            raise
-        resp = client.models.generate_content(model=model, contents=to_gemini(turns, signatures=False),
-                                              config=types.GenerateContentConfig(**cfg))
+        try:
+            resp = client.models.generate_content(model=model, contents=to_gemini(turns),
+                                                  config=types.GenerateContentConfig(**cfg))
+        except Exception as e:
+            if "signature" not in str(e).lower():
+                raise
+            resp = client.models.generate_content(model=model, contents=to_gemini(turns, signatures=False),
+                                                  config=types.GenerateContentConfig(**cfg))
+    except Exception:
+        latency.record("model", model, started, ok=False)
+        raise
+    latency.record("model", model, started)
     cand = (resp.candidates or [None])[0]
     text, calls = [], []
     for part in (getattr(getattr(cand, "content", None), "parts", None) or []):
@@ -126,7 +132,7 @@ def _ask_gemini(model: str, system: str, turns: list, decls) -> dict:
 
 
 def _ask_provider(model: str, system: str, turns: list, decls) -> dict:
-    from core import gemini
+    from core import gemini, latency
     from memory.config_manager import get_provider_config
     from providers import registry, schema
 

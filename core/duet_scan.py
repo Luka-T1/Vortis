@@ -68,10 +68,20 @@ def open_tasks() -> str:
     return f"- open background tasks: {count}"
 
 
+def latency_lines() -> list[str]:
+    try:
+        from core import latency
+
+        return latency.summary_lines()
+    except Exception:
+        return ["- latency: unavailable"]
+
+
 def build() -> str:
     lines = ["# Vortis evening scan", "", "Counts and repository state only. No message contents, "
              "no personal data, no secrets.", "", "## Repository", *repo_state(), "", "## Checks",
-             quick_tests(), "", "## Personal load", study_cards(), open_tasks()]
+             quick_tests(), "", "## Personal load", study_cards(), open_tasks(),
+             "", "## Latency today (p50/p95 per tool and model)", *latency_lines()]
     return "\n".join(lines)
 
 

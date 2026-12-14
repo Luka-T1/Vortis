@@ -90,6 +90,7 @@ from memory.config_manager     import (
 from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import duet_bridge
+from core                      import latency as _latency
 from core                      import outbox
 from core                      import undo as undo_stack
 from core                      import confirm as confirm_gate
@@ -2129,6 +2130,7 @@ class JarvisLive:
 
         loop   = asyncio.get_event_loop()
         result = "Done."
+        _tool_ok = True
 
         try:
             if name == "recall_memory":
@@ -2301,12 +2303,15 @@ class JarvisLive:
                     result = f"Unknown tool: {name}"
 
         except Exception as e:
+            _tool_ok = False
             result = f"Tool '{name}' failed: {e}"
             traceback.print_exc()
             self.speak_error(name, e)
 
         if not self.ui.muted:
             self.ui.set_state("LISTENING")
+        _latency.record("tool", name, _t_tool,
+                        ok=_tool_ok and not str(result).startswith(f"Tool '{name}' failed"))
 
         # How long the tool itself took. A long silence after a tool call is
         # either this number or the model's own time before and after it — and
