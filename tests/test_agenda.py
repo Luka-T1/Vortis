@@ -1,0 +1,150 @@
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from core import agenda, duet_bridge as duet
+
+TZ = timezone.utc
+DAY = date(2026, 12, 14)
+
+
+def at(h, m=0):
+    return datetime(2026, 12, 14, h, m, tzinfo=TZ)
+
+
+EVENTS_ONLY = {"date": "2026-12-14", "todoist_due": [], "events": [
+    {"title": "Predavanje", "start": "2026-12-14T09:00:00+00:00", "end": "2026-12-14T10:30:00+00:00"}]}
+META = {"type": "agenda", "date": "2026-12-14",
+        "events": [{"title": "Sastanak sa mentorom", "start": "2026-12-14T11:00:00+00:00", "end": "2026-12-14T12:00:00+00:00"},
+                   {"title": "Predavanje", "start": "2026-12-14T09:00:00+00:00", "end": "2026-12-14T10:30:00+00:00"}],
+        "todoist_due": [{"title": "Predaj izveštaj", "due": "2026-12-13", "overdue": True},
+                        {"title": "Kupi baterije", "due": "2026-12-14", "overdue": False}]}
+
+
+@pytest.fixture(autouse=True)
+def store(tmp_path, monkeypatch):
+    monkeypatch.setattr(agenda, "PATH", tmp_path / "agenda.json")
+    said = []
+    agenda.bind(lambda text, title: said.append((text, title)))
+    yield said
+    agenda.bind(None)
+
+
+def test_parse_sorts_and_normalises():
+    entry = agenda.parse(META)
+    assert [e["title"] for e in entry["events"]] == ["Predavanje", "Sastanak sa mentorom"]
+    assert entry["todoist_due"][0]["overdue"] is True
+
+
+def test_parse_accepts_yaml_native_types():
+    entry = agenda.parse({"date": DAY, "events": [{"title": "X", "start": datetime(2026, 12, 14, 9, 0)}]})
+    assert entry["date"] == "2026-12-14" and entry["events"][0]["start"].startswith("2026-12-14T09:00")
+
+
+def test_parse_rejects_bad_date_and_lists():
+    with pytest.raises(ValueError):
+        agenda.parse({"date": "danas", "events": []})
+    with pytest.raises(ValueError):
+        agenda.parse({"date": "2026-12-14", "events": "x"})
+
+
+def test_parse_skips_malformed_rows():
+    entry = agenda.parse({"date": "2026-12-14", "events": [{"title": "", "start": "2026-12-14T09:00:00"},
+                                                           {"title": "A"}, "x"], "todoist_due": [{"due": "x"}]})
+    assert entry["events"] == [] and entry["todoist_due"] == []
+
+
+def test_store_keeps_latest_per_date_and_prunes():
+    agenda.store(META, DAY)
+    agenda.store({**META, "events": []}, DAY)
+    assert agenda.load(DAY)["events"] == []
+    agenda.store({"date": "2026-12-01", "events": []}, DAY)
+    assert agenda.load("2026-12-01") is None
+
+
+def test_reminders_at_60_and_15_minutes(store):
+    agenda.store(EVENTS_ONLY, DAY)
+    assert agenda.tick(at(8, 0)) == 1
+    assert "za sat vremena" in store[0][0] and "Predavanje" in store[0][0] and "09:00" in store[0][0]
+    assert agenda.tick(at(8, 2)) == 0
+    assert agenda.tick(at(8, 45)) == 1
+    assert "za 15 minuta" in store[1][0]
+    assert agenda.tick(at(8, 46)) == 0
+
+
+def test_no_late_reminders(store):
+    agenda.store(EVENTS_ONLY, DAY)
+    assert agenda.tick(at(8, 6)) == 0
+    assert agenda.tick(at(8, 51)) == 0
+    assert agenda.tick(at(9, 0)) == 0
+    assert store == []
+
+
+def test_fired_survive_restart_and_agenda_refresh(store):
+    agenda.store(EVENTS_ONLY, DAY)
+    agenda.tick(at(8, 0))
+    agenda.store(EVENTS_ONLY, DAY)
+    assert agenda.tick(at(8, 1)) == 0
+    assert len(store) == 1
+
+
+def test_nothing_without_agenda_for_today(store):
+    agenda.store({**META, "date": "2026-12-13"}, DAY)
+    assert agenda.tick(at(8, 0)) == 0
+    assert agenda.tick(at(10, 0)) == 0
+    assert store == []
+
+
+def test_todoist_once_before_noon_and_once_afternoon(store):
+    agenda.store({**META, "events": []}, DAY)
+    assert agenda.tick(at(7, 0)) == 0
+    assert agenda.tick(at(9, 30)) == 1
+    assert "1 kasni" in store[0][0] and "Predaj izveštaj" in store[0][0]
+    assert agenda.tick(at(10, 30)) == 0
+    assert agenda.tick(at(13, 0)) == 0
+    assert agenda.tick(at(15, 0)) == 1
+    assert agenda.tick(at(16, 0)) == 0
+    assert agenda.tick(at(19, 0)) == 0
+
+
+def test_no_todoist_reminder_when_nothing_due(store):
+    agenda.store({**META, "events": [], "todoist_due": []}, DAY)
+    assert agenda.tick(at(9, 30)) == 0
+
+
+def test_bridge_stores_agenda_and_sends_one_short_card(tmp_path, monkeypatch):
+    base = tmp_path / "duet"
+    for sub in (duet.INBOX, duet.OUTBOX, duet.DONE):
+        (base / sub).mkdir(parents=True)
+    monkeypatch.setenv("DUET_DIR", str(base))
+    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr(duet, "HOME", tmp_path / "home")
+    monkeypatch.setattr(duet, "LEDGER", tmp_path / "home" / "duet_ledger.json")
+    monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))
+    path = base / duet.INBOX / "agenda.md"
+    meta = {k: v for k, v in META.items() if k != "type"}
+    import yaml
+
+    path.write_text("---\n" + yaml.safe_dump({"type": "agenda", **meta}, allow_unicode=True) + "---\n\nplan\n",
+                    encoding="utf-8")
+    calls = []
+    done = base / duet.DONE
+    assert duet.process_file(path, done, lambda p, t, i: calls.append((p, t, i)))
+    assert len(calls) == 1 and calls[0][2]["type"] == "agenda" and calls[0][0] == "low"
+    assert "Događaja: 2" in calls[0][2]["body"] and len(calls[0][2]["body"]) < 160
+    assert agenda.load("2026-12-14")["events"][0]["title"] == "Predavanje"
+    assert duet.recent_results() == []
+
+
+def test_bridge_skips_invalid_agenda(tmp_path, monkeypatch):
+    base = tmp_path / "duet"
+    for sub in (duet.INBOX, duet.DONE):
+        (base / sub).mkdir(parents=True)
+    monkeypatch.setenv("DUET_DIR", str(base))
+    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr(duet, "HOME", tmp_path / "home")
+    monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))
+    path = base / duet.INBOX / "bad.md"
+    path.write_text("---\ntype: agenda\ndate: nesto\n---\n\nx\n", encoding="utf-8")
+    assert duet.process_file(path, base / duet.DONE) is False
+    assert path.exists()

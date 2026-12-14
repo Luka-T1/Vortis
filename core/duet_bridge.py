@@ -35,7 +35,7 @@ MAX_WRITE_BYTES = 200_000
 MAX_STEPS = 20
 LOG_BUFFER = 500
 
-TYPES = {"request", "result", "scan", "action", "action_result", "log", "ping", "message_draft"}
+TYPES = {"request", "result", "scan", "action", "action_result", "log", "ping", "message_draft", "agenda"}
 RESULT_TYPES = {"result", "report"}
 PRIORITIES = {"high", "normal", "low"}
 DRAFT_TEXT_LIMIT = 4000
@@ -720,6 +720,15 @@ def handle_draft(meta: dict, body: str) -> dict | None:
     }
 
 
+def handle_agenda(meta: dict) -> dict:
+    from core import agenda
+
+    entry = agenda.store(meta)
+    return {"type": "agenda", "id": meta.get("id") if isinstance(meta.get("id"), str) else "",
+            "title": f"Dnevni plan {entry['date']}", "body": agenda.card_text(entry),
+            "priority": "low", "speak": ""}
+
+
 def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
@@ -748,6 +757,18 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
         log_event("draft", f"{meta.get('id', path.stem)} waiting for confirmation")
         if notify:
             _call_notify(notify, "high", info["title"], info)
+    elif kind == "agenda":
+        try:
+            info = handle_agenda(meta)
+        except ValueError as e:
+            if path.name not in _bad_files:
+                _bad_files.add(path.name)
+                _log(f"skipped {path.name}: {e}")
+                log_event("skipped", f"{path.name}: {e}")
+            return False
+        log_event("agenda", f"{info['title']} stored")
+        if notify:
+            _call_notify(notify, "low", info["title"], info)
     elif kind == "action":
         outcome = run_action(meta, body)
         report_action(meta, outcome)

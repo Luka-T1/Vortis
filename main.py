@@ -762,6 +762,7 @@ class JarvisLive:
         lifecycle.bind(player=self.ui, say=self.deliver_say, ready=self._delivery_ready)
         duet_bridge.bind_sinks(card=self._duet_card, notify=self._duet_notice)
         self._duet = duet_bridge.start(notify=self._on_duet)
+        self._start_local_watch()
 
         # Tool access for plugins that ORCHESTRATE other tools rather than doing
         # a job themselves — screen_agent is the first, and the reason this
@@ -1430,8 +1431,36 @@ class JarvisLive:
             self.deliver_say("Duet has a short notice for the user. Say it now, in Serbian "
                              f"(ekavian), in one short sentence: {text}")
 
+    def _start_local_watch(self) -> None:
+        try:
+            from core import agenda, localwatch, notify_cache
+
+            notify_cache.bind(self._local_notice)
+            agenda.bind(self._agenda_reminder)
+            localwatch.start(self._local_notice)
+        except Exception as e:
+            print(f"[LocalWatch] not started: {e}")
+
+    def _local_notice(self, text: str, speak: bool) -> None:
+        self.ui.write_log(f"NOTIFY: {text}")
+        if not speak:
+            return
+        if text.startswith("Nova poruka"):
+            self.deliver_say("The user has a new direct message. Say it now, in Serbian (ekavian), "
+                             f"in one short sentence, without reading the message text: {text.split(':')[0]}")
+        else:
+            self.deliver_say(f"Tell the user now, in Serbian (ekavian), exactly this: {text}")
+
+    def _agenda_reminder(self, text: str, title: str) -> None:
+        self._duet_card(title, text)
+        self.deliver_say("Remind the user now, in Serbian (ekavian), in one short sentence, "
+                         f"exactly this: {text}")
+
     def _on_duet(self, priority: str, text: str, info: dict | None = None) -> None:
         self.ui.write_log(f"DUET: {text}")
+        if info and info.get("type") == "agenda":
+            self._duet_card(info.get("title") or "Dnevni plan", info.get("body") or "")
+            return
         if info and info.get("type") == "message_draft":
             self._duet_card(info.get("title") or "Duet", info.get("body") or "")
             if info.get("speak"):
