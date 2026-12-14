@@ -868,10 +868,34 @@ def handle_draft(meta: dict, body: str) -> dict | None:
     }
 
 
-def handle_agenda(meta: dict) -> dict:
+AGENDA_KEYS = ("events", "todoist_due")
+FENCE = re.compile(r"```(?:ya?ml|json)?\s*\n(.*?)```", re.S)
+
+
+def agenda_meta(meta: dict, body: str = "") -> dict:
+    if any(meta.get(k) for k in AGENDA_KEYS):
+        return meta
+    merged = dict(meta)
+    for block in FENCE.findall(body or "") or [body or ""]:
+        try:
+            data = yaml.safe_load(block)
+        except yaml.YAMLError as exc:
+            _log(f"agenda body not readable: {exc}")
+            continue
+        if isinstance(data, dict) and any(k in data for k in AGENDA_KEYS):
+            for key in AGENDA_KEYS:
+                if data.get(key):
+                    merged[key] = data[key]
+            if not merged.get("date") and data.get("date"):
+                merged["date"] = data["date"]
+            break
+    return merged
+
+
+def handle_agenda(meta: dict, body: str = "") -> dict:
     from core import agenda
 
-    entry = agenda.store(meta)
+    entry = agenda.store(agenda_meta(meta, body))
     return {"type": "agenda", "id": meta.get("id") if isinstance(meta.get("id"), str) else "",
             "title": f"Dnevni plan {entry['date']}", "body": agenda.card_text(entry),
             "priority": "low", "speak": ""}
@@ -907,7 +931,7 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
             _call_notify(notify, "high", info["title"], info)
     elif kind == "agenda":
         try:
-            info = handle_agenda(meta)
+            info = handle_agenda(meta, body)
         except ValueError as e:
             if path.name not in _bad_files:
                 _bad_files.add(path.name)
