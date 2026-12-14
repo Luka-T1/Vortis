@@ -23,3 +23,12 @@ def _private_home_menu(tmp_path, monkeypatch):
 
     monkeypatch.setattr(home_menu, "PATH", tmp_path / "home_menu.json")
     monkeypatch.setattr(home_menu, "_MENU", None)
+
+
+@pytest.fixture(autouse=True)
+def _clean_last_utterance():
+    from core import last_utterance
+
+    last_utterance.clear()
+    yield
+    last_utterance.clear()

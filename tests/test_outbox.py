@@ -4,7 +4,7 @@ import time
 import pytest
 
 from actions import browser_dm, send_message
-from core import confirm, outbox, outcome
+from core import confirm, last_utterance, outbox, outcome
 
 
 class FakePage:
@@ -46,6 +46,11 @@ class FakePage:
         return True
 
 
+def user_says(text):
+    last_utterance.record(text)
+    return outbox.answer(text)
+
+
 @pytest.fixture(autouse=True)
 def gate(tmp_path, monkeypatch):
     shown = []
@@ -85,10 +90,10 @@ def test_nothing_is_sent_without_confirmation(gate):
 
 def test_posalji_sends_exactly_once(gate):
     outbox.propose("whatsapp", "Marko", "vidimo se u 5")
-    assert outbox.answer("Pošalji").startswith("status=started")
+    assert user_says("Pošalji").startswith("status=started")
     settle()
     assert gate.sent == [("Marko", "vidimo se u 5", "")]
-    assert outbox.answer("pošalji").startswith("status=failed")
+    assert user_says("pošalji").startswith("status=failed")
     settle()
     assert len(gate.sent) == 1
 
@@ -99,7 +104,7 @@ def test_ne_salji_cancels(gate):
     settle()
     assert gate.sent == []
     assert outbox.pending() is None
-    assert outbox.answer("pošalji").startswith("status=failed")
+    assert user_says("pošalji").startswith("status=failed")
     settle()
     assert gate.sent == []
 
@@ -120,7 +125,7 @@ def test_izmeni_loops_and_only_the_final_text_goes(gate):
     assert gate.sent == []
     outbox.propose("whatsapp", "Marko", "druga")
     assert len(gate.shown) == 2 and "druga" in gate.shown[-1][1]
-    outbox.answer("pošalji")
+    user_says("pošalji")
     settle()
     assert gate.sent == [("Marko", "druga", "")]
 
@@ -128,7 +133,7 @@ def test_izmeni_loops_and_only_the_final_text_goes(gate):
 def test_rate_limit_blocks_the_eleventh_message_in_an_hour(gate):
     for i in range(outbox.LIMIT):
         assert outbox.propose("whatsapp", "Marko", f"poruka {i}").startswith("status=ask")
-        outbox.answer("pošalji")
+        user_says("pošalji")
         settle()
     assert len(gate.sent) == 10
     blocked = outbox.propose("whatsapp", "Marko", "jedanaesta")
@@ -141,7 +146,7 @@ def test_rate_limit_is_rechecked_at_send_time(gate):
     outbox.propose("whatsapp", "Marko", "tekst")
     for _ in range(outbox.LIMIT):
         outbox.record_send("whatsapp")
-    outbox.answer("pošalji")
+    user_says("pošalji")
     settle()
     assert gate.sent == []
 
@@ -251,7 +256,7 @@ def test_email_opens_the_draft_only_after_confirmation(gate, monkeypatch):
     outbox.propose("mejl", "ana@example.com", "Dobar dan", "Pitanje")
     settle()
     assert opened == []
-    outbox.answer("pošalji")
+    user_says("pošalji")
     settle()
     assert len(opened) == 1 and opened[0].startswith("mailto:ana%40example.com?subject=Pitanje")
 
@@ -268,3 +273,43 @@ def test_posts_are_only_prepared(gate, monkeypatch):
     assert opened and opened[0].startswith("https://www.linkedin.com/feed/?shareActive=true&text=")
     assert gate.sent == [] and outbox.pending() is None
     assert browser_dm.prepare_post("twitter", "x").startswith("status=failed")
+
+
+def test_model_posalji_without_a_spoken_one_does_not_send(gate):
+    last_utterance.clear()
+    outbox.propose("whatsapp", "Marko", "tekst")
+    result = outbox.answer("pošalji")
+    assert "Nothing was sent" in result and "status=started" not in result
+    settle()
+    assert gate.sent == []
+    assert outbox.pending() is not None
+
+
+def test_a_different_spoken_utterance_does_not_authorise_sending(gate):
+    outbox.propose("whatsapp", "Marko", "tekst")
+    last_utterance.record("kakvo je vreme napolju")
+    assert "Nothing was sent" in outbox.answer("pošalji")
+    settle()
+    assert gate.sent == []
+
+
+def test_a_stale_spoken_posalji_is_ignored(gate, monkeypatch):
+    outbox.propose("whatsapp", "Marko", "tekst")
+    last_utterance.record("pošalji", now=time.monotonic() - 31)
+    assert "Nothing was sent" in outbox.answer("pošalji")
+    assert gate.sent == []
+
+
+def test_a_fresh_spoken_posalji_sends_once(gate):
+    outbox.propose("whatsapp", "Marko", "tekst")
+    last_utterance.record("molim te pošalji", now=time.monotonic() - 5)
+    assert outbox.answer("pošalji").startswith("status=started")
+    settle()
+    assert gate.sent == [("Marko", "tekst", "")]
+
+
+def test_cancel_still_works_without_a_spoken_utterance(gate):
+    last_utterance.clear()
+    outbox.propose("whatsapp", "Marko", "tekst")
+    assert "declined" in outbox.answer("ne šalji")
+    assert outbox.pending() is None

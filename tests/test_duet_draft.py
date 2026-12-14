@@ -2,7 +2,12 @@ import os
 
 import pytest
 
-from core import confirm, duet_bridge as duet, outbox, outcome
+from core import confirm, duet_bridge as duet, last_utterance, outbox, outcome
+
+
+def user_says(text):
+    last_utterance.record(text)
+    return outbox.answer(text)
 
 
 @pytest.fixture(autouse=True)
@@ -65,7 +70,7 @@ def test_a_duet_draft_only_goes_out_after_the_users_pošalji(bridge):
     assert bridge.sent == []
     drop(bridge.base, "20261212-1601_d2.md", draft_meta(id="d2"))
     duet.poll_once()
-    outbox.answer("pošalji")
+    user_says("pošalji")
     for t in __import__("threading").enumerate():
         if t.name == f"confirm-{outbox.KEY}":
             t.join(2)

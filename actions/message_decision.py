@@ -24,7 +24,9 @@ TOOL = {
         "for confirmation. Call it with the user's EXACT words, after he has "
         "answered the question about the draft: 'pošalji' sends it, 'ne šalji' "
         "cancels it and 'izmeni ...' asks for a revision. Never call it with "
-        "words the user did not say, and never to decide for him."
+        "words the user did not say, and never to decide for him. Sending works "
+        "only if the user's own voice said pošalji; your argument alone never "
+        "sends, the CONFIRM button on the screen does."
     ),
     "tier": "core",
     "parameters": {

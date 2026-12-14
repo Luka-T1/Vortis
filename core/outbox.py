@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from core import confirm, outcome
+from core import confirm, last_utterance, outcome
 
 HOME = Path.home() / ".vortis"
 RATE_PATH = HOME / "outbox_rate.json"
@@ -273,6 +273,13 @@ def answer(text: str) -> str:
         return outcome.failed("send_message", "there is no draft waiting for an "
                               "answer, nothing was sent")
     if kind == "send":
+        if classify(last_utterance.latest())[0] != "send":
+            return outcome.ask(
+                "send_message", "Nothing was sent: the user's own spoken 'pošalji' was "
+                "not heard in the last 30 seconds. Ask him to say pošalji himself or "
+                "press CONFIRM on the screen. Do not call this again on your own.",
+                platform=draft.platform, to=draft.to)
+        last_utterance.clear()
         confirm.resolve(True)
         return outcome.started("send_message", platform=draft.platform, to=draft.to)
     if kind == "cancel":

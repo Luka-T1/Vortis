@@ -2656,6 +2656,9 @@ class JarvisLive:
                                 if not in_buf:
                                     lifecycle.registry().user_turn(txt)
                                 in_buf.append(txt)
+                                from core import last_utterance
+
+                                last_utterance.record(" ".join(in_buf))
                                 self._heard.add(txt)
                                 self._last_user_speech = time.monotonic()
                                 from core import killphrase
