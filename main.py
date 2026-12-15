@@ -1611,8 +1611,23 @@ class JarvisLive:
         from core.basics import speech
 
         if self._loop and self.session:
-            return self.deliver_say(prompt, timeout=30.0)
+            if not self.deliver_say(prompt, timeout=30.0):
+                return False
+            self._wait_spoken()
+            return True
         return bool(speech.available() and speech.play_direct(text))
+
+    def _wait_spoken(self, start: float = 6.0, limit: float = 60.0, step: float = 0.1) -> None:
+        began = time.monotonic()
+        started = False
+        while time.monotonic() - began < limit:
+            if self._interrupted:
+                return
+            if self._is_speaking:
+                started = True
+            elif started or time.monotonic() - began > start:
+                return
+            time.sleep(step)
 
     def deliver_say(self, text: str, timeout: float = 25.0) -> bool:
         loop = getattr(self, "_loop", None)
