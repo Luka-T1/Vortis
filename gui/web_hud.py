@@ -849,6 +849,9 @@ def on_action(win, payload: dict) -> None:
     if kind == "errors":
         show_errors()
         return
+    if kind == "social":
+        _bg(_social, payload)
+        return
     if kind == "open":
         url = str(payload.get("url") or "")
         if url.startswith(("http://", "https://")):
@@ -893,6 +896,14 @@ def _menu_run(win, label: str) -> None:
     from core import home_menu
 
     STATE.toast(str(home_menu.run(label, win) or label).upper()[:60])
+
+
+def _social(payload: dict) -> None:
+    from core import social_queue
+
+    result = social_queue.handle_click(payload)
+    STATE.toast(result["message"][:60].upper())
+    social_queue.show_package(notice=result["message"])
 
 
 def run_builtin(win, name: str) -> str:

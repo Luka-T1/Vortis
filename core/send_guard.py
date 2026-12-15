@@ -60,3 +60,15 @@ def self_chat_only() -> bool:
 def is_self_chat(header: str) -> bool:
     text = " ".join(str(header or "").lower().split())
     return any(mark in text for mark in SELF_MARKS)
+
+
+UNVERIFIED_PLATFORMS = {"telegram": "Telegram", "signal": "Signal", "discord": "Discord"}
+
+
+def blind_platform_reason(platform: str) -> str:
+    key = " ".join(str(platform or "").lower().split())
+    name = UNVERIFIED_PLATFORMS.get(key)
+    if name is None:
+        return ""
+    return (f"sending to {name} is blocked: its open chat is never verified against the "
+            "recipient before typing, so nothing was sent")

@@ -35,7 +35,7 @@ MAX_WRITE_BYTES = 200_000
 MAX_STEPS = 20
 LOG_BUFFER = 500
 
-TYPES = {"request", "result", "scan", "action", "action_result", "log", "ping", "message_draft", "agenda"}
+TYPES = {"request", "result", "scan", "action", "action_result", "log", "ping", "message_draft", "agenda", "social_draft"}
 RESULT_TYPES = {"result", "report"}
 PRIORITIES = {"high", "normal", "low"}
 DRAFT_TEXT_LIMIT = 4000
@@ -868,6 +868,17 @@ def handle_draft(meta: dict, body: str) -> dict | None:
     }
 
 
+def handle_social(meta: dict, body: str = "") -> dict:
+    from core import social_queue
+
+    item = social_queue.ingest(meta, body)
+    label = social_queue.PLATFORMS[social_queue.platform_of(meta.get("platform"))]["label"]
+    title = (f"Nacrt objave za {label} je u redu čekanja" if item
+             else f"Nacrt objave za {label} je već primljen")
+    return {"type": "social_draft", "id": meta.get("id") if isinstance(meta.get("id"), str) else "",
+            "title": title, "body": "", "priority": "low", "speak": ""}
+
+
 AGENDA_KEYS = ("events", "todoist_due")
 FENCE = re.compile(r"```(?:ya?ml|json)?\s*\n(.*?)```", re.S)
 
@@ -929,6 +940,18 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
         log_event("draft", f"{meta.get('id', path.stem)} waiting for confirmation")
         if notify:
             _call_notify(notify, "high", info["title"], info)
+    elif kind == "social_draft":
+        try:
+            info = handle_social(meta, body)
+        except ValueError as e:
+            if path.name not in _bad_files:
+                _bad_files.add(path.name)
+                _log(f"skipped {path.name}: {e}")
+                log_event("skipped", f"{path.name}: {e}")
+            return False
+        log_event("social_draft", info["title"])
+        if notify:
+            _call_notify(notify, "low", info["title"], info)
     elif kind == "agenda":
         try:
             info = handle_agenda(meta, body)

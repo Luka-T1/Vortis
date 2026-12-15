@@ -354,6 +354,9 @@ def _deliver(draft: Draft) -> str:
     if send_guard.switch_reason():
         result = outcome.failed("send_message", send_guard.switch_reason(),
                                 platform=draft.platform, to=draft.to)
+    elif send_guard.blind_platform_reason(draft.platform):
+        result = outcome.failed("send_message", send_guard.blind_platform_reason(draft.platform),
+                                platform=draft.platform, to=draft.to)
     elif sender is None:
         result = outcome.failed("send_message", f"{label(draft.platform)} is not "
                                 "supported for sending", to=draft.to)
