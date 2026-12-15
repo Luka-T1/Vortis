@@ -26,7 +26,7 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.astimezone()
 
 
-def gather(now: datetime | None = None) -> list[dict]:
+def gather(now: datetime | None = None, github: list[dict] | None = None) -> list[dict]:
     moment = now or datetime.now().astimezone()
     items: list[dict] = []
     for entry in notify_cache.unanswered(moment):
@@ -34,7 +34,7 @@ def gather(now: datetime | None = None) -> list[dict]:
             continue
         items.append({"source": "poruka", "title": f"{entry['app']}: {names.display_name(entry['who'])}",
                       "detail": entry["text"], "when": _aware(datetime.fromisoformat(entry["time"]))})
-    for entry in github_inbox.items():
+    for entry in (github_inbox.items() if github is None else github):
         if is_ci(entry):
             continue
         items.append({"source": "github", "title": f"{entry['kind']}: {entry['repo']}",

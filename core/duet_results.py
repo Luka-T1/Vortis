@@ -161,7 +161,7 @@ def kind_of(meta: dict, name: str, body: str) -> str | None:
     if not meta:
         for line in body.splitlines():
             if line.strip():
-                head = fold(line.lstrip("# "))
+                head = fold(line.lstrip("# "))[:40]
                 for kind, pattern in KIND_WORDS:
                     if pattern.search(head):
                         return kind
