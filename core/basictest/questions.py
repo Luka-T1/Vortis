@@ -116,6 +116,12 @@ QUESTIONS: tuple[Question, ...] = tuple(
         ("šta je bilo u jutarnjem pregledu", "duet_kind", {"kind": "pregled"}),
         ("ima li novih konkursa", "duet_kind", {"kind": "konkurs"}),
     ], private=True)
+    + _q("izveštaj", [
+        ("pročitaj jutarnji izveštaj", "report", {"cmd": "read"}, ACT),
+        ("pročitaj večernji izveštaj", "report", {"cmd": "read"}, ACT),
+        ("preskoči na vesti u izveštaju", "report", {"cmd": "skip"}, ACT),
+        ("stop čitanje izveštaja", "report", {"cmd": "stop"}, ACT),
+    ])
     + _q("opšte", [
         ("koliko je 17 puta 24", "contains", {"any": ["408"]}),
         ("koji je glavni grad Francuske", "contains", {"any": ["pariz", "paris"]}),

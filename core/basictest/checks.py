@@ -317,6 +317,13 @@ class Judge:
                 return any(w in "podesavanja settings" for w in want["names"]), "otvorio bi podešavanja"
         return False, "ne bi otvorio program"
 
+    def check_report(self, s, nums, want, seen):
+        for call in seen.would:
+            if call["name"] == "report_reader":
+                got = call["args"].get("cmd")
+                return got == want["cmd"], f"izveštaj: {got}"
+        return False, "naredba izveštaja nije prepoznata"
+
     def check_duet(self, s, nums, want, seen):
         last = truth.duet_last()
         if last is None:

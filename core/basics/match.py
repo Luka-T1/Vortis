@@ -284,6 +284,11 @@ def match(text) -> Hit | None:
     tokens = [ALIASES.get(t, t) for t in words(folded)]
     if not tokens or len(tokens) > MAX_WORDS:
         return None
+    from core import report_reader
+
+    said = report_reader.match(tokens)
+    if said:
+        return Hit(said[0], READ, said[1])
     if any(t in ORDERS for t in tokens):
         return _open(folded)
     for rule in RULES:

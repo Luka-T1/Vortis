@@ -339,6 +339,15 @@ def _routine(question: str):
     return run
 
 
+def _report(name: str):
+    def run(args: dict) -> str:
+        from core import report_reader
+
+        return report_reader.command(name, args)
+
+    return run
+
+
 def exam(args: dict) -> str:
     return _routine("kad je " + args.get("word", "kolokvijum"))(args)
 
@@ -362,7 +371,8 @@ READERS = {"health": health, "cpu": cpu, "memory": memory, "disk": disk, "temper
            "notifications": notifications, "needs_reply": needs_reply, "github": github, "formula": formula, "duet": duet,
            "routines": _routine("koje rutine imam"), "hackathons": _routine("hakatoni"), "contests": _routine("konkursi"),
            "news": _routine("vesti"), "morning": _routine("jutarnji pregled"), "exam": exam, "arithmetic": arithmetic, "who": who,
-           "thanks": thanks}
+           "thanks": thanks, "report_read": _report("read"), "report_repeat": _report("repeat"),
+           "report_stop": _report("stop"), "report_skip": _report("skip")}
 TOOLS = {"open_app": lambda a: {"app_name": a["app_name"]}, "self_test": lambda a: {"text": a["text"]}, "basic_test": lambda a: {}}
 
 
