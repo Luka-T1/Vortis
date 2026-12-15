@@ -25,9 +25,9 @@ MODE_BINDINGS = {
     "inventor": {
         "swipe_left": "none",
         "swipe_right": "none",
-        "open_palm": "inventor_fit",
+        "open_palm": "none",
         "victory": "inventor_iso",
-        "thumb_up": "none",
+        "thumb_up": "inventor_fit",
         "thumb_down": "none",
         "grab": "none",
         "closed_fist": "none",
@@ -272,6 +272,8 @@ class Router:
     hud: Optional[Callable[[dict], None]] = None
     inventor: Optional[Callable[[str, float, float], None]] = None
     shape: Optional[Callable[[dict], None]] = None
+    model: Optional[Callable[[str, float, float], None]] = None
+    model_open: Optional[Callable[[], bool]] = None
     mouse: Optional[Mouse] = None
     mode: str = "hud"
     sticky: bool = False
@@ -285,6 +287,10 @@ class Router:
     _fy: OneEuro = field(default_factory=OneEuro)
     _grip: Optional[tuple] = None
     _spread: Optional[float] = None
+    _ox: OneEuro = field(default_factory=OneEuro)
+    _oy: OneEuro = field(default_factory=OneEuro)
+    _raw: Optional[tuple] = None
+    _miss: int = 0
     _scroll: Optional[float] = None
     _stroke: list = field(default_factory=list)
     _stroke_t: float = 0.0
@@ -315,6 +321,7 @@ class Router:
             self.mouse.press(False)
         self.mode = mode
         self._grip, self._spread, self._pinched = None, None, False
+        self._reset_orbit()
         self._fx.reset()
         self._fy.reset()
 
@@ -361,7 +368,10 @@ class Router:
             if self.mode == "desktop":
                 self._desktop(ux, uy, points)
             elif self.mode == "inventor":
-                self._inventor(hands, now)
+                if self.inventor and not (self.shape and self._drawing(hands, now)):
+                    self._move(hands, now, self.inventor)
+            elif self.holds_model():
+                self._move(hands, now, self.model)
 
     def _palm(self, hand, now: float) -> bool:
         """An open palm held still for `palm_hold` seconds: the HUD closes an
@@ -386,6 +396,7 @@ class Router:
         self._end_pair()
         self._pinched, self._below = False, 0
         self._grip, self._spread = None, None
+        self._reset_orbit()
         self._fx.reset()
         self._fy.reset()
         if self.mouse and self.mouse.down:
@@ -471,31 +482,60 @@ class Router:
             self._end_stroke()
         return bool(self._stroke)
 
-    def _inventor(self, hands: list, now: float = 0.0) -> None:
-        if not self.inventor:
-            return
-        if self.shape and self._draw(hands, now):
-            self._grip, self._spread = None, None
-            return
+    def _reset_orbit(self) -> None:
+        self._ox.reset()
+        self._oy.reset()
+        self._raw = None
+        self._miss = 0
+
+    def holds_model(self) -> bool:
+        return bool(self.mode == "hud" and self.model and self.model_open and self.model_open())
+
+    def _drawing(self, hands: list, now: float) -> bool:
+        if not self._draw(hands, now):
+            return False
+        self._grip, self._spread = None, None
+        self._reset_orbit()
+        return True
+
+    def _move(self, hands: list, now: float, send: Callable[[str, float, float], None]) -> None:
         if len(hands) >= 2:
             self._grip = None
+            self._reset_orbit()
             d = _dist(hands[0][0][9], hands[1][0][9])
-            if self._spread is not None and abs(d - self._spread) > 0.006:
-                self.inventor("zoom", (d - self._spread) * 4.0, 0.0)
-            self._spread = d
+            if self._spread is None:
+                self._spread = d
+            elif abs(d - self._spread) > 0.006:
+                send("zoom", (d - self._spread) * 4.0, 0.0)
+                self._spread = d
             return
         self._spread = None
         points, label = hands[0][0], hands[0][1]
         palm = points[9]
-        op = "pan" if self._pinched else "orbit" if label == "Closed_Fist" else None
+        op = "orbit" if label == "Closed_Fist" else "pan" if self._pinched else None
         if op is None:
-            self._grip = None
+            if self._grip is not None and self._miss < 2:
+                self._miss += 1
+                op = self._grip[0]
+            else:
+                self._grip = None
+                self._reset_orbit()
+                return
+        else:
+            self._miss = 0
+        jump = self._raw is not None and (abs(palm[0] - self._raw[0])
+                                          + abs(palm[1] - self._raw[1])) > 0.12
+        self._raw = (palm[0], palm[1])
+        if jump or not self._grip or self._grip[0] != op:
+            self._ox.reset()
+            self._oy.reset()
+            self._grip = (op, self._ox(palm[0], now), self._oy(palm[1], now))
             return
-        if self._grip and self._grip[0] == op:
-            dx, dy = palm[0] - self._grip[1], palm[1] - self._grip[2]
-            if abs(dx) + abs(dy) > 0.003:
-                self.inventor(op, dx, dy)
-        self._grip = (op, palm[0], palm[1])
+        x, y = self._ox(palm[0], now), self._oy(palm[1], now)
+        dx, dy = x - self._grip[1], y - self._grip[2]
+        if abs(dx) + abs(dy) > 0.003:
+            send(op, dx, dy)
+            self._grip = (op, x, y)
 
 
 _ROUTER: Optional[Router] = None

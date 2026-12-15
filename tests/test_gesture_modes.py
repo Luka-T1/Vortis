@@ -76,7 +76,7 @@ class RouterTest(unittest.TestCase):
     def test_mode_bindings(self):
         r, _, _ = self.make("inventor")
         self.assertEqual(r.binding("swipe_left", "dismiss"), "none")
-        self.assertEqual(r.binding("open_palm", "dismiss"), "inventor_fit")
+        self.assertEqual(r.binding("thumb_up", "dismiss"), "inventor_fit")
         r.set_mode("desktop")
         self.assertEqual(r.binding("swipe_left", "dismiss"), "desk_back")
 

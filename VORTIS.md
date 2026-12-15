@@ -39,7 +39,7 @@ Computer camera, MediaPipe, three modes. The mode follows the foreground window 
 |---|---|
 | HUD | the index finger steers the crosshair, a pinch opens the menu, releasing selects |
 | desktop | a V sign turns on the air mouse, the index finger moves the cursor, a pinch is a click, holding a pinch is a drag |
-| Inventor | a fist rotates the model, a pinch pans, two hands zoom, an open palm fits the whole model, V gives the isometric view |
+| Inventor | a fist rotates the model, a pinch pans, two hands zoom, a thumb up fits the whole model, V gives the isometric view |
 
 Gestures can be changed in `~/.vortis/gestures.json`, per mode under the `"modes"` key, for example `{"modes": {"inventor": {"swipe_up": "inventor_top"}}}`.
 
