@@ -1,0 +1,71 @@
+# Pinch detection thresholds (read by core/pinch.py). A missing, broken or
+# inconsistent file means the built-in defaults, which are these values.
+# Distances are in palm sizes: the mean of wrist-to-middle-knuckle and 1.25 times
+# the knuckle width, so they hold at any distance from the camera.
+
+# Thumb tip to index tip below this is touching. Touching fingers measure 0.10 to
+# 0.25 in landmarks; tremor and landmark jitter add about 0.03 (1 sigma).
+close_ratio: 0.34
+# Above this the fingers have let go. 0.16 above close_ratio is five jitter sigmas,
+# so tremor at the closing edge cannot release and tremor at the opening edge
+# cannot press.
+open_ratio: 0.50
+# Once the fingers are further apart than this while held, the pointer is frozen
+# and the release lands where it was before they opened (opening moves it).
+guard_ratio: 0.42
+# A new pinch needs the fingers to have been at least this far apart since the last
+# one, so a hand that appears pinched, a cancelled pinch or a loose fist never
+# presses by itself.
+arm_ratio: 0.45
+
+# Closing must hold this long and for this many frames: two frames at 10 fps,
+# about 60 ms at 30 fps, so one jittery frame cannot press.
+close_confirm_ms: 60
+close_confirm_frames: 2
+# Opening must hold the same way before it counts as a release. This is also most
+# of the delay between letting go and the click.
+open_confirm_ms: 60
+open_confirm_frames: 2
+# A contact shorter than this (from first closed frame to first open frame) is
+# noise, not a pinch, and is cancelled without a click. A deliberate quick pinch
+# lasts 120 ms or more.
+min_pinch_ms: 100
+
+# Index tip distance from the wrist. A reaching or half-bent index measures 1.25 to
+# 1.9; an index curled into a fist measures 0.7 to 1.0. Below this, midway, the hand
+# is a fist and its thumb resting on the index is not a pinch.
+reach_min: 1.12
+# The recogniser's Closed_Fist label at this confidence also vetoes a pinch, but
+# only while the index is not clearly reaching (below fist_label_reach), because
+# the label alone is sometimes wrong on a pinch with the other fingers curled.
+fist_label_score: 0.7
+fist_label_reach: 1.55
+# A fist formed during a pinch cancels it after this long.
+fist_cancel_ms: 60
+fist_cancel_frames: 2
+
+# Tracking may be missing for this long, on top of one normal frame interval, without
+# losing the pinch: 150 ms is a few frames at 30 fps and one or two at 10 fps. After
+# that the pinch is cancelled, never released.
+dropout_ms: 150
+# A wrist move beyond max(jump_palms, jump_palms_per_s * dt) palm sizes between
+# frames is a different hand or a tracking jump, not a hand: 1.5 palms is 13 cm,
+# and 20 palms per second is 1.8 m/s, faster than a deliberate hand moves.
+jump_palms: 1.5
+jump_palms_per_s: 20
+# A palm that grows or shrinks by more than this between frames is not the same hand.
+size_change: 0.45
+# Weight of the landmark depth in distances. Depth is the least accurate axis, but
+# a pinch seen edge-on has its fingertips overlapping in the image only.
+z_weight: 0.6
+
+# Air mouse: a pinch whose hand (the palm, not the fingertips, which move when the
+# fingers open or curl) travels further than this (fraction of the screen, about
+# 60 px on 1920) before it is released starts a drag; a click wobbles far less.
+drag_distance: 0.03
+
+# One Euro filter on the pointer, as before: steady when the hand rests, quick
+# when it moves.
+filter_min_cutoff: 1.2
+filter_beta: 0.02
+filter_d_cutoff: 1.0
