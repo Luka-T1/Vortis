@@ -372,6 +372,7 @@ def result_info(meta: dict, body: str, priority: str) -> dict:
         "body": body,
         "priority": priority,
         "speak": speak.strip() if isinstance(speak, str) and speak.strip() else "",
+        "routine": meta.get("routine").strip() if isinstance(meta.get("routine"), str) else "",
     }
 
 

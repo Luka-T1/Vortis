@@ -1496,6 +1496,8 @@ class JarvisLive:
             return
         title, body = info.get("title") or "Duet", info.get("body") or ""
         self._duet_card(title, body)
+        if info.get("routine"):
+            return
         spoken = info.get("speak") or (title if priority == "high" else "")
         if info.get("speak") or priority == "high":
             self.deliver_say(
