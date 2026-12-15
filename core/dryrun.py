@@ -14,6 +14,7 @@ READS = {
     "claude_usage": None,
     "duet_inbox": None,
     "github_inbox": None,
+    "repo_check": ("", "scan"),
     "needs_reply": None,
     "routine_answers": None,
     "recall": None,
