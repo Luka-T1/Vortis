@@ -26,6 +26,18 @@ def _private_home_menu(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _routines_owned_here(tmp_path, monkeypatch):
+    import json
+
+    from core.routines import ownership
+
+    path = tmp_path / "routine_owners.json"
+    path.write_text(json.dumps({r.key: ownership.VORTIS for r in ownership.ROUTINES
+                                if r.category == ownership.MOVED}), encoding="utf-8")
+    monkeypatch.setattr(ownership, "OWNERS_PATH", path)
+
+
+@pytest.fixture(autouse=True)
 def _clean_last_utterance():
     from core import last_utterance
 

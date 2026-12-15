@@ -52,6 +52,7 @@ from datetime import datetime
 from pathlib import Path
 
 from core import hold
+from core.routines import ownership
 from core.routines import rules as R
 
 KINDS = ("say", "prompt", "task", "builtin")
@@ -427,6 +428,14 @@ class RoutineEngine:
 
     def _fire(self, r: dict, manual: bool = False) -> str:
         kind = r["kind"]
+        if not manual and kind == "builtin" and not ownership.builtin_runs_here(r.get("builtin", "")):
+            result = "skipped: owned by Duet"
+            with self._lock:
+                live = self._find(r["id"])
+                if live is not None and live.get("last_result") != result:
+                    live["last_result"] = result
+                    self._save()
+            return result
         self._firing.routine = r
         try:
             # Called directly rather than through _host: a failure here is the

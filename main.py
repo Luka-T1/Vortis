@@ -90,6 +90,7 @@ from memory.config_manager     import (
 from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import duet_bridge
+from core.routines             import ownership as _routine_owners
 from core                      import latency as _latency
 from core                      import outbox
 from core                      import undo as undo_stack
@@ -1028,6 +1029,8 @@ class JarvisLive:
             return
         self._brief_waiting = False
         try:
+            if not _routine_owners.vortis_runs("morning_brief"):
+                return
             from plugins import morning_brief
 
             if morning_brief.was_read():
@@ -3577,8 +3580,10 @@ class JarvisLive:
                     tg.create_task(self._run_system_monitor())
                     if self._routines is None:
                         # Routines did not load: the fixed schedules they replaced.
-                        tg.create_task(self._run_background_monitor())
-                        tg.create_task(self._run_proactive_mode())
+                        if _routine_owners.vortis_runs("news_watch"):
+                            tg.create_task(self._run_background_monitor())
+                        if _routine_owners.vortis_runs("checkin"):
+                            tg.create_task(self._run_proactive_mode())
                     tg.create_task(self._run_sleep_watch())
                     if self._dashboard:
                         tg.create_task(self._relay_phone_audio())
@@ -3601,6 +3606,7 @@ class JarvisLive:
                     if self._routines is not None:
                         self._routines.session_started(self._awake)
                     elif (not self._briefing_sent and get_brief_enabled() and self._awake
+                          and _routine_owners.vortis_runs("opening_briefing")
                           and not inputlock.held()):
                         self._briefing_sent = True
                         tg.create_task(self._send_startup_briefing())
