@@ -207,7 +207,7 @@ class GestureService:
         points, label, score, side = hands[0]
         second = hands[1][0] if len(hands) > 1 else None
         event = interpreter.push(Frame(ts, label, score, points, side, second))
-        if not event:
+        if not event or event.gesture == "pinch":
             return
         action = self.router.binding(event.gesture, self.bindings.get(event.gesture, "none"))
         if action == "toggle_pointer":

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import html
+import threading
+from pathlib import Path
 
 from core.charts import PALETTE, TEXT
 
@@ -58,13 +60,14 @@ ACTION = {
 CONTINUOUS = {
     "desktop": [
         ("☝️", "Move your index finger", "The cursor follows it. Turn this on with ✌️ first."),
-        ("🤏", "Pinch thumb and index", "Left click. Keep pinching and move to drag."),
+        ("🤏", "Pinch thumb and index", "Let go to click. Move before letting go to drag."),
         ("🤏", "Pinch thumb and middle finger", "Right click."),
         ("✌️", "Two fingers together, move up or down", "Scroll."),
     ],
     "hud": [
         ("☝️", "Move your index finger", "The reticle follows it."),
-        ("🤏", "Pinch and release over a sector", "Opens the radial menu and picks."),
+        ("🤏", "Pinch and keep the fingers together", "The menu opens at your fingers. Move to an item."),
+        ("🖐️", "Let the fingers go", "The highlighted item is chosen. Letting go outside the menu closes it."),
     ],
     "inventor": [
         ("✊", "Closed fist and move", "Orbit the model."),
@@ -78,36 +81,111 @@ CONTINUOUS = {
 
 TITLE = {"desktop": "Air mouse (desktop)", "hud": "Jarvis screen", "inventor": "Inventor"}
 
+SR_GESTURE = {
+    "open_palm": "Otvoren dlan", "closed_fist": "Stisnuta šaka", "grab": "Hvatanje (otvori pa stisni šaku)",
+    "repulsor": "Gurni dlan prema ekranu", "spread": "Dve šake se razdvajaju", "collapse": "Dve šake se spajaju",
+    "thumb_up": "Palac gore", "thumb_down": "Palac dole", "victory": "Znak pobede", "pointing_up": "Kažiprst gore",
+    "i_love_you": "Rok znak", "swipe_left": "Otvorena šaka ulevo", "swipe_right": "Otvorena šaka udesno",
+    "swipe_up": "Otvorena šaka nagore", "swipe_down": "Otvorena šaka nadole", "pinch": "Štipanje",
+}
 
-_shown = False
+SR_ACTION = {
+    "toggle_listen": "Probudi Jarvisa ili ga isključi iz slušanja", "stop": "Zaustavi Jarvisa dok govori",
+    "confirm": "Potvrdi ono što je na ekranu", "cancel": "Otkaži ono što je na ekranu",
+    "toggle_pointer": "Vazdušni miš uključen ili isključen", "click": "Klik",
+    "fullscreen": "Panel preko celog ekrana", "expand": "Otvori ili uvećaj panel", "dismiss": "Zatvori panel",
+    "send_to_tv": "Pošalji na TV", "desk_back": "Nazad (Alt+Levo)", "desk_forward": "Napred (Alt+Desno)",
+    "desk_switch": "Zameni prozor (Alt+Tab)", "desk_taskview": "Svi prozori (Win+Tab)",
+    "desk_desktop": "Prikaži radnu površinu (Win+D)", "desk_play": "Pusti ili pauziraj medij",
+    "desk_vol_up": "Glasnije", "desk_vol_down": "Tiše", "desk_mute": "Utišaj", "desk_shot": "Snimak ekrana",
+    "desk_copy": "Kopiraj", "desk_paste": "Nalepi", "inventor_undo": "Poništi", "inventor_redo": "Ponovi",
+    "inventor_fit": "Prilagodi model prozoru", "inventor_iso": "Izometrijski pogled", "inventor_front": "Pogled spreda",
+    "inventor_top": "Pogled odozgo", "inventor_right": "Pogled sdesna",
+}
+
+SR_CONTINUOUS = {
+    "desktop": [
+        ("☝️", "Pomeraj kažiprst", "Kursor ga prati. Prvo to uključi znakom ✌️."),
+        ("🤏", "Spoji palac i kažiprst", "Kad pustiš, to je klik. Pomeri pre nego što pustiš da bi prevukao."),
+        ("🤏", "Spoji palac i srednji prst", "Desni klik."),
+        ("✌️", "Dva prsta zajedno, pomeraj gore ili dole", "Skrolovanje."),
+    ],
+    "hud": [
+        ("☝️", "Pomeraj kažiprst", "Nišan ga prati."),
+        ("🤏", "Spoji prste i drži ih zajedno", "Meni se otvara kod tvojih prstiju. Pomeri se do stavke."),
+        ("🖐️", "Pusti prste", "Biraš označenu stavku. Ako pustiš van menija, meni se zatvara."),
+    ],
+    "inventor": [
+        ("✊", "Stisnuta šaka i pomeranje", "Orbitiranje modela."),
+        ("🤏", "Spoji prste i pomeraj", "Pomeranje prikaza."),
+        ("🙌", "Obe šake se razdvajaju ili spajaju", "Zumiranje."),
+        ("☝️", "Jedan prst crta oblik", "Jarvis prepoznaje liniju, krug ili pravougaonik."),
+        ("🤏🤏", "Obe šake štipaju, pa se razdvoje", "Crta pravougaonik."),
+        ("☝️☝️", "Oba kažiprsta, pa se razdvoje", "Crta krug."),
+    ],
+}
+
+SR_TITLE = {"desktop": "Vazdušni miš (desktop)", "hud": "Jarvis ekran", "inventor": "Inventor"}
+
+CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "gesture_help.yaml"
+DEFAULT_CLOSE_AFTER_S = 45.0
+
+_timer: threading.Timer | None = None
 
 
-def show(once: bool = False) -> bool:
-    global _shown
-    if once and _shown:
-        return False
-    from core import gesture_modes
+def close_after_s() -> float:
+    try:
+        import yaml
+
+        raw = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
+        value = float(raw.get("close_after_s", DEFAULT_CLOSE_AFTER_S))
+    except Exception:
+        return DEFAULT_CLOSE_AFTER_S
+    return value if 5.0 <= value <= 600.0 else DEFAULT_CLOSE_AFTER_S
+
+
+def _close_if_still(doc_id) -> None:
+    from gui import web_hud
+    from core.hud_state import STATE
+
+    current = STATE.get("doc")
+    if current and current.get("id") == doc_id:
+        web_hud.close_doc()
+
+
+def show() -> bool:
+    global _timer
+    from core import gesture_modes, session_rules
     from core.gestures import load_bindings
     from gui import web_hud
 
     r = gesture_modes.router()
-    web_hud.show_doc("Gestures", tag="GESTURES", html=page(r.mode, r.bindings.get(r.mode, {}),
-                                                          load_bindings(), r.air_mouse))
-    _shown = True
+    web_hud.show_doc("Gestovi" if session_rules.is_serbian() else "Gestures", tag="GESTURES",
+                     html=page(r.mode, r.bindings.get(r.mode, {}), load_bindings(), r.air_mouse,
+                               serbian=session_rules.is_serbian()))
+    doc = web_hud._LAST.get("doc") or {}
+    if _timer:
+        _timer.cancel()
+    _timer = threading.Timer(close_after_s(), _close_if_still, args=(doc.get("id"),))
+    _timer.daemon = True
+    _timer.start()
     return True
 
 
-def rows(mode: str, bindings: dict, general: dict) -> list[tuple[str, str, str]]:
+def rows(mode: str, bindings: dict, general: dict, serbian: bool = False) -> list[tuple[str, str, str]]:
     out = []
     for gesture, (icon, name) in GESTURE.items():
         action = bindings.get(gesture) or general.get(gesture) or "none"
         if action == "none" or gesture == "pinch":
             continue
-        out.append((icon, name, ACTION.get(action, action)))
+        if serbian:
+            out.append((icon, SR_GESTURE.get(gesture, name), SR_ACTION.get(action, action)))
+        else:
+            out.append((icon, name, ACTION.get(action, action)))
     return out
 
 
-def page(mode: str, bindings: dict, general: dict, air_mouse: bool) -> str:
+def page(mode: str, bindings: dict, general: dict, air_mouse: bool, serbian: bool = False) -> str:
     def card(icon, name, text, color):
         return (f'<div style="display:flex;gap:12px;align-items:center;padding:8px 10px;'
                 f'border-left:3px solid {color};background:rgba(0,212,255,.05);border-radius:4px">'
@@ -121,11 +199,21 @@ def page(mode: str, bindings: dict, general: dict, air_mouse: bool) -> str:
                 f'{html.escape(title)}</div><div style="display:grid;gap:8px;'
                 f'grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">{grid}</div>')
 
-    state = "ON" if air_mouse else "OFF (show ✌️ to turn it on)"
-    head = (f'<div style="color:{TEXT}"><div style="font-size:15px">Now: <b>{html.escape(TITLE.get(mode, mode))}</b>'
-            f' · air mouse <b>{state}</b></div>')
-    body = block("HOLD OR MOVE", [(i, n, t) for i, n, t in CONTINUOUS.get(mode, [])], PALETTE[1])
-    body += block("SHORT GESTURES", rows(mode, bindings, general), PALETTE[0])
-    foot = ('<div style="margin-top:14px;opacity:.7;font-size:12px">Say "hands on desktop", "hands on Inventor" '
-            'or "hands on the screen" to switch. A voice command always wins over a gesture.</div></div>')
+    titles, cont = (SR_TITLE, SR_CONTINUOUS) if serbian else (TITLE, CONTINUOUS)
+    if serbian:
+        state = "UKLJUČEN" if air_mouse else "ISKLJUČEN (pokaži ✌️ da ga uključiš)"
+        head = (f'<div style="color:{TEXT}"><div style="font-size:15px">Sada: <b>{html.escape(titles.get(mode, mode))}</b>'
+                f' · vazdušni miš <b>{state}</b></div>')
+        labels = ("DRŽI I POMERAJ", "KRATKI POKRETI")
+        foot = ('<div style="margin-top:14px;opacity:.7;font-size:12px">Reci „ruke na desktop“, „ruke na Inventor“ '
+                'ili „ruke na ekran“ da promeniš režim. Glasovna komanda uvek ima prednost nad pokretom.</div></div>')
+    else:
+        state = "ON" if air_mouse else "OFF (show ✌️ to turn it on)"
+        head = (f'<div style="color:{TEXT}"><div style="font-size:15px">Now: <b>{html.escape(titles.get(mode, mode))}</b>'
+                f' · air mouse <b>{state}</b></div>')
+        labels = ("HOLD OR MOVE", "SHORT GESTURES")
+        foot = ('<div style="margin-top:14px;opacity:.7;font-size:12px">Say "hands on desktop", "hands on Inventor" '
+                'or "hands on the screen" to switch. A voice command always wins over a gesture.</div></div>')
+    body = block(labels[0], list(cont.get(mode, [])), PALETTE[1])
+    body += block(labels[1], rows(mode, bindings, general, serbian), PALETTE[0])
     return head + body + foot

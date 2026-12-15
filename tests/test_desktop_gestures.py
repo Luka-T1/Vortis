@@ -1,4 +1,5 @@
 from core import gesture_modes as gm
+from core.pinch import Out
 
 
 def hand(index=(0.47, 0.3), middle=(0.5, 0.28), thumb=(0.35, 0.7), folded=True):
@@ -49,10 +50,10 @@ def test_right_pinch_is_thumb_and_middle():
 def test_scroll_moves_wheel_and_not_cursor():
     r = gm.Router(mouse=FakeMouse(), mode="desktop", sticky=True, air_mouse=True)
     lm = hand()
-    r._desktop(0.5, 0.5, lm)
+    r._desktop(Out(x=0.5, y=0.5), lm)
     lm2 = list(lm)
     lm2[9] = (0.5, 0.55)
-    r._desktop(0.5, 0.5, lm2)
+    r._desktop(Out(x=0.5, y=0.5), lm2)
     kinds = [e[0] for e in r.mouse.events]
     assert "wheel" in kinds and "move" not in kinds
 
