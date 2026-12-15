@@ -383,4 +383,6 @@ def answer(hit: Hit) -> str | None:
 
 
 def tool_call(hit: Hit) -> tuple[str, dict]:
+    if hit.name == "gesture_help":
+        return "gesture_mode", {"help": True}
     return hit.name, TOOLS[hit.name](hit.args)

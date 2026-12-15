@@ -1,0 +1,5 @@
+# The gestures page is shown only when the user asks for it (for example "objasni gestove" or "explain gestures").
+# It closes by itself after this many seconds, but only if that same page is still the one on screen.
+# 45 s is long enough to read the page once without it covering the screen for the rest of the session.
+# Values outside 5..600 are ignored and 45 is used.
+close_after_s: 45

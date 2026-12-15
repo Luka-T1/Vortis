@@ -138,6 +138,9 @@ RULES = (
        ["prikaz*", "hud*", "ekran*", "gest*", "ruk*", "glas*", "govor*", "poruk*", "obavestenj*", "formul*", "logik*", "sve", "sva", "sistem*"],
        allow=["sebe", "pokret*"], kind=ACT),
 
+    _r("gesture_help", ["objasni", "objasnite", "pokazi", "prikazi", "explain", "show", "koriste", "koristim", "use"],
+       ["gest*", "gestures", "gesture", "pokret*"], allow=["svoje", "sve", "svi", "the", "me", "how", "to", "my", "all"], kind=ACT),
+    _r("gesture_help", ["pomoc", "help"], allow=["gest*", "gestures", "gesture", "pokret*", "with", "oko"], kind=ACT),
     _r("duet", ["duet*"], ["radi", "ziv", "javio", "javi", "javlja", "poslednj*", "kad", "kada", "cuti", "povezan*", "aktivan", "vez*",
                            *STATE, *CHECK], allow=["zadnj*", "put", "bio", "jos"], bar=["sta", "kako"]),
     _r("routines", ["rutin*"], ["koje", "koja", "ko", "sta", "kakv*", "spisak", "lista", "izlistaj", *CHECK],
