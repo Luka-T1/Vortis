@@ -49,11 +49,12 @@ def run() -> None:
         from core import duet_bridge
 
         sys.exit(duet_bridge.cli(["duet-ping"]))
-    from core.instance import signal_running, wait_until_free
+    from core.instance import replace_running, signal_running
 
     command, background = _args()
     if command == "restart":
-        wait_until_free(30.0)
+        if replace_running() == "stuck":
+            return
         command = "show"
     if signal_running(command):
         return

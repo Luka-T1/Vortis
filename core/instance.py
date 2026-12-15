@@ -40,6 +40,77 @@ def wait_until_free(timeout: float = 30.0, step: float = 0.25) -> bool:
     return True
 
 
+def owner_pid(port: int | None = None) -> int | None:
+    port = PORT if port is None else port
+    try:
+        import psutil
+
+        for c in psutil.net_connections(kind="tcp"):
+            if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port and c.pid:
+                return c.pid
+    except Exception:
+        return None
+    return None
+
+
+def _runs_vortis(pid: int) -> bool:
+    try:
+        import psutil
+
+        cmd = " ".join(psutil.Process(pid).cmdline()).lower()
+    except Exception:
+        return False
+    return "vortis.pyw" in cmd
+
+
+def replace_running(grace: float = 12.0, final: float = 8.0) -> str:
+    if not is_running():
+        return "free"
+    pid = owner_pid()
+    if pid is not None and not _runs_vortis(pid):
+        pid = None
+    signal_running("quit", timeout=1.5)
+    if wait_until_free(grace) and _wait_gone(pid, grace):
+        return "quit"
+    if pid is None or not _runs_vortis(pid):
+        return "stuck"
+    if is_running() and owner_pid() != pid:
+        return "stuck"
+    _end_process(pid)
+    if wait_until_free(final) and _wait_gone(pid, final):
+        return "killed"
+    return "stuck"
+
+
+def _pid_alive(pid: int | None) -> bool:
+    if pid is None:
+        return False
+    try:
+        import psutil
+
+        return psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except Exception:
+        return False
+
+
+def _wait_gone(pid: int | None, timeout: float) -> bool:
+    end = time.monotonic() + timeout
+    while _pid_alive(pid):
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.1)
+    return True
+
+
+def _end_process(pid: int) -> None:
+    try:
+        import psutil
+
+        psutil.Process(pid).kill()
+    except Exception:
+        pass
+
+
 def relaunch(root: Path, executable: str | None = None) -> subprocess.Popen:
     flags = 0
     if sys.platform == "win32":
