@@ -153,6 +153,8 @@ def kind_of(meta: dict, name: str, body: str) -> str | None:
                     return kind
     if fold(meta.get("type")) == "agenda":
         return AGENDA
+    if fold(meta.get("type")) == "pregled":
+        return PREGLED
     stem = fold(Path(name).stem)
     stem = re.sub(r"^\d{8}-\d{4}[_-]?|^\d{4}-\d{2}-\d{2}-\d{4}-?", "", stem)
     for kind, pattern in KIND_WORDS:
@@ -505,11 +507,20 @@ def news(loaded: Loaded, now: datetime) -> Answer:
     return _answer_from(doc, "news", text, now, {"items": [i["name"] for i in items]})
 
 
+def _script(doc) -> str:
+    if fold(doc.meta.get("type")) != "pregled":
+        return ""
+    from core import report_reader
+
+    text = " ".join(c.text for c in report_reader.build_chunks(doc.body) if not c.extra)
+    return text[:SPOKEN_LIMIT]
+
+
 def morning(loaded: Loaded, now: datetime) -> Answer:
     doc = newest(loaded, PREGLED)
     if doc is None:
         return no_data("morning", PREGLED, loaded, "jutarnjem pregledu")
-    spoken = " ".join(str(doc.meta.get("speak") or "").split()) or summarize(doc.body)
+    spoken = " ".join(str(doc.meta.get("speak") or "").split()) or _script(doc) or summarize(doc.body)
     head = _header(doc, "Jutarnji pregled", now)
     text = f"{head} {spoken}" if spoken else f"{head} Fajl nema sadržaja."
     return _answer_from(doc, "morning", text, now, {"summary": spoken})

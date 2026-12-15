@@ -35,7 +35,7 @@ MAX_WRITE_BYTES = 200_000
 MAX_STEPS = 20
 LOG_BUFFER = 500
 
-TYPES = {"request", "result", "scan", "action", "action_result", "log", "ping", "message_draft", "agenda", "social_draft"}
+TYPES = {"request", "result", "scan", "action", "action_result", "log", "ping", "message_draft", "agenda", "social_draft", "pregled"}
 RESULT_TYPES = {"result", "report"}
 PRIORITIES = {"high", "normal", "low"}
 DRAFT_TEXT_LIMIT = 4000
@@ -373,6 +373,7 @@ def result_info(meta: dict, body: str, priority: str) -> dict:
         "priority": priority,
         "speak": speak.strip() if isinstance(speak, str) and speak.strip() else "",
         "routine": meta.get("routine").strip() if isinstance(meta.get("routine"), str) else "",
+        "meta": dict(meta) if meta.get("type") == "pregled" else None,
     }
 
 
@@ -923,6 +924,8 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
         kind = meta.get("type")
         if kind not in TYPES:
             raise ValueError(f"unknown type: {kind}")
+        if kind == "pregled" and meta.get("from") != "duet":
+            raise ValueError("pregled is accepted only from duet")
     except (OSError, ValueError, UnicodeDecodeError) as e:
         if path.name not in _bad_files:
             _bad_files.add(path.name)
