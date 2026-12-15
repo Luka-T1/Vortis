@@ -441,6 +441,8 @@ class OpenAICompatLLM:
             # 2026-11-04: 3.5-flash first word ~2.4 s -> ~1.6 s at "low";
             # the Lite models answer as well with no thinking at all.
             body["reasoning_effort"] = "none" if "lite" in self.model else "low"
+        if ":11434" in self.base and self.model.startswith("qwen3"):
+            body["reasoning_effort"] = "none"
         if "minimax" in self.base:
             # MiniMax's M2 models put their thinking inline as <think>…</think>
             # unless asked not to. The pipeline filters that out of speech, but

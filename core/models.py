@@ -199,6 +199,9 @@ def reset_cooling() -> None:
     _alive.clear()
 
 
+LOCAL_FIRST = ("qwen3.5:4b", "qwen3.5:9b", "qwen3:4b", "qwen3.5:2b", "qwen3:8b")
+
+
 def ollama_config(cfg: dict) -> dict:
     out = dict(cfg.get("ollama") or {})
     if not out.get("base_url") or not out.get("model"):
@@ -214,7 +217,7 @@ def ollama_config(cfg: dict) -> dict:
         out["model"] = out.get("model") or model
     installed = ollama_installed(out["base_url"])
     if installed and out.get("model") and not _has_model(installed, out["model"]):
-        out["model"] = installed[0]
+        out["model"] = next((m for m in LOCAL_FIRST if m in installed), installed[0])
     return out
 
 
