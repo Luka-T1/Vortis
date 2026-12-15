@@ -8,29 +8,46 @@ ROOT = Path(__file__).resolve().parent.parent
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def git(*args: str, timeout: float = 60) -> str:
-    done = subprocess.run(["git", *args], cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8",
+def git(*args: str, timeout: float = 60, root: Path | None = None) -> str:
+    done = subprocess.run(["git", *args], cwd=str(root or ROOT), capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=timeout, creationflags=FLAGS)
     if done.returncode != 0:
         raise RuntimeError((done.stderr or done.stdout or "git failed").strip().splitlines()[-1][:200])
     return done.stdout.strip()
 
 
-def branch() -> str:
-    return git("rev-parse", "--abbrev-ref", "HEAD")
+def branch(root: Path | None = None) -> str:
+    return git("rev-parse", "--abbrev-ref", "HEAD", root=root)
 
 
-def check() -> dict:
-    name = branch()
-    git("fetch", "--quiet", "origin", name, timeout=90)
-    behind = int(git("rev-list", "--count", f"HEAD..origin/{name}") or 0)
-    ahead = int(git("rev-list", "--count", f"origin/{name}..HEAD") or 0)
-    subjects = git("log", "--format=%s", f"HEAD..origin/{name}").splitlines() if behind else []
-    files = git("diff", "--name-only", f"HEAD...origin/{name}").splitlines() if behind else []
-    return {"branch": name, "behind": behind, "ahead": ahead, "subjects": subjects, "files": files}
+def _local_only(name: str, note: str) -> dict:
+    return {"branch": name, "behind": 0, "ahead": 0, "subjects": [], "files": [], "remote": False, "note": note}
+
+
+def check(root: Path | None = None) -> dict:
+    name = branch(root)
+    if name == "HEAD":
+        return _local_only(name, "The repository is on a detached HEAD, so there is no branch to update from.")
+    if "origin" not in git("remote", root=root).split():
+        return _local_only(name, f"Branch {name} has no remote named origin, so there is nothing to update from.")
+    try:
+        listed = git("ls-remote", "--heads", "origin", name, timeout=90, root=root)
+    except RuntimeError as e:
+        raise RuntimeError(f"cannot reach origin: {e}") from None
+    if not listed:
+        return _local_only(name, f"Branch {name} exists only on this computer and has no counterpart on origin, "
+                                 "so there is nothing to update from.")
+    git("fetch", "--quiet", "origin", name, timeout=90, root=root)
+    behind = int(git("rev-list", "--count", f"HEAD..origin/{name}", root=root) or 0)
+    ahead = int(git("rev-list", "--count", f"origin/{name}..HEAD", root=root) or 0)
+    subjects = git("log", "--format=%s", f"HEAD..origin/{name}", root=root).splitlines() if behind else []
+    files = git("diff", "--name-only", f"HEAD...origin/{name}", root=root).splitlines() if behind else []
+    return {"branch": name, "behind": behind, "ahead": ahead, "subjects": subjects, "files": files, "remote": True}
 
 
 def describe(info: dict) -> str:
+    if info.get("note"):
+        return info["note"]
     if not info["behind"]:
         return "Everything is up to date."
     head = f"{info['behind']} update(s) on {info['branch']}"
