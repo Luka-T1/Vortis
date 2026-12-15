@@ -86,6 +86,8 @@ class Bridge(QObject):
     def push(self, force: bool = False) -> None:
         if not self.loaded:
             return
+        if not force and STATE.version() == getattr(self, "_seen", -1) and STATE.get("level", 0) <= 0.02:
+            return
         version, body = STATE.snapshot()
         if force or version != getattr(self, "_seen", -1) or STATE.get("level", 0) > 0.02:
             self._seen = version

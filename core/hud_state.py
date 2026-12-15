@@ -80,6 +80,10 @@ class HudState:
         with self._lock:
             return self._data.get(key, default)
 
+    def version(self) -> int:
+        with self._lock:
+            return self._version
+
     def snapshot(self) -> tuple[int, str]:
         with self._lock:
             data = dict(self._data)
