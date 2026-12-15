@@ -439,7 +439,10 @@ def _finished_note(job: Job, reg: Registry) -> str:
 
 
 def _failed_note(job: Job) -> str:
-    return (f"The task '{job.title}' failed: {job.error[:300]}. Tell the user in one short "
+    from core.basics import plain
+
+    why = plain.reason(job.error) if plain.is_raw(job.error) else job.error[:300]
+    return (f"The task '{job.title}' failed: {why}. Tell the user in one short "
             f"sentence, in their language, and say they can ask again. Do not call any tool for this.")
 
 

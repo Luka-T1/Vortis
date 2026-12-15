@@ -279,3 +279,22 @@ def test_overdue_todoist_twice_a_day(store):
     assert agenda.tick(clock(15, 15, 0)) == 1
     assert agenda.tick(clock(15, 16, 0)) == 0
     assert all("kasni" in t for t, _ in store)
+
+
+def test_week_file_keeps_existing_future_events_and_reminds_on_a_future_day(store):
+    today = date(2026, 12, 15)
+    agenda.add_events([{"title": "Kolokvijum: Mehanika", "start": "2026-12-19T10:00:00+00:00",
+                        "end": "2026-12-19T11:00:00+00:00"}], today=today)
+    rows = [{"date": (today + timedelta(days=i)).isoformat(), "todoist_due": [],
+             "events": [{"title": f"Dan {i}", "start": f"{(today + timedelta(days=i)).isoformat()}T08:00:00+00:00",
+                         "end": f"{(today + timedelta(days=i)).isoformat()}T09:00:00+00:00"}]}
+            for i in range(8)]
+    stored = agenda.store_days({"days": rows}, today, "Duet")
+    assert len(stored) == 8
+    titles = [e["title"] for e in agenda.load("2026-12-19")["events"]]
+    assert "Kolokvijum: Mehanika" in titles and "Dan 4" in titles
+    assert agenda.tick(datetime(2026, 12, 19, 6, 59, tzinfo=TZ)) == 0
+    assert agenda.tick(datetime(2026, 12, 19, 7, 0, tzinfo=TZ)) == 1
+    assert agenda.tick(datetime(2026, 12, 19, 7, 45, tzinfo=TZ)) == 1
+    assert agenda.tick(datetime(2026, 12, 19, 7, 46, tzinfo=TZ)) == 0
+    assert "za sat vremena" in store[0][0] and "za 15 minuta" in store[1][0]

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from core import duet_bridge
+from core.routines import ownership
 
 PATH = duet_bridge.HOME / "agenda.json"
 LEADS = (60, 15)
@@ -226,7 +227,7 @@ def tick(now: datetime | None = None) -> int:
             if entry is None:
                 continue
             found = due_reminders(entry, data["fired"], moment)
-            if day == days[0]:
+            if day == days[0] and ownership.vortis_runs("todoist_overdue"):
                 found += due_todoist(entry, data["fired"], moment)
             for key, text, title in found:
                 if "|todoist|" not in key:

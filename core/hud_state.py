@@ -45,7 +45,10 @@ class HudState:
     def level(self, value: float) -> None:
         with self._lock:
             v = max(0.0, min(1.0, float(value)))
-            if v > self._data.get("level", 0.0) or v < 0.02:
+            if v < 0.02:
+                v = 0.0
+            cur = self._data.get("level", 0.0)
+            if (v > cur or v < 0.02) and round(v, 3) != cur:
                 self._data["level"] = round(v, 3)
                 self._version += 1
 

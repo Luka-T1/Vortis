@@ -28,7 +28,12 @@ def _row(eng, r: dict) -> str:
         nxt = " · next " + datetime.fromtimestamp(r["next_ts"]).strftime("%Y-%m-%d %H:%M")
     what = r["builtin"] if r["kind"] == "builtin" else r["kind"]
     text = f" · \"{r['text'][:70]}\"" if r.get("text") else ""
-    return (f"{r['id']} [{'on' if r['enabled'] else 'off'}] {r['name']} ({what}) · "
+    from core.routines import ownership
+
+    state = "on" if r["enabled"] else "off"
+    if r["kind"] == "builtin" and not ownership.builtin_runs_here(r.get("builtin", "")):
+        state = "owned by Duet, not run here"
+    return (f"{r['id']} [{state}] {r['name']} ({what}) · "
             f"{eng.describe(r)}{nxt}{text}")
 
 

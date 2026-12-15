@@ -45,6 +45,8 @@ import time
 from importlib.util import find_spec
 from typing import Optional
 
+from core import latency
+
 from . import audio
 from .base import DEFAULT_CAPS, Field
 
@@ -243,10 +245,16 @@ class WhisperSTT:
         if self.backend == "api":
             return await asyncio.to_thread(self._api_blocking, pcm, sample_rate)
 
+        started = time.monotonic()
         await self._ensure_model(log)
+        loaded = time.monotonic()
         samples = audio.to_float32(
             audio.resample(pcm, sample_rate, 16_000))    # Whisper is a 16 kHz model
-        return await asyncio.to_thread(self._transcribe_blocking, samples)
+        text = await asyncio.to_thread(self._transcribe_blocking, samples)
+        if loaded - started > 0.05:
+            latency.record("stt_load", self.backend, started)
+        latency.record("stt", f"{audio.duration_s(pcm, sample_rate):.1f}s audio", loaded)
+        return text
 
     async def warmup(self, log=None) -> None:
         """Load the model AND run one throwaway recognition, before the user

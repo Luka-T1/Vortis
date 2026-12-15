@@ -286,6 +286,27 @@ def _cool(model: str, seconds: float = _COOLDOWN_SECONDS) -> None:
             _gone.discard(model)
 
 
+def quota_rest(err: str) -> float:
+    low = str(err).lower()
+    if "perday" in low or "per day" in low:
+        return min(_seconds_to_reset(), _GONE_SECONDS - 1.0)
+    found = re.search(r"retry(?:delay)?\W{0,6}(?:in\s*)?(\d+(?:\.\d+)?)\s*s", low)
+    return max(float(_COOLDOWN_SECONDS), float(found.group(1)) if found else 0.0)
+
+
+def _seconds_to_reset() -> float:
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    reset = now.replace(hour=8, minute=0, second=0, microsecond=0)
+    return ((reset if reset > now else reset + timedelta(days=1)) - now).total_seconds()
+
+
+def all_resting(ladder) -> bool:
+    ladder = list(ladder)
+    return bool(ladder) and all(_cooling(m) for m in ladder)
+
+
 def usable_rungs(ladder) -> list:
     """The rungs worth trying now, in ladder order.
 
@@ -815,7 +836,7 @@ def call(contents, tier: str = FAST, config=None,
                 key_refused = True
                 print(f"[Gemini] the API key was refused — {msg[:120]}")
             elif is_quota_error(msg):
-                _cool(model)
+                _cool(model, quota_rest(msg))
                 print(f"[Gemini] {model}: out of quota — skipping it for "
                       f"{_COOLDOWN_SECONDS // 60} minutes")
             elif is_gone_error(msg):

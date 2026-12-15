@@ -399,7 +399,7 @@ class Cascade:
     def turn(self, system: str, turns: list[dict], decls: list[dict] | None = None, *, level: str = NORMAL,
              job: str = "", timeout: float | None = None, temperature: float | None = None,
              cheap_only: bool = False, claude: Callable[[], tuple] | None = None,
-             skip: tuple[str, ...] = ()) -> dict:
+             skip: tuple[str, ...] = (), budget: float | None = None) -> dict:
         cfg = settings()
         rungs = [r for r in ladder(level if level in GRADES else NORMAL, cfg) if r not in skip]
         if cheap_only:
@@ -410,11 +410,18 @@ class Cascade:
             raise NoModel("no model is configured")
         job = job or self.label
         errors = []
+        began = time.monotonic()
         for rung in rungs:
+            left = None if budget is None else budget - (time.monotonic() - began)
+            if left is not None and left <= 1.0:
+                errors.append(f"{rung}: skipped, the time for this answer is spent (timeout)")
+                continue
             model = model_of(rung, level, cfg)
             try:
                 with TRACKER.run(rung, model, job):
-                    reply = self._ask(rung, system, turns, decls, level, cfg, timeout, temperature, claude)
+                    wait = timeout if left is None else min(timeout or left, left)
+                    limit = {} if left is None else {"budget": left}
+                    reply = self._ask(rung, system, turns, decls, level, cfg, wait, temperature, claude, **limit)
                     problem = check(reply["text"], reply["calls"], decls)
                     if problem:
                         raise BadAnswer(problem)
@@ -430,11 +437,12 @@ class Cascade:
         raise NoModel("no model answered: " + "; ".join(errors[-4:]))
 
     def _ask(self, rung: str, system: str, turns: list[dict], decls, level: str, cfg: dict, timeout,
-             temperature, claude) -> dict:
+             temperature, claude, budget: float | None = None) -> dict:
         from core.tasks import brain
 
         if rung == "gemini":
-            return brain.ask(system, turns, decls, providers=False, alone=False)
+            extra = {} if budget is None else {"budget": budget}
+            return brain.ask(system, turns, decls, providers=False, alone=False, **extra)
         msgs = brain.to_openai(turns, system)
         if not system:
             msgs = msgs[1:]

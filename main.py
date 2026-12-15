@@ -74,6 +74,7 @@ from memory.memory_manager import (
 # system_status).
 from core import inputlock, outcome
 from core import habits
+from core import runlog as _runlog
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
 from actions.system_monitor    import SystemMonitor, get_system_status
@@ -90,6 +91,7 @@ from memory.config_manager     import (
 from core                     import gemini as _gemini
 from core.plugin_loader        import discover_plugins
 from core                      import duet_bridge
+from core.routines             import ownership as _routine_owners
 from core                      import latency as _latency
 from core                      import outbox
 from core                      import undo as undo_stack
@@ -662,6 +664,15 @@ class JarvisLive:
         # Set only when a local pipeline is running, so push-to-talk can tell it
         # the turn is over. Live decides that on the server; nothing does here.
         self._engine               = None
+        self._answer_source        = ""
+        from core.basics.service import Basics, VoiceTurn
+
+        self._basics = Basics(self._show_local_answer, self._say_exactly, self._send_command, self._act_locally)
+        self._voice_turn = VoiceTurn(self._basics)
+        from core import report_reader as _rr
+
+        self._reports = _rr.Reader(self._report_say, self.interrupt, self._report_can_speak, self._report_gate, _rr.at_computer)
+        _rr.install(self._reports)
         # Deadline for "we sent a turn and the server has said nothing since".
         # None means nothing is outstanding. Armed by the send sites, cleared by
         # the first frame of ANY response, watched by _watch_stall().
@@ -839,6 +850,8 @@ class JarvisLive:
         self.ui.bind_presence(lambda: self.power_event(power.WAKE, "hotkey"),
                               lambda: self.power_event(power.SLEEP, "tray"),
                               self._on_manual_mute)
+        if getattr(self.ui, "presence", None) is not None:
+            self.ui.presence.on_basic_test = self.start_basic_test
         from core import sensors
 
         # "Stop all" (HUD button, voice) stops every camera/screen watcher
@@ -859,6 +872,23 @@ class JarvisLive:
             print(f"[main] installed apps not pre-read: {exc}")
         if os.environ.get("VORTIS_START") == "background" and self._wake_enabled:
             self._awake = False
+
+    def start_basic_test(self) -> str:
+        from core.basictest import runner
+
+        return runner.start(self, self._show_basic_test)
+
+    def _show_basic_test(self, text: str, report: dict | None) -> None:
+        held, self._held_says = getattr(self, "_held_says", []), []
+        for instruction in held:
+            self.plugin_say(instruction)
+        self.ui.write_log(f"SYS: {text}")
+        try:
+            from core.basictest import card
+
+            card.show(text, report)
+        except Exception as e:
+            print(f"[OsnovniTest] card: {e}")
 
     # ── Wake word: state machine ─────────────────────────────────────────────
 
@@ -1028,6 +1058,8 @@ class JarvisLive:
             return
         self._brief_waiting = False
         try:
+            if not _routine_owners.vortis_runs("morning_brief"):
+                return
             from plugins import morning_brief
 
             if morning_brief.was_read():
@@ -1271,6 +1303,8 @@ class JarvisLive:
                 pass
 
     def _routine_ready(self) -> bool:
+        if getattr(self, "_test_running", False):
+            return False
         if not getattr(self, "session", None) or not getattr(self, "_loop", None):
             return False
         # Nothing is said to the room while the input is locked: whoever sits
@@ -1489,10 +1523,20 @@ class JarvisLive:
                     "screen. Ask the user now, in Serbian (ekavian), exactly this "
                     f"question and wait for his answer: {info['speak']}")
             return
+        if info and info.get("type") == "pregled":
+            self._duet_card(info.get("title") or "Pregled", info.get("body") or "")
+            try:
+                self._reports.offer(info.get("meta") or {}, info.get("body") or "")
+                self._reports.tick(force=True)
+            except Exception as e:
+                print(f"[Report] offer failed: {e}")
+            return
         if not info or info.get("type") != "result":
             return
         title, body = info.get("title") or "Duet", info.get("body") or ""
         self._duet_card(title, body)
+        if info.get("routine"):
+            return
         spoken = info.get("speak") or (title if priority == "high" else "")
         if info.get("speak") or priority == "high":
             self.deliver_say(
@@ -1508,6 +1552,14 @@ class JarvisLive:
         exactly like a proactive check-in; Gemini phrases it naturally in the
         user's language. Silently a no-op when no session is connected.
         """
+        from core.basics import plain
+
+        if plain.is_raw(instruction):
+            print(f"[PluginSay] {instruction[:400]}")
+            instruction = plain.instruction(instruction)
+        if getattr(self, "_test_running", False):
+            self._held_says = [*getattr(self, "_held_says", []), instruction]
+            return
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             return
@@ -1542,6 +1594,40 @@ class JarvisLive:
         if self._tool_job is not None:
             return False
         return time.monotonic() - self._last_user_speech > 2.0
+
+    def _report_can_speak(self) -> bool:
+        from core.basics import speech
+
+        return bool(self._loop and self.session) or speech.available()
+
+    def _report_gate(self) -> bool:
+        from core import inputlock, session_rules as _sr
+
+        if _sr.quiet() or getattr(self.ui, "muted", False) or inputlock.held():
+            return False
+        return not (self._wake_enabled and not self._awake)
+
+    def _report_say(self, text: str, prompt: str) -> bool:
+        from core.basics import speech
+
+        if self._loop and self.session:
+            if not self.deliver_say(prompt, timeout=30.0):
+                return False
+            self._wait_spoken()
+            return True
+        return bool(speech.available() and speech.play_direct(text))
+
+    def _wait_spoken(self, start: float = 6.0, limit: float = 60.0, step: float = 0.1) -> None:
+        began = time.monotonic()
+        started = False
+        while time.monotonic() - began < limit:
+            if self._interrupted:
+                return
+            if self._is_speaking:
+                started = True
+            elif started or time.monotonic() - began > start:
+                return
+            time.sleep(step)
 
     def deliver_say(self, text: str, timeout: float = 25.0) -> bool:
         loop = getattr(self, "_loop", None)
@@ -1727,8 +1813,6 @@ class JarvisLive:
                 getattr(self._dashboard, "_bind_error", "") or "")
 
     def _on_text_command(self, text: str):
-        if not self._loop or not self.session:
-            return
         if inputlock.held():
             self.ui.write_log("SYS: input is locked until Face Lock sees you.")
             return
@@ -1739,7 +1823,72 @@ class JarvisLive:
             self.ui.write_log("SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first.")
             return
         lifecycle.registry().user_turn(text)
-        asyncio.run_coroutine_threadsafe(self._send_text(text), self._loop)
+        self._basics.submit(text)
+
+    def _send_command(self, text: str) -> bool:
+        if not self._loop or not self.session:
+            return False
+        try:
+            asyncio.run_coroutine_threadsafe(self._send_text(text), self._loop).result(timeout=5.0)
+            return True
+        except Exception as e:
+            print(f"[Basics] the command did not reach the session: {type(e).__name__}: {e}")
+            return False
+
+    def _show_local_answer(self, question: str, text: str, source: str) -> None:
+        self._answer_source = source
+        try:
+            self.ui.write_log(f"{self._asst_name}: {text}")
+        finally:
+            self._answer_source = ""
+        self._last_out_logged = text
+        if question:
+            self._session_log.append(f"User: {question}")
+            _recall_add("user", question)
+        self._session_log.append(f"{self._asst_name}: {text}")
+        _recall_add("assistant", text)
+        if self._dashboard and self._loop:
+            asyncio.run_coroutine_threadsafe(self._dashboard.broadcast({
+                "type": "log", "speaker": "jarvis", "text": text, "ts": datetime.now().isoformat()}), self._loop)
+
+    def _say_exactly(self, text: str) -> None:
+        from core.basics import service, speech
+
+        if getattr(self, "_test_running", False) or not text:
+            return
+        if speech.available():
+            live = self._loop and self.session and self.audio_in_queue is not None
+            if (speech.play(text, self._loop, self.audio_in_queue, self._turn_done_event) if live else speech.play_direct(text)):
+                return
+        if not self.session:
+            return
+        self._voice_turn.spoken_for()
+        self._send_command(f"{service.EXACT}„{text}“")
+
+    def _act_locally(self, name: str, args: dict) -> str:
+        from core import dryrun
+
+        from core import report_reader
+
+        if report_reader.blocking():
+            return report_reader.BLOCK_NOTE
+        if dryrun.blocks(name, args):
+            return dryrun.NOTE
+        if name == "basic_test":
+            return self.start_basic_test()
+        return self._run_tool_for_plugin(name, args)
+
+    async def _watch_answers(self) -> None:
+        while True:
+            await asyncio.sleep(0.5)
+            if inputlock.held() or (self._wake_enabled and not self._awake):
+                self._basics.clear()
+            else:
+                self._basics.tick()
+            try:
+                self._reports.tick()
+            except Exception as e:
+                print(f"[Report] tick: {e}")
 
     def _tail_active(self) -> bool:
         """True while the speakers may still be finishing our last sentence."""
@@ -1856,6 +2005,7 @@ class JarvisLive:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
         self._interrupted = True
         self._interrupted_until = float('inf')
+        self._basics.clear()
         q = self.audio_in_queue
         if q:
             drained = 0
@@ -1895,9 +2045,10 @@ class JarvisLive:
         )
 
     def speak_error(self, tool_name: str, error: str):
-        short = str(error)[:120]
-        self.ui.write_log(f"ERR: {tool_name} — {short}")
-        self.speak(f"Sir, {tool_name} encountered an error. {short}")
+        from core.basics import plain
+
+        print(f"[JARVIS] {tool_name} failed: {str(error)[:400]}")
+        self.ui.write_log(f"ERR: {tool_name} — {plain.reason(error)}")
 
     def _build_config(self) -> types.LiveConnectConfig:
         from datetime import datetime
@@ -2119,6 +2270,21 @@ class JarvisLive:
 
         return out
 
+    async def _answer_tool(self, fc) -> types.FunctionResponse:
+        from core.basics import service
+
+        if self._basics.stale:
+            return types.FunctionResponse(id=fc.id, name=fc.name, response={"result": service.LATE, "silent": True})
+        given = await asyncio.to_thread(self._voice_turn.tool_reply)
+        if given is not None:
+            print(f"[Basics] {fc.name} skipped, the answer was already there")
+            return types.FunctionResponse(id=fc.id, name=fc.name, response={"result": given})
+        self._basics.tool(1)
+        try:
+            return await self._execute_tool(fc)
+        finally:
+            self._basics.tool(-1)
+
     async def _execute_tool(self, fc) -> types.FunctionResponse:
         if fc.name == "save_memory":
             return await self._run_tool_call(fc)
@@ -2159,7 +2325,7 @@ class JarvisLive:
         name = fc.name
         args = dict(fc.args or {})
 
-        print(f"[JARVIS] 🔧 {name}  {args}")
+        print(_runlog.tool_call_line(name, args))
         _t_tool = time.monotonic()
         if name not in HABIT_SKIP:
             _target = args.get("app_name") or args.get("name") or args.get("action") or ""
@@ -2174,7 +2340,7 @@ class JarvisLive:
             value    = args.get("value", "")
             if key and value:
                 update_memory({category: {key: {"value": value}}})
-                print(f"[Memory] 💾 save_memory: {category}/{key} = {value}")
+                print(f"[Memory] 💾 save_memory: {category}/{key} = [hidden] chars={len(str(value))}")
             if not self.ui.muted:
                 self.ui.set_state("LISTENING")
             return types.FunctionResponse(
@@ -2358,7 +2524,10 @@ class JarvisLive:
 
         except Exception as e:
             _tool_ok = False
-            result = f"Tool '{name}' failed: {e}"
+            from core.basics import plain
+
+            result = (f"Tool '{name}' failed: {plain.reason(e)}. Reci korisniku na srpskom samo ovo: "
+                      f"„{plain.sorry(e)}“")
             traceback.print_exc()
             self.speak_error(name, e)
 
@@ -2370,8 +2539,9 @@ class JarvisLive:
         # How long the tool itself took. A long silence after a tool call is
         # either this number or the model's own time before and after it — and
         # without it the two look identical from the outside.
-        print(f"[JARVIS] 📤 {name} ({(time.monotonic() - _t_tool) * 1000:.0f} ms) "
-              f"→ {str(result)[:80]}")
+        print(_runlog.tool_result_line(
+            name, (time.monotonic() - _t_tool) * 1000, result,
+            _tool_ok and not str(result).startswith(f"Tool '{name}' failed")))
 
         # A tool that declared itself NON_BLOCKING also says when its answer may
         # re-enter the conversation. Without this the model finishes whatever it
@@ -2592,6 +2762,10 @@ class JarvisLive:
     async def _receive_audio(self):
         print("[JARVIS] 👂 Recv started")
         out_buf, in_buf = [], []
+        turn_tools = 0
+        self._voice_turn.reset()
+        self._basics.stale = False
+        self._basics.reconnected()
 
         try:
             while True:
@@ -2625,6 +2799,10 @@ class JarvisLive:
                         self._last_reply_at = time.monotonic()
                         if self._interrupted and time.monotonic() < self._interrupted_until:
                             pass  # discard: interrupted
+                        elif self._basics.stale:
+                            pass
+                        elif not self._voice_turn.sound(response.data):
+                            pass
                         else:
                             if self._turn_done_event and self._turn_done_event.is_set():
                                 self._turn_done_event.clear()
@@ -2658,7 +2836,7 @@ class JarvisLive:
                             # out_buf had been flushed and emptied, the repeat
                             # sailed straight back in, which logged the answer
                             # twice AND made the avatar mouth it twice.
-                            if txt and not _is_repeat_chunk(txt, out_buf):
+                            if txt and not self._basics.stale and self._voice_turn.said(txt) and not _is_repeat_chunk(txt, out_buf):
                                 out_buf.append(txt)
                                 # Hand the words to the mouth as they arrive, so
                                 # the avatar can form the consonants the audio
@@ -2672,6 +2850,7 @@ class JarvisLive:
                                 if not in_buf:
                                     lifecycle.registry().user_turn(txt)
                                 in_buf.append(txt)
+                                self._voice_turn.heard(sc.input_transcription.text)
                                 from core import last_utterance
 
                                 last_utterance.record(" ".join(in_buf))
@@ -2700,6 +2879,13 @@ class JarvisLive:
                         if sc.turn_complete:
                             if self._turn_done_event:
                                 self._turn_done_event.set()
+                            if self._basics.stale:
+                                self._basics.stale = False
+                                if in_buf:
+                                    self.ui.write_log(f"You: {' '.join(in_buf).strip()}")
+                                in_buf, out_buf, turn_tools = [], [], 0
+                                self._voice_turn.reset()
+                                continue
 
                             # If this turn_complete ends an interrupted response, clear the
                             # flag and skip all further processing for that turn.
@@ -2707,6 +2893,9 @@ class JarvisLive:
                                 self._interrupted = False
                                 in_buf  = []
                                 out_buf = []
+                                turn_tools = 0
+                                self._voice_turn.reset()
+                                self._basics.clear()
                                 self._visemes.reset()
                                 continue
 
@@ -2726,7 +2915,22 @@ class JarvisLive:
                                     }))
                             in_buf = []
 
+                            handed, sounded = self._voice_turn.turn.handed, self._voice_turn.turn.sound
+                            exact, held, held_words = await asyncio.to_thread(self._voice_turn.complete)
+                            if exact:
+                                self._keep_task(asyncio.create_task(asyncio.to_thread(self._say_exactly, exact)))
+                            for _chunk in held:
+                                for _i in range(0, len(_chunk), 2400):
+                                    self.audio_in_queue.put_nowait(_chunk[_i : _i + 2400])
+                            out_buf.extend(held_words)
+
                             full_out = " ".join(out_buf).strip()
+                            if full_out or sounded:
+                                self._basics.answered()
+                            elif full_in and not turn_tools and not exact and not handed:
+                                self._basics.clear()
+                                self._basics.empty_turn(full_in)
+                            turn_tools = 0
                             # Second line of defence: even if a repeat slips
                             # into a *fresh* buffer after a flush, never log the
                             # same answer (or a tail of it) twice in a row.
@@ -2759,7 +2963,8 @@ class JarvisLive:
                         fn_responses = []
                         for fc in response.tool_call.function_calls:
                             print(f"[JARVIS] 📞 {fc.name}")
-                            fr = await self._execute_tool(fc)
+                            turn_tools += 1
+                            fr = await self._answer_tool(fc)
                             fn_responses.append(fr)
                         await self.session.send_tool_response(
                             function_responses=fn_responses
@@ -3122,7 +3327,7 @@ class JarvisLive:
             # Don't interrupt an active conversation
             with self._speaking_lock:
                 speaking = self._is_speaking
-            if speaking or (time.monotonic() - self._last_user_speech) < 10:
+            if speaking or (time.monotonic() - self._last_user_speech) < 10 or getattr(self, "_test_running", False):
                 continue
             try:
                 await self.session.send_client_content(
@@ -3409,6 +3614,7 @@ class JarvisLive:
         )
         set_trim_notifier(self.ui.write_log)
         outbox.bind(self.deliver_say)
+        self._keep_task(asyncio.create_task(self._watch_answers()))
 
         # Tell the device picker the exact rates the streams open at, from the
         # constants that actually open them — so it can never list a device that
@@ -3577,8 +3783,10 @@ class JarvisLive:
                     tg.create_task(self._run_system_monitor())
                     if self._routines is None:
                         # Routines did not load: the fixed schedules they replaced.
-                        tg.create_task(self._run_background_monitor())
-                        tg.create_task(self._run_proactive_mode())
+                        if _routine_owners.vortis_runs("news_watch"):
+                            tg.create_task(self._run_background_monitor())
+                        if _routine_owners.vortis_runs("checkin"):
+                            tg.create_task(self._run_proactive_mode())
                     tg.create_task(self._run_sleep_watch())
                     if self._dashboard:
                         tg.create_task(self._relay_phone_audio())
@@ -3601,6 +3809,7 @@ class JarvisLive:
                     if self._routines is not None:
                         self._routines.session_started(self._awake)
                     elif (not self._briefing_sent and get_brief_enabled() and self._awake
+                          and _routine_owners.vortis_runs("opening_briefing")
                           and not inputlock.held()):
                         self._briefing_sent = True
                         tg.create_task(self._send_startup_briefing())

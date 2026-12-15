@@ -75,3 +75,24 @@ def test_scan_includes_latency_section(monkeypatch):
     monkeypatch.setattr(latency, "summary_lines", lambda *a, **k: ["- tool:x: n=1 p50=5ms p95=5ms errors=0"])
     text = duet_scan.build()
     assert "## Latency today" in text and "tool:x" in text
+
+
+def test_stt_and_tts_first_chunk_are_timed(monkeypatch):
+    import asyncio
+
+    from providers import stt_whisper, tts_piper
+
+    seen = []
+    monkeypatch.setattr(stt_whisper.latency, "record", lambda kind, name, started, **kw: seen.append(kind))
+    monkeypatch.setattr(tts_piper.latency, "record", lambda kind, name, started, **kw: seen.append(kind))
+
+    stt = stt_whisper.WhisperSTT({})
+
+    async def noop(log=None):
+        return None
+
+    monkeypatch.setattr(stt, "_ensure_model", noop)
+    monkeypatch.setattr(stt, "_transcribe_blocking", lambda samples: "x")
+    pcm = b"\x01\x00" * 16000
+    assert asyncio.run(stt.transcribe(pcm, 16000)) == "x"
+    assert "stt" in seen

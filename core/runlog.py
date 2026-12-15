@@ -24,6 +24,65 @@ _SECRET = re.compile(
     r"|(?i:bearer)\s+[A-Za-z0-9._\-]{16,}|(?i:(?:api[_-]?key|token|secret|password|hud_key)\s*[=:]\s*)[^\s,;'\"}]{6,})")
 
 
+_URL_QUERY = re.compile(r"(https?://[^\s?#]+)\?\S*")
+_ARG_KEYS = re.compile(r"'(\w+)':")
+_RULES = (
+    (re.compile(r"^(\[JARVIS\] 🔧 \S+)  (?!args\()(\{.*)$", re.M | re.S),
+     lambda m: f"{m.group(1)} {_args_from_repr(m.group(2))}"),
+    (re.compile(r"^(\[JARVIS\] 📤 \S+ \(\d+ ms\) → )(?!ok\b|error\b)(.*)$", re.M | re.S),
+     lambda m: f"{m.group(1)}[hidden] chars={len(m.group(2).rstrip())}"),
+    (re.compile(r"^(\[WebSearch\] 🔍 mode='\w+'\s+)query=(.*)$", re.M | re.S),
+     lambda m: f"{m.group(1)}query_chars={len(m.group(2).rstrip())}"),
+    (re.compile(r"^(\[WebSearch\] (?:search|news|text): )(.*)$", re.M | re.S),
+     lambda m: f"{m.group(1)}chars={len(m.group(2).rstrip())}"),
+    (re.compile(r"^(\[Browser\] )(?!status=)(.*)$", re.M | re.S),
+     lambda m: f"{m.group(1)}chars={len(m.group(2).rstrip())}"),
+    (re.compile(r"^(\[Memory\] 💾 save_memory: \S+ = )(.*)$", re.M | re.S),
+     lambda m: f"{m.group(1)}[hidden] chars={len(m.group(2).rstrip())}"),
+    (re.compile(r"^(\[Memory\] 📝 Session saved \([^)]*\): )(.*)$", re.M | re.S),
+     lambda m: f"{m.group(1)}chars={len(m.group(2).rstrip())}"),
+)
+
+
+def _args_from_repr(text: str) -> str:
+    import ast
+
+    try:
+        data = ast.literal_eval(text.strip())
+        if isinstance(data, dict):
+            return "args(" + ", ".join(f"{k}={_size(v)}" for k, v in data.items()) + ")"
+    except (ValueError, SyntaxError, MemoryError, RecursionError):
+        pass
+    keys = _ARG_KEYS.findall(text)
+    return "args(" + ", ".join(keys) + f") chars={len(text.rstrip())}"
+
+
+def _size(value) -> str:
+    if isinstance(value, (str, bytes)):
+        return str(len(value))
+    if isinstance(value, (list, tuple, dict, set)):
+        return f"{len(value)}x"
+    return type(value).__name__
+
+
+def tool_call_line(name: str, args: dict) -> str:
+    return f"[JARVIS] 🔧 {name} " + _args_from_repr(repr(dict(args)))
+
+
+def tool_result_line(name: str, ms: float, result, ok: bool) -> str:
+    text = str(result)
+    if ok:
+        return f"[JARVIS] 📤 {name} ({ms:.0f} ms) → ok chars={len(text)}"
+    head = redact(" ".join(text.split()))[:120]
+    return f"[JARVIS] 📤 {name} ({ms:.0f} ms) → error chars={len(text)} {head}"
+
+
+def scrub(text: str) -> str:
+    for rule, repl in _RULES:
+        text = rule.sub(repl, text)
+    return _URL_QUERY.sub(r"\1?[query]", text)
+
+
 def redact(text: str) -> str:
     return _SECRET.sub("[redacted]", text)
 
@@ -66,7 +125,7 @@ class RotatingStream:
     def write(self, data) -> int:
         if not data:
             return 0
-        text = redact(str(data))
+        text = redact(scrub(str(data)))
         with self._lock:
             if self._file is None:
                 return len(data)

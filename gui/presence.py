@@ -35,6 +35,11 @@ def start_mode() -> str:
     return os.environ.get("VORTIS_START", "show")
 
 
+def clear_minimized(state) -> int:
+    minimized = Qt.WindowState.WindowMinimized.value
+    return (int(state.value) & ~minimized) | Qt.WindowState.WindowActive.value
+
+
 class Presence(QObject):
     command = pyqtSignal(str)
 
@@ -43,6 +48,7 @@ class Presence(QObject):
         self.window = window
         self.on_wake = on_wake
         self.on_sleep: Optional[Callable[[], None]] = None
+        self.on_basic_test: Optional[Callable[[], None]] = None
         self.command.connect(self._handle)
         self.tray: Optional[QSystemTrayIcon] = None
         self.server = None
@@ -81,8 +87,7 @@ class Presence(QObject):
         if w.isMinimized() or not w.isVisible():
             w.showMaximized()
         w.show()
-        w.setWindowState((w.windowState() & ~Qt.WindowState.WindowMinimized)
-                         | Qt.WindowState.WindowActive)
+        w.setWindowState(Qt.WindowState(clear_minimized(w.windowState())))
         w.raise_()
         w.activateWindow()
 
@@ -91,6 +96,10 @@ class Presence(QObject):
             QApplication.instance().quit()
             return
         if cmd == "background":
+            return
+        if cmd == "testiraj-osnovno":
+            if self.on_basic_test:
+                self.on_basic_test()
             return
         if cmd == "sleep":
             if self.on_sleep:

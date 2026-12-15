@@ -53,8 +53,11 @@ def _work(task: str, language: str, deep: bool, player) -> None:
         if job is not None and job.cancelled:
             _log(player, "SYS: operator stopped")
             return
-        _log(player, f"SYS: operator failed: {e}")
-        _say(player, f"The task could not be finished ({e}). Tell the user briefly in {lang}.")
+        from core.basics import plain
+
+        print(f"[Operate] failed: {e}")
+        _log(player, f"SYS: operator: {plain.reason(e)}")
+        _say(player, f"Zadatak nije uspeo. Reci korisniku na srpskom tačno ovu rečenicu i ništa više: „{plain.sorry(e)}“")
         return
     finally:
         sensors.stop("operator")
@@ -79,12 +82,33 @@ def _work(task: str, language: str, deep: bool, player) -> None:
         f"{spoken or detail[:600]}"))
 
 
+def _known(task: str) -> str:
+    from core import last_utterance
+    from core.basics import answers, service
+    from core.basics.match import READ, match
+
+    for text in (last_utterance.latest(), task):
+        hit = match(text)
+        if hit is not None and hit.kind == READ:
+            try:
+                said = answers.answer(hit)
+            except Exception as e:
+                print(f"[Operate] basics {hit.name}: {type(e).__name__}: {e}")
+                continue
+            if said:
+                return f"{service.GIVEN}„{service.shorten(said)}“"
+    return ""
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     task = str(parameters.get("task") or "").strip()
     if not task:
         return "I need the task first."
     language = str(parameters.get("language") or "").strip()
     deep = bool(parameters.get("deep"))
+    known = _known(task)
+    if known:
+        return known
     from core import usage
 
     if not deep and usage.banal(task, 7):

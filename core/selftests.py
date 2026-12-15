@@ -56,6 +56,10 @@ def area_of_file(name: str) -> str:
     return "logic"
 
 
+def wants_basic(text: str) -> bool:
+    return bool(re.search(r"\bosnovn", plain(text)))
+
+
 def area_of_text(text: str) -> str:
     s = plain(text)
     if re.search(r"\bsv[ea]\b", s):
