@@ -69,6 +69,16 @@ class Connector:
             self._client = win32com.client
         return self._client
 
+    def _wrap(self, app):
+        """Late-bound wrapper: a generated type cache would otherwise hide members of derived types."""
+        dynamic = getattr(self._client, "dynamic", None)
+        if dynamic is None:
+            return app
+        try:
+            return dynamic.Dispatch(app)
+        except Exception:
+            return app
+
     def _ready(self, app) -> bool:
         try:
             return bool(app.Ready)
@@ -87,7 +97,7 @@ class Connector:
 
     def attach(self):
         try:
-            return self.client().GetActiveObject(PROG_ID)
+            return self._wrap(self.client().GetActiveObject(PROG_ID))
         except InventorUnavailable:
             raise
         except Exception:
@@ -115,7 +125,7 @@ class Connector:
             raise InventorUnavailable("Inventor nije pokrenut")
         before = set(running)
         try:
-            app = client.Dispatch(PROG_ID)
+            app = self._wrap(client.Dispatch(PROG_ID))
         except Exception as e:
             raise InventorUnavailable(f"Inventor ne može da se pokrene: {e}") from e
         self.launched.append(app)
