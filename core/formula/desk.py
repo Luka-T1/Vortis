@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from core.formula import calc as calclib, kinematics, lapsim, logs, report, scenarios, setup as setups, steering, tire, vehicle, voice
+from core.formula import calc as calclib, importer, kinematics, lapsim, logs, report, scenarios, setup as setups, steering, tire, vehicle, voice
 from core.formula.wizard import Wizard
 from core.formula.kinematics import GeometryError
 from core.formula.setup import SetupError
@@ -173,6 +173,14 @@ class Desk:
         after = setups.get(self.setup, key, axle)
         where = " pozadi" if axle == "rear" and key in setups.GEOMETRY_KEYS else ""
         return self._suspension(f"{label}{where} je sada {after:.4g} {unit}, ranije {before:.4g}.".replace(" ,", ","))
+
+    def _op_import(self, o: dict) -> str:
+        tires = o.get("what") == "tire"
+        path = importer.folder(self.home) / ("tires.csv" if tires else "hardpoints.csv")
+        new, note = (importer.fit_tire if tires else importer.hardpoints)(self.setup, path)
+        self._keep(new)
+        self.proposal = None
+        return self._out("Uvoz guma" if tires else "Uvoz tačaka", note + " Za povratak reci: vrati.")
 
     def _op_undo(self, _o: dict) -> str:
         if not self.past:

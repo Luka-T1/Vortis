@@ -78,6 +78,8 @@ def parse(text: str) -> dict:
         if re.search(r"\b(prekini|zatvori|odustani)\b", s):
             return {"op": "wizard_stop"}
         return {"op": "wizard", "topic": topic_of(s)}
+    if re.search(r"\buvezi\b", s):
+        return {"op": "import", "what": "tire" if re.search(r"\bgum|\bttc\b", s) else "points"}
     if re.search(r"\bobjasni mi\b", s):
         return {"op": "explain"}
     if re.search(r"\b(izvezi|eksportuj|exportuj)\b", s):
