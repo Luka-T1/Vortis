@@ -7,7 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-from core.formula import kinematics, lapsim, logs, scenarios, setup as setups, steering, tire, vehicle, voice
+from core.formula import calc as calclib, kinematics, lapsim, logs, report, scenarios, setup as setups, steering, tire, vehicle, voice
+from core.formula.wizard import Wizard
 from core.formula.kinematics import GeometryError
 from core.formula.setup import SetupError
 
@@ -60,17 +61,84 @@ class Desk:
         self.home = home
         self.show = show
         self.last: dict = {}
+        self.last_result = None
+        self.last_kind = ""
+        self._actions: list = []
+        self.wizard = Wizard(self)
         self._lock = threading.RLock()
 
-    def _out(self, title: str, text: str, cards=(), charts=(), setup: dict | None = None) -> str:
-        self.last = {"title": title, "text": text, "cards": [list(c) for c in cards], "charts": list(charts),
+    def _out(self, title: str, text: str, cards=(), charts=(), setup: dict | None = None, actions=()) -> str:
+        self.last = {"title": title, "text": text, "cards": [list(c) for c in cards], "charts": list(charts), "actions": list(actions),
                      "scene": frames(setup or self.setup), "name": (setup or self.setup)["name"]}
         if self.show:
             self.show(self.last)
         return text
 
     def command(self, text: str) -> str:
+        with self._lock:
+            said = self.wizard.handle(text)
+            if said is not None:
+                return said
         return self.do(voice.parse(text))
+
+    def set_actions(self, actions: list) -> None:
+        self._actions = list(actions)
+
+    def say(self, title: str, text: str) -> str:
+        return self._out(title, text, actions=self._actions)
+
+    def show_result(self, res, text: str, actions: list) -> str:
+        self.last_result, self.last_kind, self._actions = res, "calc", list(actions)
+        return self._out(res.title, text, res.cards(), (), actions=actions)
+
+    def export(self, res=None) -> str:
+        res = res or self.last_result
+        if res is None:
+            return "Nema proračuna za izvoz. Reci na primer: izračunaj opruge."
+        made = report.export(res, self.home)
+        self.last_result, self.last_kind = res, "calc"
+        return self._out("Izvoz proračuna", f"Izvezeno: {made['md']} i {made['pdf']}." + ("" if res.reliable else " Izveštaj nosi oznaku da rezultat nije pouzdan."))
+
+    def sheet(self, export: bool = False) -> str:
+        if export:
+            made = report.export_sheet(self.setup, self.home)
+            return self._out("Setup sheet izvezen", f"Setup sheet je izvezen: {made['md']} i {made['pdf']} ({made['pages']} strana).")
+        rows = report.sheet_rows(self.setup, self.home)
+        key = ("Frekvencija ovešenja napred", "Frekvencija ovešenja pozadi", "Gradijent valjanja", "Camber", "Trap", "Caster", "Odnos upravljanja", "Ackermann iz geometrije")
+        cards = [(label, value, unit) for section, label, value, unit, _ in rows if label in key and "pozadi" not in section]
+        failed = calclib.failed_limits(self.setup, self.home)
+        self.last_kind = "sheet"
+        self._actions = [{"label": "Izvezi", "say": "izvezi setup sheet"}]
+        text = (f"Setup sheet za {self.setup['name']} ima {len(rows)} podešavanja, svako sa poreklom. "
+                + ("Granice koje ne ispunjava: " + "; ".join(failed) + "." if failed else "Sve granice su ispunjene.") + " Reci: izvezi setup sheet.")
+        return self._out("Setup sheet", text, cards, actions=self._actions)
+
+    def _op_calc(self, o: dict) -> str:
+        res = calclib.run(o["id"], self.setup, o.get("overrides"), self.home)
+        return self.show_result(res, res.summary() + " Reci: objasni mi, ili: izvezi.",
+                                [{"label": "Objasni mi", "say": "objasni mi"}, {"label": "Izvezi", "say": "izvezi"}])
+
+    def _op_wizard(self, o: dict) -> str:
+        return self.wizard.start(o.get("topic", ""))
+
+    def _op_wizard_stop(self, _o: dict) -> str:
+        if not self.wizard.active:
+            return "Nijedan wizard nije aktivan."
+        return self.wizard.stop()
+
+    def _op_explain(self, _o: dict) -> str:
+        if self.last_result is None:
+            return "Nema proračuna koji bih objasnio. Reci na primer: izračunaj opruge."
+        return self._out("Objašnjenje: " + self.last_result.title, self.last_result.explain(), self.last_result.cards(),
+                         actions=self._actions)
+
+    def _op_export(self, o: dict) -> str:
+        if o.get("sheet") or (self.last_kind == "sheet" and not o.get("calc")):
+            return self.sheet(export=True)
+        return self.export()
+
+    def _op_sheet(self, _o: dict) -> str:
+        return self.sheet()
 
     def do(self, order: dict) -> str:
         with self._lock:

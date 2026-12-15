@@ -19,6 +19,10 @@ SCENES = (("balance", r"podupravlj|preupravlj|balans|understeer|oversteer"), ("b
           ("scrub", r"s[ck]rab|scrub"), ("heavy_steering", r"tezak volan|sil\w+ na volan|volan\w* tez"),
           ("roll_center", r"cent\w+ valjanj|roll cent"), ("kickback", r"kick ?back|kikbek|trzanj|trza "),
           ("camber", r"[ck]amber"), ("load_transfer", r"prenos|stabilizator"), ("ackermann", r"a[ck]+erman"))
+TOPICS = (("opruge", r"oprug|frekvencij"), ("amortizeri", r"amortiz|prigus"), ("stabilizator", r"stabiliz|krutost\w* valjanj"),
+          ("prenos", r"prenos"), ("ackermann", r"a[ck]+erman"), ("letva", r"letv|odnos upravlj"),
+          ("volan", r"sil\w* na volan|sil\w* ruk|volan"), ("geometrija", r"geometri"), ("podesavanje", r"podesavanj|[ck]amber|caster|\btrap"),
+          ("skidpad", r"skid ?pad|osmic"), ("sheet", r"setup sheet|setap sheet|\bsheet\b"))
 VIEWS = (("step", r"step ste|odziv"), ("slalom", r"slalom"), ("tire", r"\bgum[aeu]\b|pacejk"))
 
 
@@ -49,6 +53,11 @@ def number(text: str) -> float | None:
     return -total if "minus" in words else total
 
 
+def topic_of(text: str) -> str:
+    s = plain(text)
+    return _pick(TOPICS, s)
+
+
 def _pick(table, s: str) -> str:
     return next((name for name, rule in table if re.search(rule, s)), "")
 
@@ -65,6 +74,18 @@ def _setting(s: str) -> tuple[str, float] | None:
 
 def parse(text: str) -> dict:
     s = plain(text)
+    if re.search(r"\b(wizard|vizard|carobnjak)\b", s):
+        if re.search(r"\b(prekini|zatvori|odustani)\b", s):
+            return {"op": "wizard_stop"}
+        return {"op": "wizard", "topic": topic_of(s)}
+    if re.search(r"\bobjasni mi\b", s):
+        return {"op": "explain"}
+    if re.search(r"\b(izvezi|eksportuj|exportuj)\b", s):
+        return {"op": "export", "sheet": bool(re.search(r"setup sheet|setap sheet|\bsheet\b", s))}
+    if re.search(r"setup sheet|setap sheet", s):
+        return {"op": "sheet"}
+    if re.search(r"\b(izracunaj|proracunaj|proracun)\b", s) and topic_of(s):
+        return {"op": "calc", "id": topic_of(s)}
     axle = "rear" if re.search(r"\bzadnj|\bpozadi", s) and not re.search(r"stabiliz|oprug", s) else "front"
     m = re.search(r"(?:uporedi|poredi)\s+(?:setup\w*|setap\w*|podesavanj\w+)?\s*([a-z0-9_-]+)\s+(?:i|sa|s)\s+(?:setup\w*\s+|setap\w*\s+)?([a-z0-9_-]+)", s)
     if m:
