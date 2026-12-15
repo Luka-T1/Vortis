@@ -437,7 +437,7 @@ class Reader:
             self.store.mark(newest, STALE)
             return False
         forced = newest.startswith("test-") and os.environ.get("VORTIS_REPORT_FORCE_PRESENT") == "1"
-        if not (self.can_speak() and self.gate() and (forced or self.present())):
+        if not (self.can_speak() and (forced or (self.gate() and self.present()))):
             return False
         report = self.store.report(newest)
         if report is None or not report.chunks:
