@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
-from datetime import date, datetime, time as dtime, timedelta
+from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -57,7 +57,11 @@ def parse(meta: dict) -> dict:
         if start is None or not title:
             continue
         end = duet_bridge.aware(row.get("end"))
-        events.append({"title": title, "start": start.isoformat(), "end": end.isoformat() if end else ""})
+        item = {"title": title, "start": start.isoformat(), "end": end.isoformat() if end else ""}
+        origin = _text(row.get("src"))
+        if origin:
+            item["src"] = origin
+        events.append(item)
     events.sort(key=lambda e: e["start"])
     todo = []
     for row in todo_raw[:MAX_ITEMS]:
@@ -88,16 +92,54 @@ def _write(data: dict) -> None:
         pass
 
 
-def store(meta: dict, today: date | None = None) -> dict:
+def _identity(event: dict) -> tuple:
+    return (datetime.fromisoformat(event["start"]).astimezone(timezone.utc), event["title"].casefold())
+
+
+def _merge_events(old: list, new: list, source: str) -> list:
+    kept = [e for e in old if e.get("src") and e["src"] != source]
+    seen = {_identity(e) for e in new}
+    merged = list(new) + [e for e in kept if _identity(e) not in seen]
+    merged.sort(key=lambda e: e["start"])
+    return merged
+
+
+def store(meta: dict, today: date | None = None, source: str = "") -> dict:
     entry = parse(meta)
+    if source:
+        entry["events"] = [{**e, "src": source} for e in entry["events"]]
     limit = ((today or date.today()) - timedelta(days=KEEP_DAYS)).isoformat()
     with _lock:
         data = _read()
+        before = data["days"].get(entry["date"]) or {"events": []}
+        entry["events"] = _merge_events(before.get("events", []), entry["events"], source)
         data["days"][entry["date"]] = entry
         data["days"] = {d: v for d, v in data["days"].items() if d >= limit}
         data["fired"] = [k for k in data["fired"] if k.split("|", 1)[0] >= limit]
         _write(data)
     return entry
+
+
+def store_days(meta: dict, today: date | None = None, source: str = "") -> list[dict]:
+    rows = meta.get("days")
+    if not isinstance(rows, list) or not rows:
+        return [store(meta, today, source)]
+    return [store(row, today, source) for row in rows[:14] if isinstance(row, dict)]
+
+
+def add_events(rows: list, source: str = "calendar", today: date | None = None) -> list[dict]:
+    by_day: dict[str, list] = {}
+    for row in rows:
+        start = duet_bridge.aware(row.get("start")) if isinstance(row, dict) else None
+        if start is not None:
+            by_day.setdefault(start.astimezone().date().isoformat(), []).append(row)
+    out = []
+    with _lock:
+        for day, items in sorted(by_day.items()):
+            current = (_read()["days"].get(day) or {"todoist_due": []})
+            entry = store({"date": day, "events": items, "todoist_due": current.get("todoist_due", [])}, today, source)
+            out.append(entry)
+    return out
 
 
 def load(day: date | str | None = None) -> dict | None:
