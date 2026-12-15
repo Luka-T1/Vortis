@@ -265,7 +265,7 @@ def test_agenda_with_nothing_says_so(box):
 def test_agenda_file_newer_than_json_wins(box):
     agenda.store({"date": "2026-12-15", "events": [{"title": "Stari", "start": "2026-12-15T09:00:00+01:00"}],
                   "todoist_due": []}, date(2026, 12, 15))
-    stamp_old = time.time() - 6 * 3600
+    stamp_old = NOW.timestamp() - 6 * 3600
     import os
 
     os.utime(agenda.PATH, (stamp_old, stamp_old))
