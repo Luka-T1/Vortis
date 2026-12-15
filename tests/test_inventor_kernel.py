@@ -195,3 +195,10 @@ def test_measure_api_rounds_to_micrometres_not_hundredths():
 
     assert measure_api._r(10.1234567891) == 10.123457
     assert measure_api._r([1.0000004, 2]) == [1.0, 2]
+
+
+def test_feature_registry_lists_shape_and_edit_features():
+    from core.inventor import features, features_edit, features_shapes
+
+    assert set(features_shapes.FEATURES) | set(features_edit.FEATURES) <= set(features.FEATURES)
+    assert {"revolve", "sweep", "loft", "chamfer", "shell", "pattern", "thread"} <= set(features.FEATURES)

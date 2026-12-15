@@ -137,6 +137,10 @@ from core.inventor import features_more  # noqa: E402
 
 FEATURES: dict[str, Callable] = {"extrude": extrude, "fillet": fillet}
 FEATURES.update(features_more.FEATURES)
+from core.inventor import features_shapes  # noqa: E402
+FEATURES.update(features_shapes.FEATURES)
+from core.inventor import features_edit  # noqa: E402
+FEATURES.update(features_edit.FEATURES)
 
 
 def run(k, p: dict):

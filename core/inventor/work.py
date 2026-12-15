@@ -305,3 +305,17 @@ def run(k, p: dict):
         raise ModelError("work kind must be plane, axis or point")
     data, rep = k.step(f"work {kind}", lambda rep: maker(k, p, rep))
     return data, rep
+
+
+def axis_line(k, obj):
+    """(base point, unit direction) of a work axis, a straight edge or a sketch line, in model mm."""
+    if hasattr(obj, "StartSketchPoint"):
+        sk = obj.Parent
+        a = geom.tup(sk.SketchToModelSpace(obj.StartSketchPoint.Geometry))
+        b = geom.tup(sk.SketchToModelSpace(obj.EndSketchPoint.Geometry))
+        return a, geom.unit(geom.sub(b, a))
+    if hasattr(obj, "StartVertex"):
+        a, b = geom.tup(obj.StartVertex.Point), geom.tup(obj.StopVertex.Point)
+        return a, geom.unit(geom.sub(b, a))
+    g = obj.Line
+    return geom.tup(g.RootPoint), geom.unit(geom.vec(g.Direction))
