@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import math
 import re
+import unicodedata
 from pathlib import Path
 
 import yaml
@@ -109,7 +110,9 @@ def load(path: Path | str | None = None) -> dict:
 
 
 def slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9_-]+", "-", str(name).lower()).strip("-")[:40]
+    text = str(name).lower().replace("đ", "dj")
+    text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9_-]+", "-", text).strip("-")[:40]
 
 
 def save(data: dict, name: str, home: Path | None = None) -> Path:
@@ -126,13 +129,20 @@ def save(data: dict, name: str, home: Path | None = None) -> Path:
     return path
 
 
+def missing_text(name: str, home: Path | None = None) -> str:
+    saved = [n for n in names(home) if n != "default"]
+    offer = ("sačuvani setupovi: " + ", ".join(saved) + ", i osnovni (default)") if saved else \
+        "nema sačuvanih setupova, postoji samo osnovni (default)"
+    return f"ne postoji setup '{str(name).strip()}', {offer}"
+
+
 def find(name: str, home: Path | None = None) -> dict:
     s = slug(name)
     if s in ("", "default", "osnovni", "fs-default"):
         return load()
     path = (home or HOME) / "setups" / f"{s}.yaml"
     if not path.is_file():
-        raise SetupError(f"there is no setup called {name}")
+        raise SetupError(missing_text(name, home))
     return load(path)
 
 

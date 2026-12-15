@@ -66,7 +66,7 @@ def _setting(s: str) -> tuple[str, float] | None:
 def parse(text: str) -> dict:
     s = plain(text)
     axle = "rear" if re.search(r"\bzadnj|\bpozadi", s) and not re.search(r"stabiliz|oprug", s) else "front"
-    m = re.search(r"(?:uporedi|poredi)\s+(?:setup|setap|podesavanj\w+)?\s*([a-z0-9_-]+)\s+(?:i|sa|s)\s+(?:setup\w*\s+|setap\w*\s+)?([a-z0-9_-]+)", s)
+    m = re.search(r"(?:uporedi|poredi)\s+(?:setup\w*|setap\w*|podesavanj\w+)?\s*([a-z0-9_-]+)\s+(?:i|sa|s)\s+(?:setup\w*\s+|setap\w*\s+)?([a-z0-9_-]+)", s)
     if m:
         return {"op": "compare", "a": m.group(1), "b": m.group(2)}
     m = re.search(r"(?:sacuvaj|snimi)\b.*?\bkao\s+(?:setup\s+|setap\s+)?([a-z0-9_-]+)", s)
