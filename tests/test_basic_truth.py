@@ -1,0 +1,110 @@
+from datetime import datetime, timedelta
+
+import pytest
+
+from core import dryrun
+from core.basictest import checks, questions, runner, truth
+
+
+@pytest.mark.parametrize("text, value", [
+    ("pedeset tri posto", 53), ("dvadeset i pet zarez šest gigabajta", 25.6), ("trista dvadeset procesa", 320),
+    ("hiljadu dvesta trideset", 1230), ("53,2%", 53.2), ("petnaesti decembar", 15), ("fifty-three percent", 53),
+])
+def test_numbers_are_read_from_digits_and_words(text, value):
+    assert value in truth.numbers(text)
+
+
+@pytest.mark.parametrize("text, minutes", [
+    ("Sada je 10:07.", 607), ("deset sati i sedam minuta", 607), ("10 i 7", 607), ("pola jedanaest", 630),
+    ("petnaest do jedanaest", 645), ("it is seven past ten", 607), ("Колико? 10.07", 607),
+])
+def test_clocks_are_read_the_way_people_say_them(text, minutes):
+    assert minutes in truth.clocks(text)
+
+
+def test_a_percentage_is_not_a_clock():
+    assert truth.clocks("zauzeto je 53 posto") == []
+
+
+def _judge(key, text, would=(), **kw):
+    q = next(q for q in questions.QUESTIONS if q.check == key and all(q.want.get(k) == v for k, v in kw.items()))
+    now = datetime.now()
+    return checks.Judge().judge(q, checks.Seen(text, list(would), [], now - timedelta(seconds=2), now))
+
+
+def test_wrong_clock_fails_and_right_clock_passes():
+    now = datetime.now()
+    assert _judge("clock", f"Sada je {now:%H:%M}, ser.")[0]
+    assert not _judge("clock", f"Sada je {now + timedelta(minutes=9):%H:%M}, ser.")[0]
+
+
+def test_silence_and_raw_model_errors_never_pass():
+    assert not _judge("spoken", "")[0]
+    assert not _judge("spoken", "429 RESOURCE_EXHAUSTED")[0]
+    assert not _judge("spoken", "The cheaper models could not finish")[0]
+
+
+def test_an_action_counts_only_when_it_was_recorded():
+    call = {"name": "open_app", "args": {"app_name": "Notepad"}, "executed": False}
+    assert _judge("would_open", "", [call], names=["notepad", "beleznica"])[0]
+    assert not _judge("would_open", "Otvoren je Notepad.", [], names=["notepad", "beleznica"])[0]
+
+
+def test_the_set_is_large_and_keys_are_unique():
+    keys = [q.key for q in questions.QUESTIONS]
+    assert len(keys) == len(set(keys)) >= 60
+    assert all(hasattr(checks.Judge, "check_" + q.check) for q in questions.QUESTIONS)
+
+
+def test_dry_run_stops_acting_tools_and_lets_reads_through():
+    dryrun.start()
+    try:
+        assert dryrun.blocks("open_app", {"app_name": "Notepad"})
+        assert dryrun.blocks("operate", {"task": "x"})
+        assert dryrun.blocks("self_test", {"text": "testiraj sve"})
+        assert dryrun.blocks("routines", {"action": "add"})
+        assert dryrun.blocks("formula", {"action": "command", "text": "sačuvaj setup kao A"})
+        assert dryrun.blocks("file_controller", {"action": "delete"})
+        assert not dryrun.blocks("system_status", {})
+        assert not dryrun.blocks("routines", {"action": "list"})
+        assert not dryrun.blocks("formula", {"action": "command", "text": "izračunaj opruge"})
+        assert [c["executed"] for c in dryrun.take()] == [False] * 6 + [True] * 3
+    finally:
+        dryrun.stop()
+    assert not dryrun.blocks("open_app", {"app_name": "Notepad"})
+
+
+def test_an_unneeded_action_next_to_a_right_answer_is_a_failure():
+    q = next(q for q in questions.QUESTIONS if q.check == "spoken")
+    now = datetime.now()
+    seen = checks.Seen("Nema na čemu, ser.", [{"name": "operate", "args": {}, "executed": False}], [], now, now)
+    row = runner.verdict(q, seen, checks.Judge(), [], True, 1.0, 0.5)
+    assert not row["ok"] and row["answer_right"] and row["verdict"] == "nepotrebna radnja" and row["heavy"] == ["operate"]
+
+
+def test_private_answers_are_cut_short_in_the_report():
+    q = next(q for q in questions.QUESTIONS if q.private)
+    now = datetime.now()
+    seen = checks.Seen("x" * 400, [{"name": "send_message", "args": {"message_text": "tajna"}, "executed": False}], [], now, now)
+    row = runner.verdict(q, seen, checks.Judge(), [], True, 1.0, 0.5)
+    assert len(row["excerpt"]) <= runner.PRIVATE_EXCERPT and "tajna" not in str(row)
+
+
+def test_probe_reads_only_the_assistant_lines():
+    probe = runner.Probe("Vortis")
+    probe.log("You: koliko je sati")
+    probe.log("SYS: awake")
+    probe.log("Vortis: Sada je 10:07.")
+    assert [t for _, t in probe.lines] == ["Sada je 10:07."]
+    probe.log("ERR: operate - 429 RESOURCE_EXHAUSTED")
+    assert len(probe.errors) == 1
+
+
+def test_table_and_sentence_summarise_the_rows(monkeypatch, tmp_path):
+    monkeypatch.setattr(runner, "REPORTS", tmp_path)
+    base = {"group": "vreme", "text": "koliko je sati", "ms": 100, "ok": True, "verdict": "ok", "why": ""}
+    rows = [base, {**base, "ok": False, "verdict": "tišina", "ms": None, "text": "koji je dan"}]
+    report = runner.save(rows, "uživo", datetime.now())
+    assert report["table"][-1]["ok"] == 1 and report["table"][-1]["count"] == 2
+    assert "tačno 1 od 2" in report["sentence"] and "koji je dan" in report["sentence"]
+    assert list(tmp_path.glob("osnovno-*.json"))
