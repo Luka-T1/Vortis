@@ -840,6 +840,8 @@ class JarvisLive:
         self.ui.bind_presence(lambda: self.power_event(power.WAKE, "hotkey"),
                               lambda: self.power_event(power.SLEEP, "tray"),
                               self._on_manual_mute)
+        if getattr(self.ui, "presence", None) is not None:
+            self.ui.presence.on_basic_test = self.start_basic_test
         from core import sensors
 
         # "Stop all" (HUD button, voice) stops every camera/screen watcher
@@ -860,6 +862,23 @@ class JarvisLive:
             print(f"[main] installed apps not pre-read: {exc}")
         if os.environ.get("VORTIS_START") == "background" and self._wake_enabled:
             self._awake = False
+
+    def start_basic_test(self) -> str:
+        from core.basictest import runner
+
+        return runner.start(self, self._show_basic_test)
+
+    def _show_basic_test(self, text: str, report: dict | None) -> None:
+        held, self._held_says = getattr(self, "_held_says", []), []
+        for instruction in held:
+            self.plugin_say(instruction)
+        self.ui.write_log(f"SYS: {text}")
+        try:
+            from core.basictest import card
+
+            card.show(text, report)
+        except Exception as e:
+            print(f"[OsnovniTest] card: {e}")
 
     # ── Wake word: state machine ─────────────────────────────────────────────
 
@@ -1274,6 +1293,8 @@ class JarvisLive:
                 pass
 
     def _routine_ready(self) -> bool:
+        if getattr(self, "_test_running", False):
+            return False
         if not getattr(self, "session", None) or not getattr(self, "_loop", None):
             return False
         # Nothing is said to the room while the input is locked: whoever sits
@@ -1513,6 +1534,9 @@ class JarvisLive:
         exactly like a proactive check-in; Gemini phrases it naturally in the
         user's language. Silently a no-op when no session is connected.
         """
+        if getattr(self, "_test_running", False):
+            self._held_says = [*getattr(self, "_held_says", []), instruction]
+            return
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             return
@@ -3127,7 +3151,7 @@ class JarvisLive:
             # Don't interrupt an active conversation
             with self._speaking_lock:
                 speaking = self._is_speaking
-            if speaking or (time.monotonic() - self._last_user_speech) < 10:
+            if speaking or (time.monotonic() - self._last_user_speech) < 10 or getattr(self, "_test_running", False):
                 continue
             try:
                 await self.session.send_client_content(

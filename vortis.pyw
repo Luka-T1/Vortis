@@ -11,6 +11,8 @@ def _args() -> tuple[str, bool]:
     flags = {a.lower().lstrip("-/") for a in sys.argv[1:]}
     if "quit" in flags:
         return "quit", False
+    if "testiraj-osnovno" in flags:
+        return "testiraj-osnovno", False
     if "restart" in flags:
         return "restart", False
     if {"background", "b", "autostart"} & flags:
@@ -57,6 +59,8 @@ def run() -> None:
         return
     if command == "quit":
         return
+    if command == "testiraj-osnovno":
+        sys.exit(3)
     _log_to_file()
     from core import errlog
 

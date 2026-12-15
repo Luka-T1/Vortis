@@ -43,6 +43,7 @@ class Presence(QObject):
         self.window = window
         self.on_wake = on_wake
         self.on_sleep: Optional[Callable[[], None]] = None
+        self.on_basic_test: Optional[Callable[[], None]] = None
         self.command.connect(self._handle)
         self.tray: Optional[QSystemTrayIcon] = None
         self.server = None
@@ -91,6 +92,10 @@ class Presence(QObject):
             QApplication.instance().quit()
             return
         if cmd == "background":
+            return
+        if cmd == "testiraj-osnovno":
+            if self.on_basic_test:
+                self.on_basic_test()
             return
         if cmd == "sleep":
             if self.on_sleep:
