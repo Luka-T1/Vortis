@@ -34,6 +34,7 @@ class InventorService:
         self.last: dict = {}
         self.steps = 0
         self.connected = False
+        self._connect_t: Optional[float] = None
         self.mesh_version = 0
         self._active = 0
         self._quiet_until = 0.0
@@ -53,8 +54,28 @@ class InventorService:
         self.connected = True
         return f"Inventor ready{' · ' + name if name else ''}"
 
+    def _try_connect(self) -> None:
+        now = time.monotonic()
+        if self._connect_t is not None and now - self._connect_t < 5.0:
+            return
+        self._connect_t = now
+
+        def done(fut) -> None:
+            if not fut.cancelled() and fut.exception() is None:
+                self.connected = True
+
+        try:
+            self.worker.submit(lambda app: app.Caption, launch=False).add_done_callback(done)
+        except Exception:
+            pass
+
     def camera(self, op: str, dx: float, dy: float) -> None:
-        if not self.connected or self.quiet():
+        if not self.connected:
+            self._try_connect()
+            return
+        if getattr(self.worker, "_app", True) is None:
+            self._try_connect()
+        if self.quiet():
             return
         with self._lock:
             if op == "orbit":

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 from concurrent.futures import Future
 from typing import Any, Callable, Optional
 
@@ -44,6 +45,7 @@ class ComWorker:
         self._idle: list[Callable[[Any], None]] = []
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
+        self._idle_err_t = -1e9
 
     def start(self) -> None:
         with self._lock:
@@ -74,6 +76,12 @@ class ComWorker:
         self._app = self._connect(launch)
         return self._app
 
+    def _idle_failed(self, err: Exception) -> None:
+        now = time.monotonic()
+        if now - self._idle_err_t >= 10.0:
+            self._idle_err_t = now
+            print(f"SYS: Inventor idle step failed: {err}")
+
     def _loop(self) -> None:
         try:
             import pythoncom
@@ -89,8 +97,10 @@ class ComWorker:
                     for idle in self._idle:
                         try:
                             idle(self._app)
-                        except Exception:
-                            pass
+                        except Exception as e:
+                            self._app = None
+                            self._idle_failed(e)
+                            break
                 continue
             if not fut.set_running_or_notify_cancel():
                 continue
