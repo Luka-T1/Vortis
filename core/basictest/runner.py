@@ -259,10 +259,10 @@ def _ready(jarvis, limit: float = 90.0) -> str:
     while time.monotonic() < end:
         if inputlock.held():
             return "ulaz je zaključan dok vas Face Lock ne vidi"
-        if jarvis._loop and (jarvis.session or getattr(jarvis, "_basics", None) is not None):
+        if jarvis._loop and jarvis.session:
             return ""
         time.sleep(0.5)
-    return "nema veze sa modelom"
+    return "" if getattr(jarvis, "_basics", None) is not None else "nema veze sa modelom"
 
 
 def run_live(jarvis, questions=QUESTIONS) -> dict:
@@ -270,7 +270,8 @@ def run_live(jarvis, questions=QUESTIONS) -> dict:
     problem = _ready(jarvis)
     if problem:
         raise RuntimeError(problem)
-    if jarvis._wake_enabled and not jarvis._awake:
+    asleep = bool(jarvis._wake_enabled and not jarvis._awake)
+    if asleep:
         jarvis.wake("testiraj osnovno")
     meter = truth.Meter().start()
     rows = []
@@ -287,6 +288,8 @@ def run_live(jarvis, questions=QUESTIONS) -> dict:
                 time.sleep(0.1 if local else PACE_S)
     finally:
         meter.stop()
+        if asleep:
+            jarvis.sleep("testiraj osnovno")
     return save(rows, "uživo", started)
 
 

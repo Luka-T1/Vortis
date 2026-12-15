@@ -2,7 +2,7 @@ PLUGIN = {
     "name": "self_test",
     "description": (
         "Runs the assistant's own automatic tests when the user says 'testiraj prikaz', 'testiraj logiku', "
-        "'testiraj gestove', 'testiraj glas', 'testiraj poruke', 'testiraj formulu' or 'testiraj sve'. Pass the "
+        "'testiraj gestove', 'testiraj glas', 'testiraj poruke', 'testiraj formulu', 'testiraj osnovno' or 'testiraj sve'. Pass the "
         "user's own words in text. Nothing is sent or opened; the result appears on the HUD."),
     "parameters": {
         "type": "OBJECT",
@@ -23,7 +23,11 @@ def _show(text: str) -> None:
 def run(parameters: dict, player=None, session_memory=None) -> str:
     from core import selftests
 
-    area = selftests.area_of_text(str(parameters.get("text") or ""))
+    text = str(parameters.get("text") or "")
+    if selftests.wants_basic(text):
+        begin = getattr(getattr(player, "presence", None), "on_basic_test", None)
+        return begin() if begin else "Osnovni test ide samo dok je Vortis pokrenut, ser."
+    area = selftests.area_of_text(text)
     if not area:
-        return "Reci šta da testiram: prikaz, logiku, gestove, glas, poruke, formulu ili sve."
+        return "Reci šta da testiram: prikaz, logiku, gestove, glas, poruke, formulu, osnovno ili sve."
     return selftests.start(area, _show)
