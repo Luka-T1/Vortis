@@ -176,7 +176,10 @@ class Wizard:
         self.skipped.discard(spec.key)
         if spec.typ and not spec.typ[0] <= value <= spec.typ[1]:
             self.pending = (spec.key, value)
-            return (f"Upozorenje: {us(value, spec.unit)} je van tipičnog opsega {spec.typ[0]:g} do {spec.typ[1]:g} "
+            text = (f"Upozorenje: {us(value, spec.unit)} je van tipičnog opsega {spec.typ[0]:g} do {spec.typ[1]:g} "
                     f"{spec.unit} ({spec.typ_src}). Da li ipak da ostane? Reci da ili ne.")
+            self.desk.set_actions([{"label": "Da, ostavi", "say": "da"}, {"label": "Ne", "say": "ne"},
+                                   {"label": "Prekini", "say": "prekini wizard"}])
+            return self.desk.say(f"Wizard {self.calc.title}", text)
         self.values[spec.key] = value
         return self._move(self.at + 1)

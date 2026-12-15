@@ -81,6 +81,13 @@ class Desk:
                 return said
         return self.do(voice.parse(text))
 
+    def click(self, said: str) -> str:
+        """A panel button: only what the panel currently offers can be pressed."""
+        with self._lock:
+            if said not in [a.get("say") for a in self.last.get("actions") or []]:
+                return ""
+            return self.command(said)
+
     def set_actions(self, actions: list) -> None:
         self._actions = list(actions)
 

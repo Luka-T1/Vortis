@@ -165,3 +165,25 @@ def test_calc_command_shows_cards_and_summary(desk):
     out = desk.command("izračunaj ackermann")
     assert "Ackermann" in out and desk.last["cards"] and desk.last["title"].startswith("Ackermann")
     assert desk.last_result.id == "ackermann"
+
+
+def test_only_offered_buttons_can_be_clicked(desk):
+    desk.command("pokreni wizard za opruge")
+    at = desk.wizard.at
+    assert desk.click("sačuvaj setup kao A") == "" and desk.wizard.at == at
+    desk.click("dalje")
+    assert desk.wizard.at == at + 1
+    desk.click("prekini wizard")
+    assert not desk.wizard.active and desk.click("dalje") == ""
+
+
+def test_out_of_range_offers_yes_and_no_buttons(desk):
+    desk.command("pokreni wizard za opruge")
+    while not desk.wizard.steps[desk.wizard.at].typ:
+        desk.command("dalje")
+    spec = desk.wizard.steps[desk.wizard.at]
+    odd = (spec.typ[1] + spec.hi) / 2
+    desk.command(f"{odd:g}")
+    assert [a["say"] for a in desk.last["actions"]][:2] == ["da", "ne"]
+    desk.click("da")
+    assert desk.wizard.values[spec.key] == pytest.approx(odd, rel=1e-3)
