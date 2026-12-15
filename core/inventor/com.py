@@ -18,23 +18,134 @@ class InventorUnavailable(RuntimeError):
     pass
 
 
-def _connect(launch: bool):
+READY_TIMEOUT = 180.0
+IMAGE = "Inventor.exe"
+
+
+def inventor_pids() -> list[int]:
+    """Process ids of every running Inventor.exe, empty when none or unknown."""
     try:
-        import pythoncom  # noqa: F401
-        import win32com.client
-    except ImportError as e:
-        raise InventorUnavailable("pywin32 is not installed (pip install pywin32)") from e
-    try:
-        return win32com.client.GetActiveObject(PROG_ID)
+        import subprocess
+
+        out = subprocess.run(["tasklist", "/fi", f"imagename eq {IMAGE}", "/fo", "csv", "/nh"],
+                             capture_output=True, text=True, timeout=15).stdout
     except Exception:
-        if not launch:
-            raise InventorUnavailable("Inventor is not running")
-    try:
-        app = win32com.client.Dispatch(PROG_ID)
-        app.Visible = True
+        return []
+    pids = []
+    for line in out.splitlines():
+        cells = [c.strip('"') for c in line.split('","')]
+        if len(cells) > 1 and cells[0].strip('"').lower() == IMAGE.lower() and cells[1].strip('"').isdigit():
+            pids.append(int(cells[1].strip('"')))
+    return pids
+
+
+class Connector:
+    """Attach to a running Inventor or start one and wait until it is Ready.
+
+    An instance started with -Embedding that is not in the running object
+    table cannot be attached to; such an instance is left alone and a private
+    one is started instead. Every instance this connector started is
+    remembered so it can be closed again with quit_launched().
+    """
+
+    def __init__(self, client=None, pids: Callable[[], list] = inventor_pids,
+                 sleep: Callable[[float], None] = time.sleep,
+                 clock: Callable[[], float] = time.monotonic, timeout: float = READY_TIMEOUT):
+        self._client = client
+        self._pids = pids
+        self._sleep = sleep
+        self._clock = clock
+        self.timeout = timeout
+        self.launched: list = []
+        self.launched_pids: list[int] = []
+
+    def client(self):
+        if self._client is None:
+            try:
+                import pythoncom  # noqa: F401
+                import win32com.client
+            except ImportError as e:
+                raise InventorUnavailable("pywin32 nije instaliran (pip install pywin32), pa ne mogu da dosegnem Inventor") from e
+            self._client = win32com.client
+        return self._client
+
+    def _ready(self, app) -> bool:
+        try:
+            return bool(app.Ready)
+        except Exception:
+            return False
+
+    def wait_ready(self, app, what: str):
+        deadline = self._clock() + self.timeout
+        while not self._ready(app):
+            if self._clock() >= deadline:
+                raise InventorUnavailable(
+                    f"Inventor se pokrenuo ali nije postao spreman za {int(self.timeout)} sekundi ({what}); "
+                    "proveri da li čeka na dijalog ili licencu")
+            self._sleep(1.0)
         return app
-    except Exception as e:
-        raise InventorUnavailable(f"Inventor cannot start: {e}") from e
+
+    def attach(self):
+        try:
+            return self.client().GetActiveObject(PROG_ID)
+        except InventorUnavailable:
+            raise
+        except Exception:
+            return None
+
+    def connect(self, launch: bool, visible: bool = True):
+        client = self.client()
+        app = self.attach()
+        if app is not None:
+            return self.wait_ready(app, "pokrenut ranije")
+        for mine in list(self.launched):
+            try:
+                _ = mine.Caption
+                return self.wait_ready(mine, "već pokrenut")
+            except InventorUnavailable:
+                raise
+            except Exception:
+                self.launched.remove(mine)
+        running = self._pids()
+        if not launch:
+            if running:
+                raise InventorUnavailable(
+                    "Inventor radi, ali se ne može povezati (nije u tabeli aktivnih objekata); "
+                    "pokreni ga normalno ili reci 'novi deo' da pokrenem svoj")
+            raise InventorUnavailable("Inventor nije pokrenut")
+        before = set(running)
+        try:
+            app = client.Dispatch(PROG_ID)
+        except Exception as e:
+            raise InventorUnavailable(f"Inventor ne može da se pokrene: {e}") from e
+        self.launched.append(app)
+        self.launched_pids.extend(sorted(set(self._pids()) - before))
+        self.wait_ready(app, "novi proces")
+        if visible:
+            try:
+                app.Visible = True
+            except Exception:
+                pass
+        return app
+
+    def quit_launched(self) -> list[int]:
+        """Quit only the instances this connector started; returns their pids."""
+        done = list(self.launched_pids)
+        for app in self.launched:
+            try:
+                app.Quit()
+            except Exception:
+                pass
+        self.launched.clear()
+        self.launched_pids.clear()
+        return done
+
+
+CONNECTOR = Connector()
+
+
+def _connect(launch: bool):
+    return CONNECTOR.connect(launch)
 
 
 class ComWorker:
