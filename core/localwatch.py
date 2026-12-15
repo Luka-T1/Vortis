@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
 import threading
 
 from core import agenda, notify_cache
+
+log = logging.getLogger("vortis.localwatch")
 
 INTERVAL = 30.0
 
@@ -15,7 +18,8 @@ def _tick(alert) -> None:
     global _denied_told
     try:
         result = notify_cache.poll()
-    except Exception:
+    except Exception as exc:
+        log.error("notification poll failed: %r", exc)
         result = ""
     if result == notify_cache.DENIED and not _denied_told:
         _denied_told = True
@@ -25,14 +29,14 @@ def _tick(alert) -> None:
             pass
     try:
         agenda.tick()
-    except Exception:
-        pass
+    except Exception as exc:
+        log.error("agenda tick failed: %r", exc)
     try:
         from core import social_queue
 
         social_queue.tick()
-    except Exception:
-        pass
+    except Exception as exc:
+        log.error("social queue tick failed: %r", exc)
 
 
 def _run(alert) -> None:
