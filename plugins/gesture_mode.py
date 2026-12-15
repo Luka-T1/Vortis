@@ -6,8 +6,9 @@ PLUGIN = {
         "mode: hud (reticle and radial menu on the HUD), desktop (air mouse over Windows), "
         "inventor (fist orbits, pinch pans, two hands zoom the Inventor model) or auto "
         "(follow the window in front). air_mouse turns the desktop cursor control on or off. "
-        "A voice command always wins over a gesture. help=true shows the menu of gestures: use it "
-        "when the user asks what the gestures are, which gesture does what, or how to use the air mouse."
+        "A voice command always wins over a gesture. help=true shows the page of gestures: show help only "
+        "when explicitly asked (the user asks what the gestures are, which gesture does what, or how to use "
+        "the air mouse). Never show it by yourself after switching a mode or turning the air mouse on."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -36,7 +37,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             gesture_help.show()
         except Exception as e:
             return f"Could not show the gesture menu: {e}"
-        return "The gesture menu is on the screen. Say one short sentence about it."
+        from core import session_rules
+
+        return "Gestovi su na ekranu." if session_rules.is_serbian() else "The gestures are on the screen."
     if mode:
         try:
             set_mode(mode)
@@ -46,13 +49,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         r.air_mouse = air == "on"
         if r.air_mouse and not mode:
             set_mode("desktop")
-        if r.air_mouse:
-            try:
-                from core import gesture_help
-
-                gesture_help.show(once=True)
-            except Exception:
-                pass
     try:
         from core.hud_state import STATE
 
