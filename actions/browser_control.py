@@ -1187,6 +1187,13 @@ def browser_control(
     browser = params.get("browser", "").lower().strip() or None
     result  = _unknown_action(action)
 
+    if action in ("click", "type", "fill_form", "smart_click", "smart_type", "press"):
+        from core import send_guard
+
+        blocked = send_guard.hands_reason()
+        if blocked:
+            return blocked
+
     if action == "switch":
         target = browser or params.get("target", "").lower().strip()
         result = _registry.switch(target) if target else "Please specify a browser."
