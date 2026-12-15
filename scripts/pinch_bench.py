@@ -266,7 +266,27 @@ class Tally:
                 "median_ms": round(med, 1), "p95_ms": round(p95, 1)}
 
 
-def evaluate(seeds, which="new", old_ref="private/main", desktop=False, fps_list=sim.FPS):
+def pointer_stream(run, gm=None, cfg=None):
+    """Pointer payloads the router sends for one synthetic run, as (time, pointer) pairs."""
+    import core.gesture_modes as new
+
+    gm = gm or new
+    out = []
+    kw = {}
+    if cfg is not None:
+        from core.pinch import PinchMachine
+
+        kw["_pm"] = PinchMachine(cfg, gm.to_unit)
+    r = gm.Router(hud=lambda p: out.append(p), mode="hud", sticky=True, **kw)
+    stream = []
+    for t, lm, label, score, side in run.frames:
+        n = len(out)
+        r.feed([] if lm is None else [(lm, label, score, side)], t)
+        stream.extend((t, dict(p["pointer"])) for p in out[n:])
+    return stream
+
+
+def evaluate(seeds, which="new", old_ref="private/main", desktop=False, fps_list=sim.FPS, scenarios=None):
     """Tally one code version over the seeds. which is "new" or "old"."""
     import core.gesture_modes as new
 
@@ -277,7 +297,7 @@ def evaluate(seeds, which="new", old_ref="private/main", desktop=False, fps_list
 
         cfg = load_config()
     tally = Tally()
-    scen = DESKTOP_SCENARIOS if desktop else sim.SCENARIOS_HUD
+    scen = scenarios or (DESKTOP_SCENARIOS if desktop else sim.SCENARIOS_HUD)
     for name in scen:
         for fps in fps_list:
             for seed in seeds:
