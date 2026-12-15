@@ -62,3 +62,14 @@ def test_the_words_testiraj_osnovno_start_the_set():
     assert selftests.wants_basic("testiraj osnovno") and not selftests.wants_basic("testiraj sve")
     assert self_test.run({"text": "testiraj osnovno"}, player=Player()) == "Pokrećem osnovni test"
     assert "dok je Vortis pokrenut" in self_test.run({"text": "testiraj osnovno"})
+
+
+def test_a_right_answer_with_a_picture_is_counted_but_not_reported_as_a_bug():
+    row = {"key": "opšte-02", "ok": False, "answer_right": True, "heavy": [], "verdict": "nepotrebna radnja"}
+    sent = []
+    result = {"rows": [row], "sentence": "tačno 0 od 1"}
+    ok, text = daily.run(report=lambda *a: sent.append(a), signal=lambda c: False, local=lambda: result)
+    assert ok and sent == [] and "tačno 0 od 1" in text
+    row["heavy"] = ["operate"]
+    ok, _ = daily.run(report=lambda *a: sent.append(a), signal=lambda c: False, local=lambda: result)
+    assert not ok and len(sent) == 1

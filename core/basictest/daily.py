@@ -37,7 +37,7 @@ def run(report=None, signal=None, wait: float = WAIT_S, local=offline.run) -> tu
         how = ("Vortis je bio pokrenut, ali nije završio test, pa je proveren samo deo bez modela." if running
                else "Vortis nije bio pokrenut, pa je proveren samo deo bez modela.")
         result = local()
-    bad = [r for r in result["rows"] if not r["ok"]]
+    bad = [r for r in result["rows"] if not r["ok"] and (not r.get("answer_right") or r.get("heavy"))]
     text = f"{how} {result['sentence']}"
     if bad:
         if report is None:
