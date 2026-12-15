@@ -3,18 +3,14 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from core import gesture_modes as gm
+from pinch_sim import feed_run, still
 
 
 def hand(cx=0.5, cy=0.5, scale=0.1, pinch=False):
-    pts = [(cx, cy + scale, 0.0)] * 21
-    pts = list(pts)
-    for i in (5, 9, 13, 17):
-        pts[i] = (cx, cy - scale, 0.0)
-    pts[4] = (cx + 0.3 * scale, cy - scale, 0.0)
-    pts[8] = (cx + (0.32 if pinch else 1.5) * scale, cy - scale, 0.0)
-    return pts
+    return still(1.0 if pinch else 0.0, cx=cx, cy=cy, scale=scale)
 
 
 class FakeMouse:
@@ -41,23 +37,26 @@ class RouterTest(unittest.TestCase):
 
     def test_hud_pointer_and_pinch(self):
         r, frames, _ = self.make("hud")
-        r.feed([(hand(), "None", 0.0, "Right")], 0.0)
+        t = feed_run(r, [hand()] * 3)
         self.assertTrue(frames[-1]["pointer"]["on"])
         self.assertFalse(frames[-1]["pointer"]["down"])
-        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.05)
+        t = feed_run(r, [hand(pinch=True)] * 4, t)
         self.assertTrue(frames[-1]["pointer"]["down"])
-        r.feed([], 0.1)
+        feed_run(r, [None] * 8, t)
         self.assertFalse(frames[-1]["pointer"]["on"])
+        self.assertTrue(frames[-1]["pointer"]["cancel"] or frames[-1]["pointer"]["end"] == "cancel")
 
     def test_desktop_needs_air_mouse(self):
         r, _, _ = self.make("desktop")
-        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.0)
+        t = feed_run(r, [hand()] * 3 + [hand(pinch=True)] * 4)
         self.assertEqual(r.mouse.moves, [])
         r.air_mouse = True
-        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.05)
-        r.feed([(hand(), "None", 0.0, "Right")], 0.1)
+        t = feed_run(r, [hand()] * 6, t)
+        t = feed_run(r, [hand(pinch=True)] * 4, t)
+        self.assertEqual(r.mouse.presses, [])
+        feed_run(r, [hand()] * 4, t)
         self.assertEqual(r.mouse.presses, [True, False])
-        self.assertEqual(len(r.mouse.moves), 2)
+        self.assertGreaterEqual(len(r.mouse.moves), 2)
 
     def test_inventor_orbit_pan_zoom(self):
         r, _, ops = self.make("inventor")
@@ -65,8 +64,9 @@ class RouterTest(unittest.TestCase):
         r.feed([(hand(cx=0.45), "Closed_Fist", 0.9, "Right")], 0.05)
         self.assertEqual(ops[-1][0], "orbit")
         self.assertGreater(ops[-1][1], 0)
-        r.feed([(hand(cx=0.45, pinch=True), "None", 0.0, "Right")], 0.1)
-        r.feed([(hand(cx=0.45, cy=0.55, pinch=True), "None", 0.0, "Right")], 0.15)
+        t = feed_run(r, [hand(cx=0.45)] * 3, 0.1)
+        t = feed_run(r, [hand(cx=0.45, pinch=True)] * 4, t)
+        feed_run(r, [hand(cx=0.45, cy=0.55, pinch=True)] * 3, t)
         self.assertEqual(ops[-1][0], "pan")
         r.feed([(hand(cx=0.3), "Open_Palm", 0.9, "Left"), (hand(cx=0.6), "Open_Palm", 0.9, "Right")], 0.2)
         r.feed([(hand(cx=0.25), "Open_Palm", 0.9, "Left"), (hand(cx=0.7), "Open_Palm", 0.9, "Right")], 0.25)
@@ -96,14 +96,12 @@ class RouterTest(unittest.TestCase):
     def test_switch_releases_mouse(self):
         r, _, _ = self.make("desktop")
         r.air_mouse = True
-        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.0)
+        t = feed_run(r, [hand()] * 3 + [hand(pinch=True)] * 4)
+        for i in range(8):
+            t = feed_run(r, [hand(cx=0.5 + 0.02 * i, pinch=True)], t)
         self.assertTrue(r.mouse.down)
         r.set_mode("hud")
         self.assertFalse(r.mouse.down)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class HudPinchTest(unittest.TestCase):
@@ -111,18 +109,33 @@ class HudPinchTest(unittest.TestCase):
         frames = []
         r = gm.Router(hud=frames.append)
         r.set_mode("hud")
-        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.0)
-        r.feed([(hand(), "None", 0.0, "Right")], 0.03)
-        r.feed([(hand(), "None", 0.0, "Right")], 0.06)
+        t = feed_run(r, [hand()] * 3 + [hand(pinch=True)] * 4)
+        t = feed_run(r, [None] * 2, t)
         self.assertTrue(frames[-1]["pointer"]["down"])
-        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.09)
+        feed_run(r, [hand(pinch=True)] * 2, t)
         self.assertTrue(frames[-1]["pointer"]["down"])
+        self.assertEqual(frames[-1]["pointer"]["end"], "")
 
     def test_held_release_lets_go(self):
         frames = []
         r = gm.Router(hud=frames.append)
         r.set_mode("hud")
-        r.feed([(hand(pinch=True), "None", 0.0, "Right")], 0.0)
-        for i in range(1, 4):
-            r.feed([(hand(), "None", 0.0, "Right")], 0.03 * i)
+        t = feed_run(r, [hand()] * 3 + [hand(pinch=True)] * 4)
+        feed_run(r, [hand()] * 4, t)
         self.assertFalse(frames[-1]["pointer"]["down"])
+        self.assertEqual(frames[-1]["pointer"]["end"], "release")
+
+    def test_losing_the_hand_cancels_and_never_releases(self):
+        frames = []
+        r = gm.Router(hud=frames.append)
+        r.set_mode("hud")
+        t = feed_run(r, [hand()] * 3 + [hand(pinch=True)] * 4)
+        feed_run(r, [None] * 10, t)
+        ends = {f["pointer"]["end"] for f in frames}
+        self.assertIn("cancel", ends)
+        self.assertEqual(frames[-1]["pointer"]["end"], "cancel")
+        self.assertNotIn("release", ends)
+
+
+if __name__ == "__main__":
+    unittest.main()

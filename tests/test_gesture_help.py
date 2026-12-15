@@ -1,4 +1,10 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from core import gesture_help
+from pinch_sim import feed_run, still
 from core.gesture_modes import MODE_BINDINGS, Router
 from core.gestures import DEFAULT_BINDINGS
 
@@ -18,13 +24,17 @@ def test_page_for_inventor_has_drawing():
 class FakeMouse:
     def __init__(self):
         self.moves = []
+        self.log = []
         self.down = False
 
     def move(self, x, y):
         self.moves.append((round(x, 3), round(y, 3)))
+        self.log.append("move")
 
     def press(self, d):
-        self.down = d
+        if d != self.down:
+            self.down = d
+            self.log.append("down" if d else "up")
 
     def right_click(self):
         pass
@@ -33,26 +43,33 @@ class FakeMouse:
         pass
 
 
-def hand(tip_x, pinch):
-    lm = [[0.5, 0.9]] * 21
-    lm = [list(p) for p in lm]
-    lm[0] = [0.5, 0.9]
-    lm[9] = [0.5, 0.6]
-    lm[8] = [tip_x, 0.4]
-    gap = 0.75 - pinch * 0.55
-    lm[4] = [tip_x - gap * 0.3, 0.4]
-    return lm
-
-
-def test_cursor_holds_while_closing_the_pinch_then_drags():
+def test_cursor_stays_put_while_pinched_and_the_button_waits_for_a_drag():
     r = Router(mouse=FakeMouse(), mode="desktop", sticky=True, air_mouse=True)
-    t = 0.0
-    for x in (0.50, 0.50, 0.50):
-        r._desktop(x, 0.4, hand(x, 0.0))
-    r._desktop(0.5, 0.4, hand(0.5, 0.5))
+    t = feed_run(r, [still(0.0)] * 4)
+    t = feed_run(r, [still(1.0)] * 4, t)
     before = len(r.mouse.moves)
-    for x in (0.505, 0.51, 0.515):
-        r._desktop(x, 0.4, hand(x, 0.5))
-    assert len(r.mouse.moves) == before
-    r._desktop(0.70, 0.4, hand(0.70, 0.9))
-    assert len(r.mouse.moves) == before + 1
+    assert not r.mouse.down
+    t = feed_run(r, [still(1.0, cx=0.5 + 0.004 * i) for i in range(1, 5)], t)
+    assert len(r.mouse.moves) == before and not r.mouse.down
+    t = feed_run(r, [still(1.0, cx=0.5 + 0.04 * i) for i in range(1, 8)], t)
+    assert r.mouse.down
+    feed_run(r, [still(0.0, cx=0.8)] * 4, t)
+    assert not r.mouse.down and r.mouse.log.count("down") == 1 and r.mouse.log[-2:].count("up") == 1
+
+
+def test_losing_the_hand_before_a_drag_clicks_nothing():
+    r = Router(mouse=FakeMouse(), mode="desktop", sticky=True, air_mouse=True)
+    t = feed_run(r, [still(0.0)] * 4)
+    t = feed_run(r, [still(1.0)] * 5, t)
+    feed_run(r, [None] * 10, t)
+    assert "down" not in r.mouse.log and "up" not in r.mouse.log
+
+
+def test_losing_the_hand_mid_drag_lets_the_button_up():
+    r = Router(mouse=FakeMouse(), mode="desktop", sticky=True, air_mouse=True)
+    t = feed_run(r, [still(0.0)] * 4)
+    t = feed_run(r, [still(1.0)] * 4, t)
+    t = feed_run(r, [still(1.0, cx=0.5 + 0.04 * i) for i in range(1, 8)], t)
+    assert r.mouse.down
+    feed_run(r, [None] * 10, t)
+    assert not r.mouse.down

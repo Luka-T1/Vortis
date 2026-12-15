@@ -1,9 +1,9 @@
 """Continuous hand control in three modes.
 
-hud       the index fingertip moves the HUD reticle, a pinch opens the radial
-          menu and releasing over a sector picks it
-desktop   air mouse: fingertip moves the cursor, pinch presses the button,
-          so a short pinch clicks and a held pinch drags
+hud       the pinch point moves the HUD reticle, a pinch opens the radial
+          menu, moving while pinched steers and letting go over a sector picks it
+desktop   air mouse: the pinch point moves the cursor, letting go of a pinch
+          clicks, and a pinch that moves first drags
 inventor  closed fist orbits the model, pinch pans, two hands zoom
 
 The mode follows the window in front (Inventor -> inventor, Vortis -> hud,
@@ -17,6 +17,9 @@ import threading
 import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
+
+from core import send_guard
+from core.pinch import OneEuro, PinchMachine, load_config
 
 MODES = ("hud", "desktop", "inventor")
 _WIN = platform.system() == "Windows"
@@ -92,37 +95,6 @@ def load_mode_bindings(path=None) -> dict:
     return out
 
 
-class OneEuro:
-    def __init__(self, min_cutoff: float = 1.2, beta: float = 0.02, d_cutoff: float = 1.0):
-        self.min_cutoff, self.beta, self.d_cutoff = min_cutoff, beta, d_cutoff
-        self.x: Optional[float] = None
-        self.dx = 0.0
-        self.t = 0.0
-
-    @staticmethod
-    def _alpha(cutoff: float, dt: float) -> float:
-        tau = 1.0 / (2 * math.pi * cutoff)
-        return 1.0 / (1.0 + tau / dt)
-
-    def __call__(self, x: float, t: float) -> float:
-        if self.x is None:
-            self.x, self.t = x, t
-            return x
-        dt = max(1e-3, t - self.t)
-        self.t = t
-        dx = (x - self.x) / dt
-        a_d = self._alpha(self.d_cutoff, dt)
-        self.dx = a_d * dx + (1 - a_d) * self.dx
-        cutoff = self.min_cutoff + self.beta * abs(self.dx)
-        a = self._alpha(cutoff, dt)
-        self.x = a * x + (1 - a) * self.x
-        return self.x
-
-    def reset(self) -> None:
-        self.x = None
-        self.dx = 0.0
-
-
 def _dist(a, b) -> float:
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -188,10 +160,67 @@ def foreground_mode() -> Optional[str]:
     return "desktop"
 
 
+def windows_in_play() -> list:
+    """(process, title) of the window in front and of the window under the
+    cursor, both lower-cased. Empty off Windows."""
+    if not _WIN:
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    import psutil
+
+    u = ctypes.windll.user32
+    u.WindowFromPoint.argtypes = [wintypes.POINT]
+    u.WindowFromPoint.restype = wintypes.HWND
+    u.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    u.GetAncestor.restype = wintypes.HWND
+    pt = wintypes.POINT()
+    u.GetCursorPos(ctypes.byref(pt))
+    out = []
+    for hwnd in (u.GetForegroundWindow(), u.GetAncestor(u.WindowFromPoint(pt), 2)):
+        if not hwnd:
+            continue
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        title = ctypes.create_unicode_buffer(256)
+        u.GetWindowTextW(hwnd, title, 256)
+        out.append((psutil.Process(pid.value).name().lower(), title.value.lower()))
+    return out
+
+
 class Mouse:
-    def __init__(self):
+    """The air mouse's hands on the real mouse. A left press or a right click
+    is refused while sending is switched off and a messaging app is in front
+    of the cursor or under it, and nothing reaches the real mouse in tests
+    unless a `sink` takes it."""
+
+    def __init__(self, probe: Optional[Callable[[], list]] = None,
+                 sink: Optional[Callable[..., None]] = None):
         self.down = False
+        self.refused = ""
         self._size: Optional[tuple[int, int]] = None
+        self._probe = probe or windows_in_play
+        self._sink = sink
+
+    def _real(self, kind: str, *args) -> bool:
+        if self._sink is not None:
+            self._sink(kind, *args)
+            return False
+        return not send_guard.under_test()
+
+    def blocked(self) -> str:
+        if not send_guard.switch_reason():
+            return ""
+        try:
+            seen = self._probe()
+        except Exception:
+            return "could not tell which app is under the hand and sending is off, nothing was clicked"
+        for process, title in seen:
+            reason = send_guard.messaging_reason(process, title)
+            if reason:
+                return reason
+        return ""
 
     def size(self) -> tuple[int, int]:
         if self._size is None:
@@ -207,6 +236,8 @@ class Mouse:
         return self._size
 
     def move(self, ux: float, uy: float) -> None:
+        if not self._real("move", ux, uy):
+            return
         w, h = self.size()
         x, y = int(ux * (w - 1)), int(uy * (h - 1))
         if _WIN:
@@ -219,6 +250,9 @@ class Mouse:
             pyautogui.moveTo(x, y, _pause=False)
 
     def right_click(self) -> None:
+        self.refused = self.blocked()
+        if self.refused or not self._real("right_click"):
+            return
         if _WIN:
             import ctypes
 
@@ -231,7 +265,7 @@ class Mouse:
             pyautogui.rightClick(_pause=False)
 
     def wheel(self, amount: int) -> None:
-        if not amount:
+        if not amount or not self._real("wheel", amount):
             return
         if _WIN:
             import ctypes
@@ -243,7 +277,7 @@ class Mouse:
             pyautogui.scroll(int(amount / 120), _pause=False)
 
     def keys(self, codes: tuple) -> None:
-        if not _WIN:
+        if not _WIN or not self._real("keys", codes):
             return
         import ctypes
 
@@ -256,7 +290,13 @@ class Mouse:
     def press(self, down: bool) -> None:
         if down == self.down:
             return
+        if down:
+            self.refused = self.blocked()
+            if self.refused:
+                return
         self.down = down
+        if not self._real("press", down):
+            return
         if _WIN:
             import ctypes
 
@@ -279,12 +319,12 @@ class Router:
     sticky: bool = False
     air_mouse: bool = False
     pinch_on: float = 0.62
-    pinch_off: float = 0.38
-    release_frames: int = 3
     _pinched: bool = False
-    _below: int = 0
-    _fx: OneEuro = field(default_factory=OneEuro)
-    _fy: OneEuro = field(default_factory=OneEuro)
+    _end: str = ""
+    _pm: PinchMachine = field(default_factory=lambda: PinchMachine(project=to_unit))
+    _press_at: Optional[tuple] = None
+    _press_h: tuple = (0.5, 0.5)
+    _dragging: bool = False
     _grip: Optional[tuple] = None
     _spread: Optional[float] = None
     _ox: OneEuro = field(default_factory=OneEuro)
@@ -296,7 +336,6 @@ class Router:
     _stroke_t: float = 0.0
     _pair: Optional[tuple] = None
     _rclick: bool = False
-    _anchor: Optional[tuple] = None
     _fg_t: float = 0.0
     palm_hold: float = 0.45
     _palm_t: Optional[float] = None
@@ -322,8 +361,8 @@ class Router:
         self.mode = mode
         self._grip, self._spread, self._pinched = None, None, False
         self._reset_orbit()
-        self._fx.reset()
-        self._fy.reset()
+        self._pm.reset()
+        self._press_at, self._dragging = None, False
 
     def binding(self, gesture: str, default: str) -> str:
         return self.bindings.get(self.mode, {}).get(gesture, default)
@@ -341,37 +380,40 @@ class Router:
         with self._lock:
             self._follow_foreground(now)
             if not hands:
-                self._lost()
+                out = self._pm.lost(now)
+                if out.event == "hold":
+                    self._send(out, None, 0.0, False, self.mode == "hud")
+                else:
+                    self._lost(out)
                 return
-            points = hands[0][0]
-            pinch = pinch_amount(points)
-            if self._pinched and pinch < self.pinch_off:
-                self._below += 1
-                if self.mode != "hud" or self._below >= self.release_frames:
-                    self._pinched, self._below = False, 0
-            else:
-                self._below = 0
-                if not self._pinched and pinch > self.pinch_on:
-                    self._pinched = True
-            palm = self._palm(hands[0], now)
-            tip = points[8]
-            if self.mode == "hud":
-                tip = ((points[4][0] + points[8][0]) / 2, (points[4][1] + points[8][1]) / 2)
-            ux, uy = to_unit(tip[0], tip[1])
-            ux, uy = self._fx(ux, now), self._fy(uy, now)
-            if self.hud:
-                self.hud({"points": [[round(p[0], 4), round(p[1], 4)] for p in points],
-                          "pinch": round(pinch, 2), "mode": self.mode,
-                          "pointer": {"x": round(ux, 4), "y": round(uy, 4),
-                                      "down": self._pinched, "palm": palm,
-                                      "on": self.mode == "hud" and len(hands) == 1}})
+            hand = hands[0]
+            points = hand[0]
+            out = self._pm.update(points, hand[1] if len(hand) > 1 else "None",
+                                  hand[2] if len(hand) > 2 else 0.0, now,
+                                  hand[3] if len(hand) > 3 else "", len(hands))
+            self._pinched = out.down
+            palm = self._palm(hand, now)
+            self._send(out, points, pinch_amount(points), palm, self.mode == "hud" and len(hands) == 1)
             if self.mode == "desktop":
-                self._desktop(ux, uy, points)
+                self._desktop(out, points)
             elif self.mode == "inventor":
                 if self.inventor and not (self.shape and self._drawing(hands, now)):
                     self._move(hands, now, self.inventor)
             elif self.holds_model():
                 self._move(hands, now, self.model)
+
+    def _send(self, out, points, pinch: float, palm: bool, on: bool) -> None:
+        if out.event == "press":
+            self._end = ""
+        elif out.event in ("release", "cancel"):
+            self._end = out.event
+        if not self.hud:
+            return
+        self.hud({"points": None if points is None else [[round(p[0], 4), round(p[1], 4)] for p in points],
+                  "pinch": round(pinch, 2), "mode": self.mode,
+                  "pointer": {"x": round(out.x, 4), "y": round(out.y, 4), "down": out.down,
+                              "end": self._end, "cancel": out.event == "cancel",
+                              "palm": palm, "on": on}})
 
     def _palm(self, hand, now: float) -> bool:
         """An open palm held still for `palm_hold` seconds: the HUD closes an
@@ -388,50 +430,68 @@ class Router:
     def lost(self) -> None:
         """The camera stopped or stalled: let go of everything the hand held."""
         with self._lock:
-            self._lost()
+            self._lost(self._pm.lost(time.monotonic(), hard=True))
 
-    def _lost(self) -> None:
+    def _lost(self, out) -> None:
         self._palm_t = None
         self._end_stroke()
         self._end_pair()
-        self._pinched, self._below = False, 0
+        self._pinched = False
         self._grip, self._spread = None, None
         self._reset_orbit()
-        self._fx.reset()
-        self._fy.reset()
-        if self.mouse and self.mouse.down:
-            self.mouse.press(False)
+        self._pm.reset()
+        if out.event == "cancel":
+            self._end = "cancel"
+        self._end_press()
         if self.hud:
             self.hud({"points": None, "pinch": 0.0, "mode": self.mode,
-                      "pointer": {"x": 0.5, "y": 0.5, "down": False, "palm": False, "on": False}})
+                      "pointer": {"x": 0.5, "y": 0.5, "down": False, "end": self._end,
+                                  "cancel": out.event == "cancel", "palm": False, "on": False}})
 
-    def _desktop(self, ux: float, uy: float, points: list) -> None:
+    def _end_press(self) -> None:
+        if self.mouse and self.mouse.down:
+            self.mouse.press(False)
+        self._press_at, self._dragging = None, False
+
+    def _desktop(self, out, points: list) -> None:
         if not self.mouse or not self.air_mouse:
             return
         if scroll_pose(points):
-            if self.mouse.down:
-                self.mouse.press(False)
+            self._end_press()
             y = points[9][1]
             if self._scroll is not None and abs(y - self._scroll) > 0.004:
                 self.mouse.wheel(int((self._scroll - y) * 3000))
             self._scroll = y
             return
         self._scroll = None
-        closing = pinch_amount(points) > 0.28
-        fresh = closing and self._anchor is None
-        if fresh:
-            self._anchor = (ux, uy)
-        elif not closing:
-            self._anchor = None
-        held = self._anchor is not None and math.hypot(ux - self._anchor[0], uy - self._anchor[1]) < 0.03
-        if self._anchor is not None and not held:
-            self._anchor = (-9.0, -9.0)
-        if fresh or not held:
-            self.mouse.move(ux, uy)
-        self.mouse.press(self._pinched)
+        m, ev = self.mouse, out.event
+        if ev == "press":
+            self._press_at, self._press_h, self._dragging = (out.x, out.y), (out.hx, out.hy), False
+            m.move(out.x, out.y)
+        elif ev == "hold" and self._press_at:
+            if self._dragging:
+                m.move(out.x, out.y)
+            elif math.hypot(out.hx - self._press_h[0], out.hy - self._press_h[1]) > self._pm.cfg.drag_distance:
+                m.move(*self._press_at)
+                m.press(True)
+                self._dragging = True
+                m.move(out.x, out.y)
+        elif ev == "release" and self._press_at:
+            if self._dragging:
+                m.move(out.x, out.y)
+                m.press(False)
+            else:
+                m.move(*self._press_at)
+                m.press(True)
+                m.press(False)
+            self._press_at, self._dragging = None, False
+        elif ev == "cancel":
+            self._end_press()
+        elif not out.down:
+            m.move(out.x, out.y)
         side = right_pinch(points)
         if side and not self._rclick:
-            self.mouse.right_click()
+            m.right_click()
         self._rclick = side
 
     def desktop_action(self, name: str) -> bool:
