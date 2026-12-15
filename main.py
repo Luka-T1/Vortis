@@ -2709,6 +2709,7 @@ class JarvisLive:
         turn_tools = 0
         self._voice_turn.reset()
         self._basics.stale = False
+        self._basics.reconnected()
 
         try:
             while True:
@@ -2858,7 +2859,7 @@ class JarvisLive:
                                     }))
                             in_buf = []
 
-                            handed = self._voice_turn.turn.handed
+                            handed, sounded = self._voice_turn.turn.handed, self._voice_turn.turn.sound
                             exact, held, held_words = await asyncio.to_thread(self._voice_turn.complete)
                             if exact:
                                 self._keep_task(asyncio.create_task(asyncio.to_thread(self._say_exactly, exact)))
@@ -2868,7 +2869,7 @@ class JarvisLive:
                             out_buf.extend(held_words)
 
                             full_out = " ".join(out_buf).strip()
-                            if full_out:
+                            if full_out or sounded:
                                 self._basics.answered()
                             elif full_in and not turn_tools and not exact and not handed:
                                 self._basics.clear()

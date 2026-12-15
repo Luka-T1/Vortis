@@ -26,6 +26,7 @@ STALE_S = 30.0
 EXACT = "Izgovori na srpskom tačno ovu rečenicu, reč po reč, bez ijedne reči više i bez pozivanja alata: "
 GIVEN = "Odgovor je već izračunat i prikazan korisniku, ništa više ne proveravaj. " + EXACT
 READ_ONLY = "Nijedan alat nije potreban. Izgovori samo rečenicu koju si upravo dobio."
+AGAIN = "[Veza je prekinuta usred odgovora i korisnik ga nije dobio. Odgovori sada na ovo:]\n"
 LATE = "Korisnik je već dobio odgovor na ovo. Ne radi ništa i ne govori ništa."
 SIDE_SYSTEM = ("Ti si Vortis, lični asistent. Odgovaraš na srpskom, ekavica, latinica, najviše tri kratke rečenice, korisnika oslovljavaš sa ser. "
                "Nemaš pristup računaru, kalendaru, porukama ni internetu i ne smeš da tvrdiš da si nešto uradio. "
@@ -77,6 +78,7 @@ class Waiting:
     text: str
     at: float
     limit: float
+    resent: bool = False
 
 
 class Basics:
@@ -166,6 +168,20 @@ class Basics:
 
     def answered(self) -> None:
         self.clear()
+
+    def hearing(self) -> None:
+        with self._lock:
+            if self._waiting:
+                self._waiting.at = self._clock()
+
+    def reconnected(self) -> None:
+        with self._lock:
+            w = self._waiting
+            if w is None or w.resent:
+                return
+            w.resent, w.at, self._tools = True, self._clock(), 0
+        print("[Basics] the session was replaced during an answer, asking again")
+        self._pool.submit(self._live, AGAIN + w.text)
 
     def tool(self, step: int) -> None:
         with self._lock:
@@ -321,7 +337,7 @@ class VoiceTurn:
     def sound(self, data: bytes) -> bool:
         self._expire()
         self.turn.sound = True
-        self.basics.answered()
+        self.basics.hearing()
         if self.turn.handed:
             self.turn.spoke = True
         if self.turn.handed or not self.claim():

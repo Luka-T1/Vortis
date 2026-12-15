@@ -241,3 +241,40 @@ def test_an_action_the_model_only_talked_about_is_really_done():
     turn.complete()
     desk.settle()
     assert desk.acted[0][0] == "open_app" and desk.said == []
+
+
+def test_an_answer_cut_off_in_the_middle_is_asked_for_again_once():
+    desk = Desk()
+    desk.basics.handle("objasni ukratko šta je RAM")
+    turn = service.VoiceTurn(desk.basics)
+    assert turn.sound(b"RAM je") is True
+    desk.now = 5.0
+    desk.basics.reconnected()
+    for _ in range(100):
+        if len(desk.sent) == 2:
+            break
+        time.sleep(0.01)
+    assert desk.sent[1] == service.AGAIN + "objasni ukratko šta je RAM"
+    desk.basics.reconnected()
+    time.sleep(0.05)
+    assert len(desk.sent) == 2
+
+
+def test_the_first_sound_is_not_yet_an_answer():
+    desk = Desk()
+    desk.basics.handle("objasni ukratko šta je RAM")
+    desk.now = 8.0
+    service.VoiceTurn(desk.basics).sound(b"RAM je")
+    desk.now = 8.0 + service.LIVE_WAIT_S - 0.1
+    assert desk.basics.overdue() == ""
+    desk.now = 8.0 + service.LIVE_WAIT_S + 0.1
+    assert desk.basics.overdue() == "objasni ukratko šta je RAM"
+
+
+def test_a_finished_answer_is_not_asked_for_again():
+    desk = Desk()
+    desk.basics.handle("objasni ukratko šta je RAM")
+    desk.basics.answered()
+    desk.basics.reconnected()
+    time.sleep(0.05)
+    assert len(desk.sent) == 1
