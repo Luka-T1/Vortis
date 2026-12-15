@@ -74,6 +74,7 @@ from memory.memory_manager import (
 # system_status).
 from core import inputlock, outcome
 from core import habits
+from core import runlog as _runlog
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
 from actions.system_monitor    import SystemMonitor, get_system_status
@@ -2270,7 +2271,7 @@ class JarvisLive:
         name = fc.name
         args = dict(fc.args or {})
 
-        print(f"[JARVIS] 🔧 {name}  {args}")
+        print(_runlog.tool_call_line(name, args))
         _t_tool = time.monotonic()
         if name not in HABIT_SKIP:
             _target = args.get("app_name") or args.get("name") or args.get("action") or ""
@@ -2285,7 +2286,7 @@ class JarvisLive:
             value    = args.get("value", "")
             if key and value:
                 update_memory({category: {key: {"value": value}}})
-                print(f"[Memory] 💾 save_memory: {category}/{key} = {value}")
+                print(f"[Memory] 💾 save_memory: {category}/{key} = [hidden] chars={len(str(value))}")
             if not self.ui.muted:
                 self.ui.set_state("LISTENING")
             return types.FunctionResponse(
@@ -2484,8 +2485,9 @@ class JarvisLive:
         # How long the tool itself took. A long silence after a tool call is
         # either this number or the model's own time before and after it — and
         # without it the two look identical from the outside.
-        print(f"[JARVIS] 📤 {name} ({(time.monotonic() - _t_tool) * 1000:.0f} ms) "
-              f"→ {str(result)[:80]}")
+        print(_runlog.tool_result_line(
+            name, (time.monotonic() - _t_tool) * 1000, result,
+            _tool_ok and not str(result).startswith(f"Tool '{name}' failed")))
 
         # A tool that declared itself NON_BLOCKING also says when its answer may
         # re-enter the conversation. Without this the model finishes whatever it
