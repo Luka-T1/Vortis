@@ -274,7 +274,7 @@ def _flush_pending() -> int:
 def send_to_duet(type: str, title: str, body: str, priority: str = "normal",
                  deadline=None, reply_to: str | None = None,
                  extra: dict | None = None, now: datetime | None = None) -> str:
-    if type not in TYPES:
+    if type not in TYPES | {"bug_report"}:
         raise ValueError(f"unknown type: {type}")
     if priority not in PRIORITIES:
         raise ValueError(f"unknown priority: {priority}")
