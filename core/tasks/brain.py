@@ -149,7 +149,8 @@ WALK_BUDGET_S = 45.0
 SLOW_RUNG_S = 8.0
 
 
-def ask(system: str, turns: list, decls: list | None, providers: bool = True, alone: bool = True) -> dict:
+def ask(system: str, turns: list, decls: list | None, providers: bool = True, alone: bool = True,
+        budget: float | None = None) -> dict:
     """One model turn: {"text": str, "calls": [...]}. Raises NoModel."""
     from contextlib import nullcontext
 
@@ -161,7 +162,11 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
     if gemini.api_key():
         ladder = [m for m in gemini._LADDERS[gemini.SMART]
                   if m != gemini.LIVE and not m.startswith(gemini.PROVIDER_PREFIX)]
-        rungs = gemini.usable_rungs(ladder)
+        if gemini.all_resting(ladder):
+            if not alone:
+                raise NoModel("every Gemini model is resting after a 429 quota error", transient=True)
+        else:
+            rungs = gemini.usable_rungs(ladder)
     provider = list(gemini._provider_rungs(gemini.SMART)) if providers else []
     rungs = rungs + provider
     if not rungs and not alone:
@@ -171,11 +176,18 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
     began = time.monotonic()
     slow = False
     for model in rungs:
-        left = WALK_BUDGET_S - (time.monotonic() - began)
+        spent = time.monotonic() - began
+        left = min(WALK_BUDGET_S, budget or WALK_BUDGET_S) - spent
+        if budget is not None and budget - spent <= 1.0:
+            errors.append(f"{model}: skipped, the time for this answer is spent")
+            transient = True
+            continue
         if slow and left <= 1.0 and not model.startswith(gemini.PROVIDER_PREFIX):
             errors.append(f"{model}: skipped, the walk spent its budget")
             continue
         timeout_ms = int(min(SLOW_RUNG_S, left) * 1000) if slow else 40_000
+        if budget is not None:
+            timeout_ms = min(timeout_ms, int((budget - spent) * 1000))
         try:
             if model.startswith(gemini.PROVIDER_PREFIX):
                 return _ask_provider(model, system, turns, decls)
@@ -185,7 +197,7 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
             msg = str(e)
             errors.append(f"{model}: {msg[:120]}")
             if gemini.is_quota_error(msg):
-                gemini._cool(model)
+                gemini._cool(model, gemini.quota_rest(msg))
                 transient = True
             elif gemini.is_gone_error(msg):
                 gemini._cool(model, gemini._GONE_SECONDS)

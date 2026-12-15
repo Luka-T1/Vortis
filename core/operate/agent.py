@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Callable
 
 from core import profile
@@ -99,6 +100,8 @@ async def _loop(task: str, language: str, model: str, log: Callable[[str], None]
 
 
 NO_CHEAP = {"screen_image"}
+BUDGET_S = 300.0
+TURN_S = 45.0
 
 
 def _cheap(task: str, plan: str, log: Callable[[str], None]) -> str:
@@ -116,10 +119,15 @@ def _cheap(task: str, plan: str, log: Callable[[str], None]) -> str:
     from core import lifecycle
 
     job = lifecycle.current()
+    end = time.monotonic() + BUDGET_S
     for _ in range(MAX_STEPS):
+        left = end - time.monotonic()
+        if left <= 1.0:
+            raise RuntimeError("timeout: the time for this task is spent")
         if job is not None and job.cancelled:
             raise RuntimeError("stopped by the user")
-        reply = cascade.turn(system, turns, decls, level=level, job="operate", cheap_only=True)
+        reply = cascade.turn(system, turns, decls, level=level, job="operate", cheap_only=True,
+                             budget=min(TURN_S, left))
         if not reply["calls"]:
             if reply["text"]:
                 return reply["text"]
