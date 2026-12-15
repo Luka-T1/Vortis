@@ -1,0 +1,56 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+:root{--c:#59e1ff;--t:#bfefff;--d:rgba(89,225,255,.18)}*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent;color:var(--t);font:12px/1.4 'JetBrains Mono',Consolas,monospace;overflow:hidden}
+#wrap{display:grid;grid-template-columns:1fr 310px;grid-template-rows:1fr 190px;gap:8px;height:100%}
+#view{position:relative;border:1px solid var(--d);background:radial-gradient(circle at 50% 45%,rgba(16,40,70,.55),rgba(2,6,16,.9));min-height:0;min-width:0}
+#view canvas{display:block;width:100%;height:100%}#tag{position:absolute;left:10px;top:8px;pointer-events:none}
+#side{grid-row:1/3;grid-column:2;overflow-y:auto;border:1px solid var(--d);padding:8px 10px}
+#charts{display:flex;gap:8px;min-width:0}#charts canvas{flex:1;min-width:0;height:190px;border:1px solid var(--d)}
+.k{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--d)}.k b{color:#fff}
+label{display:block;margin-top:10px}input{width:100%;accent-color:#59e1ff}h4{margin:0 0 6px;color:var(--c);letter-spacing:.12em}
+</style></head><body><div id="wrap"><div id="view"><div id="tag"></div></div>
+<div id="side"><h4 id="title"></h4><div id="text"></div><div id="cards" style="margin-top:8px"></div>
+<label>Hod točka <span id="vt"></span><input id="travel" type="range" min="-25" max="25" step="2.5" value="0"></label>
+<label>Letva volana <span id="vs"></span><input id="steer" type="range" min="-25" max="25" step="2.5" value="0"></label>
+<p style="opacity:.75">Pesnica okreće, dve ruke zumiraju. Miš: prevuci i točkić.</p></div><div id="charts"></div></div>
+<script>
+const BOOT=/*BOOT*/null||{id:'local',params:{},rev:1,meta:{},port:0,key:''};const M=BOOT.meta||{};const $=i=>document.getElementById(i);
+const BASE=(()=>{try{return new URL(document.baseURI);}catch(e){return null;}})();
+const HTTP=!!BASE&&BASE.protocol.startsWith('http');
+function api(path){const q='k='+encodeURIComponent(BOOT.key||'');if(HTTP)return new URL(path+'?'+q,BASE.origin+'/').href;return BOOT.port?`http://127.0.0.1:${BOOT.port}/${path}?${q}`:'';}
+function loadThree(){return new Promise((ok,bad)=>{if(window.THREE)return ok();const s=document.createElement('script');
+ const LOCAL=!!BASE&&BASE.protocol==='file:';const q='?k='+encodeURIComponent(BOOT.key||'');
+ s.src=HTTP?new URL('vendor/three.min.js'+q,BASE.origin+'/').href:LOCAL||!BOOT.port?new URL('vendor/three.min.js',document.baseURI).href:`http://127.0.0.1:${BOOT.port}/vendor/three.min.js${q}`;
+ s.onload=ok;s.onerror=()=>bad(new Error('three.js did not load'));document.head.appendChild(s);});}
+const COL=['#00d4ff','#ff8a1f','#3dff9a','#ff4d6d'];const O={a:.9,b:.35,d:3.4,y:0};let three=null,dirty=true,last=null;
+$('title').textContent=M.title||'FORMULA';$('text').textContent=M.text||'';$('tag').textContent=M.name||'';
+for(const [k,v,u] of M.cards||[]){const r=document.createElement('div');r.className='k';const a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v+(u?' '+u:'');r.append(a,b);$('cards').append(r);}
+function chart(c){const cv=document.createElement('canvas');$('charts').append(cv);const W=cv.width=Math.max(120,cv.clientWidth),H=cv.height=190,g=cv.getContext('2d');
+ const xs=c.series.flatMap(s=>s.x),ys=c.series.flatMap(s=>s.y);let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);if(y1-y0<1e-6){y0-=.5;y1+=.5;}const p=(y1-y0)*.08;y0-=p;y1+=p;
+ const X=v=>48+(v-x0)/(x1-x0||1)*(W-58),Y=v=>26+(1-(v-y0)/(y1-y0))*(H-52);g.font='11px Consolas,monospace';g.fillStyle='#bfefff';g.fillText(c.title,8,14);g.strokeStyle='#0e3442';
+ const n=y1-y0<.1?3:y1-y0<10?2:0;for(let i=0;i<=3;i++){const v=y0+(y1-y0)*i/3;g.beginPath();g.moveTo(48,Y(v));g.lineTo(W-10,Y(v));g.stroke();g.fillText(v.toFixed(n),4,Y(v)+4);}
+ g.fillText(x0.toFixed(0),48,H-8);g.textAlign='right';g.fillText(x1.toFixed(0)+' '+(c.x_label||''),W-8,H-8);
+ c.series.forEach((s,i)=>{g.strokeStyle=COL[i%4];g.lineWidth=2;g.beginPath();s.x.forEach((v,j)=>j?g.lineTo(X(v),Y(s.y[j])):g.moveTo(X(v),Y(s.y[j])));g.stroke();if(s.name){g.fillStyle=COL[i%4];g.fillText(s.name,W-12,28+i*13);}});}
+(M.charts||[]).slice(0,3).forEach(chart);
+function init(){const T=THREE,h=$('view'),r=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});r.setPixelRatio(1);h.appendChild(r.domElement);
+ const sc=new T.Scene(),cam=new T.PerspectiveCamera(42,1,.01,50);sc.add(new T.AmbientLight(0xffffff,1.2));const body=new T.Group();sc.add(body);const grid=new T.GridHelper(3,12,0x1c5a70,0x0e3442);sc.add(grid);three={T,r,sc,cam,body};
+ const fit=()=>{r.setSize(Math.max(10,h.clientWidth),Math.max(10,h.clientHeight),false);cam.aspect=h.clientWidth/Math.max(1,h.clientHeight);cam.updateProjectionMatrix();dirty=true;};new ResizeObserver(fit).observe(h);fit();build();
+ let d=null;h.onpointerdown=e=>{d=[e.clientX,e.clientY];h.setPointerCapture(e.pointerId);};h.onpointerup=()=>{d=null;};h.onpointermove=e=>{if(d){turn((e.clientX-d[0])*.008,(e.clientY-d[1])*.008);d=[e.clientX,e.clientY];}};
+ h.addEventListener('wheel',e=>{zoom(e.deltaY>0?1.08:.92);e.preventDefault();},{passive:false});draw();}
+function turn(x,y){O.a-=x;O.b=Math.max(-.2,Math.min(1.5,O.b+y));dirty=true;}function zoom(k){O.d=Math.max(.8,Math.min(8,O.d*k));dirty=true;}
+function near(rows,v){return rows.reduce((a,b)=>Math.abs(b[0]-v)<Math.abs(a[0]-v)?b:a)[1];}
+function build(){const {T,body}=three,S=M.scene;if(!S)return;body.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});body.clear();const L=S.wheelbase/2000,tr=+$('travel').value,st=+$('steer').value;$('vt').textContent=tr+' mm';$('vs').textContent=st+' mm';
+ const seg=(pts,c)=>body.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts),new T.LineBasicMaterial({color:c})));
+ for(const [ax,x0] of [['front',L],['rear',-L]])for(const side of [1,-1]){const A=S.axles[ax];const rows=A.steer.length&&st?A.steer:A.travel;if(!rows.length)continue;const q=near(rows,A.steer.length&&st?st*side:tr);
+  const P=p=>new T.Vector3(x0+p[0]/1000,p[2]/1000,-side*p[1]/1000);const g=q.map(P);
+  seg([g[0],g[1],g[1],g[2]],0x59e1ff);seg([g[3],g[4],g[4],g[5]],0x3dff9a);seg([g[1],g[4],g[4],g[7],g[7],g[1]],0xffffff);seg([g[6],g[7]],0xffe066);
+  if(q.length>11)seg([g[11],g[12],g[12],g[13],g[13],g[14],g[14],g[15]],0xff8a1f);
+  const R=S.radius/1000,n=new T.Vector3(q[9][0],q[9][2],-side*q[9][1]).normalize();const w=new T.Mesh(new T.CylinderGeometry(R,R,.18,28,1,true),new T.MeshBasicMaterial({color:0x2b6f88,wireframe:true,transparent:true,opacity:.35}));w.position.copy(g[8]);w.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),n);body.add(w);}
+ dirty=true;}
+$('travel').oninput=()=>{$('steer').value=0;build();};$('steer').oninput=()=>{$('travel').value=0;build();};
+function draw(){requestAnimationFrame(draw);if(!dirty||!three)return;dirty=false;const c=three.cam;c.position.set(O.d*Math.cos(O.b)*Math.cos(O.a),.25+O.d*Math.sin(O.b),O.d*Math.cos(O.b)*Math.sin(O.a));c.lookAt(O.y,.25,0);three.r.render(three.sc,c);}
+let busy=false;async function poll(){const u=api('lab/state');if(!u||busy)return;busy=true;try{const s=await(await fetch(u+'&id='+encodeURIComponent(BOOT.id),{cache:'no-store'})).json();if(s.closed)clearInterval(timer);
+ else if(s.view){if(last){const [a,b,z,p]=s.view.map((v,i)=>v-last[i]);if(a||b)turn(a*5,b*4);if(z)zoom(Math.exp(-z));if(p){O.y-=p;dirty=true;}}last=s.view;}}catch(e){}finally{busy=false;}}
+const timer=setInterval(poll,80);loadThree().then(init).catch(e=>{$('tag').textContent=e.message;});
+</script></body></html>

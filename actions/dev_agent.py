@@ -7,6 +7,7 @@ import shutil
 import threading
 import time
 from pathlib import Path
+from typing import Optional
 
 
 def get_base_dir():
@@ -299,26 +300,43 @@ def _install_dependencies(dependencies: list[str], project_dir: Path) -> str:
     except Exception as e:
         return f"Install error (non-fatal): {e}"
 
-def _open_vscode(project_dir: Path) -> bool:
-    vscode_candidates = [
-        "code",
-        rf"C:\Users\{Path.home().name}\AppData\Local\Programs\Microsoft VS Code\bin\code.cmd",
-        r"C:\Program Files\Microsoft VS Code\bin\code.cmd",
-    ]
-    for cmd in vscode_candidates:
-        try:
-            subprocess.Popen(
-                [cmd, str(project_dir)],
-                shell=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
-            time.sleep(1.5)
-            print(f"[DevAgent] 💻 VSCode opened: {project_dir}")
-            return True
-        except Exception:
+def _vscode_executable(project_dir: Path) -> Optional[str]:
+    found = [shutil.which("code")]
+    local = Path.home() / "AppData" / "Local" / "Programs" / "Microsoft VS Code"
+    found += [str(local / "Code.exe"), str(local / "bin" / "code.cmd"),
+              r"C:\Program Files\Microsoft VS Code\Code.exe",
+              r"C:\Program Files\Microsoft VS Code\bin\code.cmd"]
+    for item in found:
+        if not item:
             continue
-    return False
+        path = Path(item)
+        if not path.is_file():
+            continue
+        if path.suffix.lower() in (".cmd", ".bat"):
+            exe = path.parent.parent / "Code.exe"
+            if exe.is_file():
+                return str(exe)
+            if re.search(r'[&|<>^%!"]', str(project_dir)):
+                continue
+        return str(path)
+    return None
+
+
+def _open_vscode(project_dir: Path) -> bool:
+    exe = _vscode_executable(project_dir)
+    if not exe:
+        return False
+    try:
+        subprocess.Popen(
+            [exe, str(project_dir)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL
+        )
+    except Exception:
+        return False
+    time.sleep(1.5)
+    print(f"[DevAgent] 💻 VSCode opened: {project_dir}")
+    return True
 
 def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
     print(f"[DevAgent] 🚀 Running: {run_command}")

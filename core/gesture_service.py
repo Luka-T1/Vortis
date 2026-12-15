@@ -24,6 +24,28 @@ IDLE_AFTER = 1.5
 RETRY = 3.0
 
 
+class LatencyMeter:
+    def __init__(self, every: float = 10.0):
+        self.every = every
+        self.last_ms = 0.0
+        self.avg_ms = 0.0
+        self._sum = 0.0
+        self._n = 0
+        self._t: Optional[float] = None
+
+    def add(self, ms: float, now: float) -> Optional[float]:
+        self.last_ms = ms
+        if self._t is None:
+            self._t = now
+        self._sum += ms
+        self._n += 1
+        if now - self._t < self.every:
+            return None
+        self.avg_ms = self._sum / self._n
+        self._sum, self._n, self._t = 0.0, 0, now
+        return self.avg_ms
+
+
 def ensure_model() -> Path:
     if MODEL_PATH.exists() and MODEL_PATH.stat().st_size > 1_000_000:
         return MODEL_PATH
@@ -52,6 +74,7 @@ class GestureService:
         self.on_drag = on_drag
         self._status_t = 0.0
         self._grip: Optional[tuple] = None
+        self.latency = LatencyMeter()
         self.log = log
         self.bindings = load_bindings()
         self.router: Router = router()
@@ -124,8 +147,12 @@ class GestureService:
                 ts = max(last_ts + 1, int((time.monotonic() - start) * 1000))
                 last_ts = ts
                 try:
+                    began = time.perf_counter()
                     result = recognizer.recognize_for_video(
                         mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
+                    avg = self.latency.add((time.perf_counter() - began) * 1000.0, time.monotonic())
+                    if avg is not None:
+                        self.log(f"SYS: gesture recognizer {avg:.1f} ms per frame")
                 except Exception as e:
                     self.log(f"SYS: gesture frame failed: {e}")
                     time.sleep(1)
@@ -172,7 +199,7 @@ class GestureService:
             self.router.feed(hands)
         except Exception as e:
             self.log(f"SYS: hand control failed: {e}")
-        if self.router.mode == "hud":
+        if self.router.mode == "hud" and not self.router.holds_model():
             self._drag(hands)
         if not hands:
             interpreter.push(Frame(ts, "None", 0.0, []))
@@ -233,9 +260,10 @@ class GestureService:
         palm = hands[0][0][9]
         if self._grip is not None:
             dx, dy = palm[0] - self._grip[0], palm[1] - self._grip[1]
-            if abs(dx) + abs(dy) > 0.004:
-                try:
-                    self.on_drag(dx * 1.4, dy * 1.4)
-                except Exception:
-                    pass
+            if abs(dx) + abs(dy) <= 0.004:
+                return
+            try:
+                self.on_drag(dx * 1.4, dy * 1.4)
+            except Exception:
+                pass
         self._grip = (palm[0], palm[1])

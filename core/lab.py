@@ -38,6 +38,7 @@ def open_lab(kind: str, params: dict, meta: dict | None = None) -> dict:
     with _lock:
         _current.clear()
         _current.update(kind=kind, id=sid, params=dict(params), rev=1, telemetry={}, meta=dict(meta or {}),
+                        view=[0.0, 0.0, 0.0, 0.0],
                         started=time.time(), commands=[])
     boot = {"id": sid, "kind": kind, "params": params, "rev": 1, "meta": meta or {}, **_endpoint()}
     doc = src.replace("/*BOOT*/null", json.dumps(boot))
@@ -69,11 +70,34 @@ def command(name: str) -> None:
         _current["rev"] += 1
 
 
+def viewing(kind: str = "formula") -> bool:
+    with _lock:
+        if _current.get("kind") != kind:
+            return False
+        return time.time() - _current.get("seen", 0.0) < 3.0
+
+
+def hand(op: str, dx: float, dy: float) -> None:
+    with _lock:
+        if not _current:
+            return
+        v = _current["view"]
+        if op == "orbit":
+            v[0] += dx
+            v[1] += dy
+        elif op == "zoom":
+            v[2] += dx
+        elif op == "pan":
+            v[3] += dx
+
+
 def state(sid: str) -> dict:
     with _lock:
         if not _current or _current.get("id") != sid:
             return {"closed": True}
-        return {"rev": _current["rev"], "params": _current["params"], "commands": _current["commands"]}
+        _current["seen"] = time.time()
+        return {"rev": _current["rev"], "params": _current["params"], "commands": _current["commands"],
+                "view": _current["view"]}
 
 
 def receive(payload: dict) -> None:

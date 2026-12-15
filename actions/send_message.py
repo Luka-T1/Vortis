@@ -145,7 +145,7 @@ def _search_in_app(query: str) -> None:
 def _desktop_send(app_name: str, receiver: str, message: str) -> str:
     from core import send_guard
 
-    reason = send_guard.ui_reason()
+    reason = send_guard.blind_platform_reason(app_name) or send_guard.ui_reason()
     if reason:
         return outcome.failed("send_message", reason, platform=app_name, to=receiver)
     if not _open_app(app_name):

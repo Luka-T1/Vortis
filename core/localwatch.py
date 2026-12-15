@@ -27,6 +27,12 @@ def _tick(alert) -> None:
         agenda.tick()
     except Exception:
         pass
+    try:
+        from core import social_queue
+
+        social_queue.tick()
+    except Exception:
+        pass
 
 
 def _run(alert) -> None:
