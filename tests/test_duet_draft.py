@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from core import confirm, duet_bridge as duet, last_utterance, outbox, outcome
+from core import confirm, duet_bridge as duet, last_utterance, outbox, outcome, send_guard
 
 
 def user_says(text):
@@ -25,6 +25,7 @@ def bridge(tmp_path, monkeypatch):
     monkeypatch.setattr(confirm, "_pending", None)
     monkeypatch.setattr(outbox, "_pending", None)
     monkeypatch.setattr(outbox, "RATE_PATH", tmp_path / "rate.json")
+    monkeypatch.setattr(send_guard, "switch_reason", lambda: "")
     monkeypatch.setattr(outbox, "STYLE_DIR", tmp_path / "style")
     monkeypatch.setattr(outbox, "_senders", {
         "whatsapp": lambda to, text, subject="": sent.append((to, text)) or outcome.done("send_message")})
@@ -63,14 +64,14 @@ def test_message_draft_creates_a_pending_confirmation_and_sends_nothing(bridge):
     assert (bridge.base / duet.DONE / "20261212-1600_d1.md").exists()
 
 
-def test_a_duet_draft_only_goes_out_after_the_users_pošalji(bridge):
+def test_a_duet_draft_only_goes_out_after_the_users_confirm_click(bridge):
     drop(bridge.base, "20261212-1600_d1.md", draft_meta())
     duet.poll_once()
     outbox.answer("ne šalji")
     assert bridge.sent == []
     drop(bridge.base, "20261212-1601_d2.md", draft_meta(id="d2"))
     duet.poll_once()
-    user_says("pošalji")
+    confirm.resolve(True)
     for t in __import__("threading").enumerate():
         if t.name == f"confirm-{outbox.KEY}":
             t.join(2)

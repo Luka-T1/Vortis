@@ -1095,8 +1095,13 @@ class JarvisLive:
         elif action in ("confirm", "cancel"):
             from core import confirm as _confirm
 
+            from core import outbox as _outbox
+
             if _confirm.pending_title():
-                _confirm.resolve(action == "confirm")
+                if action == "confirm" and _confirm.pending_key() == _outbox.KEY:
+                    self.ui.write_log("SYS: messages are sent only by clicking CONFIRM")
+                else:
+                    _confirm.resolve(action == "confirm")
         elif action == "click":
             if self._gestures and self._gestures.pointer and self._gestures.router.mode != "desktop":
                 import pyautogui

@@ -117,6 +117,11 @@ def _tail(text: str) -> str:
 
 
 def send_instagram(to: str, text: str, subject: str = "", page=None) -> str:
+    if page is None:
+        from core import send_guard
+
+        if send_guard.ui_reason():
+            return outcome.failed("send_message", send_guard.ui_reason(), platform="instagram", to=to)
     user = to.strip().lstrip("@")
     if not USERNAME.match(user):
         return outcome.failed(
@@ -147,6 +152,11 @@ def send_instagram(to: str, text: str, subject: str = "", page=None) -> str:
 
 
 def send_linkedin(to: str, text: str, subject: str = "", page=None) -> str:
+    if page is None:
+        from core import send_guard
+
+        if send_guard.ui_reason():
+            return outcome.failed("send_message", send_guard.ui_reason(), platform="linkedin", to=to)
     match = LI_PROFILE.search(to)
     if not match:
         try:

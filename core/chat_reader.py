@@ -55,6 +55,24 @@ def analyse(items: list[dict], rect: tuple[int, int, int, int], person: str) -> 
     return True, chosen, [t[:MESSAGE_LIMIT] for t in texts[-MAX_MESSAGES:]]
 
 
+RESULT_TYPES = {"ListItem", "DataItem"}
+SEARCH_BAND = 110
+
+
+def first_result(items: list[dict], rect: tuple[int, int, int, int], person: str) -> tuple[int, int] | None:
+    left, top, right, _bottom = rect
+    edge = left + max(SIDEBAR, 0.45) * max(1, right - left)
+    rows = [i for i in items
+            if i["type"] in RESULT_TYPES and i["text"].strip() and i["right"] <= edge + 5
+            and i["top"] >= top + SEARCH_BAND and i["bottom"] > i["top"]]
+    rows.sort(key=lambda i: (i["top"], i["left"]))
+    named = [i for i in rows if matches(person, i["text"].split(",")[0]) or matches(person, i["text"])]
+    pick = (named or rows or [None])[0]
+    if pick is None:
+        return None
+    return (pick["left"] + pick["right"]) // 2, (pick["top"] + pick["bottom"]) // 2
+
+
 def _window():
     from pywinauto import Desktop
 
@@ -65,6 +83,10 @@ def _window():
 
 def _open_chat(person: str):
     from actions import send_message as sm
+    from core import send_guard
+
+    if send_guard.under_test():
+        raise send_guard.SendBlocked("the real WhatsApp window is not used while tests run")
 
     win = _window()
     if win is None:
@@ -79,7 +101,13 @@ def _open_chat(person: str):
         pass
     time.sleep(0.5)
     sm._search_in_app(person)
-    sm.pyautogui.press("enter")
+    time.sleep(0.6)
+    items, rect = _collect(win)
+    spot = first_result(items, rect, person)
+    if spot is None:
+        sm.pyautogui.press("enter")
+    else:
+        sm.pyautogui.click(*spot)
     time.sleep(1.2)
     return _window()
 
@@ -98,6 +126,42 @@ def _collect(win) -> tuple[list[dict], tuple[int, int, int, int]]:
         except Exception:
             continue
     return items, (rect.left, rect.top, rect.right, rect.bottom)
+
+
+def delivered(messages: list[str], text: str) -> bool:
+    probe = fold(text)[:40]
+    return bool(probe) and any(probe in fold(m) for m in messages[-3:])
+
+
+def send_message_to(person: str, text: str) -> tuple[bool, str]:
+    from actions import send_message as sm
+    from core import send_guard
+
+    reason = send_guard.ui_reason()
+    if reason:
+        return False, reason
+    name = " ".join(str(person or "").split())
+    body = str(text or "").strip()
+    if not name or not body:
+        return False, "no recipient or no text was given, nothing was sent"
+    win = _open_chat(name)
+    if win is None:
+        return False, "WhatsApp could not be opened, nothing was sent"
+    ok, header, _messages = analyse(*_collect(win), name)
+    if send_guard.self_chat_only() and not send_guard.is_self_chat(header):
+        return False, f"test mode allows only your own chat with yourself, the open chat is {header or 'unknown'}, nothing was sent"
+    if not ok:
+        seen = f" (open chat: {header})" if header else ""
+        return False, f"the open chat could not be confirmed as {name}'s{seen}, nothing was sent"
+    sm._paste_text(body)
+    time.sleep(0.3)
+    sm.pyautogui.press("enter")
+    time.sleep(1.5)
+    win = _window() or win
+    ok, _header, messages = analyse(*_collect(win), name)
+    if ok and delivered(messages, body):
+        return True, ""
+    return False, "the text was typed but did not appear in the chat, check WhatsApp"
 
 
 def read(person: str) -> str:

@@ -306,15 +306,11 @@ def answer(text: str) -> str:
         return outcome.failed("send_message", "there is no draft waiting for an "
                               "answer, nothing was sent")
     if kind == "send":
-        if classify(last_utterance.latest())[0] != "send":
-            return outcome.ask(
-                "send_message", "Nothing was sent: the user's own spoken 'pošalji' was "
-                "not heard in the last 30 seconds. Ask him to say pošalji himself or "
-                "press CONFIRM on the screen. Do not call this again on your own.",
-                platform=draft.platform, to=draft.to)
-        last_utterance.clear()
-        confirm.resolve(True)
-        return outcome.started("send_message", platform=draft.platform, to=draft.to)
+        return outcome.ask(
+            "send_message", "Nothing was sent: a spoken answer never sends a message. "
+            "Only the user's own click on CONFIRM on the screen sends this draft. "
+            "Tell him that in one sentence and do not call this again.",
+            platform=draft.platform, to=draft.to)
     if kind == "cancel":
         confirm.resolve(False)
         clear()
@@ -351,9 +347,14 @@ def _say(text: str) -> None:
 
 
 def _deliver(draft: Draft) -> str:
+    from core import send_guard
+
     clear()
     sender = _senders.get(draft.platform)
-    if sender is None:
+    if send_guard.switch_reason():
+        result = outcome.failed("send_message", send_guard.switch_reason(),
+                                platform=draft.platform, to=draft.to)
+    elif sender is None:
         result = outcome.failed("send_message", f"{label(draft.platform)} is not "
                                 "supported for sending", to=draft.to)
     elif rate_block(draft.platform):

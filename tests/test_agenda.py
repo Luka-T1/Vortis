@@ -194,3 +194,30 @@ def test_tomorrow_entry_has_no_todoist_reminder_today(store):
     agenda.store({**MORNING, "todoist_due": [{"title": "Zadatak", "due": "2026-12-15", "overdue": False}]}, DAY)
     assert agenda.tick(at(9, 0)) == 0
     assert store == []
+
+
+BODY = """```yaml
+events:
+  - {title: "Ispit", start: "2026-12-14T09:00:00+00:00", end: "2026-12-14T11:00:00+00:00"}
+todoist_due:
+  - {title: "Doručak", due: "2026-12-14T06:45:00+01:00", overdue: false}
+```
+"""
+
+
+def test_agenda_items_in_body_fence_are_stored():
+    info = duet.handle_agenda({"type": "agenda", "date": "2026-12-14"}, BODY)
+    entry = agenda.load("2026-12-14")
+    assert [e["title"] for e in entry["events"]] == ["Ispit"]
+    assert entry["todoist_due"][0]["title"] == "Doručak"
+    assert "Ispit" in info["body"]
+
+
+def test_front_matter_items_win_over_body():
+    merged = duet.agenda_meta(dict(META), BODY)
+    assert len(merged["events"]) == 2
+
+
+def test_unreadable_body_keeps_meta():
+    merged = duet.agenda_meta({"date": "2026-12-14"}, "```yaml\n: : [\n```")
+    assert merged == {"date": "2026-12-14"}

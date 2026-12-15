@@ -131,3 +131,37 @@ def test_mark_answered(monkeypatch):
     assert len(nc.unanswered(NOW)) == 1
     assert nc.mark_answered("marko", NOW) == 1
     assert nc.unanswered(NOW) == []
+
+
+def test_read_failure_is_logged(monkeypatch, caplog):
+    def boom():
+        raise ModuleNotFoundError("winrt.windows.applicationmodel")
+    monkeypatch.setattr(nc, "_raw", boom)
+    with caplog.at_level("ERROR", logger="vortis.notify"):
+        assert nc.poll(NOW, 0.0) == nc.UNAVAILABLE
+    assert "applicationmodel" in caplog.text
+
+
+def test_access_failure_is_logged(monkeypatch, caplog):
+    def boom():
+        raise OSError("listener")
+    monkeypatch.setattr(nc, "_access", boom)
+    with caplog.at_level("ERROR", logger="vortis.notify"):
+        assert nc.check_access() == "unavailable"
+    assert "listener" in caplog.text
+
+
+@pytest.mark.parametrize("app_id,name,title,body,app,kind", [
+    ("Chrome", "Google Chrome", "Ana Ilic", "Re: rok za projekat\nmail.google.com", "gmail", "dm"),
+    ("Opera", "Opera", "X", "Marko replied to your post\nx.com", "x", "dm"),
+    ("Chrome", "Google Chrome", "Facebook", "Jelena je označila vas na fotografiji\nfacebook.com", "facebook", "dm"),
+    ("Chrome", "Google Chrome", "Facebook", "Petar likes your photo. liked\nfacebook.com", "facebook", "other"),
+    ("Chrome", "Google Chrome", "Gmail", "50% off newsletter\nmail.google.com", "gmail", "promo"),
+])
+def test_social_and_gmail_toasts_are_classified(app_id, name, title, body, app, kind):
+    entry = nc._entry(raw(app_id=app_id, name=name, title=title, body=body))
+    assert entry["app"] == app and entry["kind"] == kind
+
+
+def test_unrelated_browser_toast_is_ignored():
+    assert nc._entry(raw(app_id="Chrome", name="Google Chrome", title="Build", body="done\nexample.org")) is None

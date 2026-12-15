@@ -4,6 +4,7 @@ import time
 import pytest
 
 from actions import browser_dm, send_message
+from core import duet_context, send_guard
 from core import confirm, last_utterance, outbox, outcome
 
 
@@ -51,6 +52,10 @@ def user_says(text):
     return outbox.answer(text)
 
 
+def click_confirm():
+    confirm.resolve(True)
+
+
 @pytest.fixture(autouse=True)
 def gate(tmp_path, monkeypatch):
     shown = []
@@ -59,6 +64,8 @@ def gate(tmp_path, monkeypatch):
     confirm.bind(lambda t, d: shown.append((t, d)), lambda: None)
     monkeypatch.setattr(outbox, "RATE_PATH", tmp_path / "rate.json")
     monkeypatch.setattr(outbox, "STYLE_DIR", tmp_path / "style")
+    monkeypatch.setattr(duet_context, "brand_note", lambda: "")
+    monkeypatch.setattr(send_guard, "switch_reason", lambda: "")
     monkeypatch.setattr(outbox, "pause", lambda lo, hi: None)
     monkeypatch.setattr(outbox, "_pending", None)
     monkeypatch.setattr(outbox, "_report", None)
@@ -90,7 +97,10 @@ def test_nothing_is_sent_without_confirmation(gate):
 
 def test_posalji_sends_exactly_once(gate):
     outbox.propose("whatsapp", "Marko", "vidimo se u 5")
-    assert user_says("Pošalji").startswith("status=started")
+    assert "Nothing was sent" in user_says("Pošalji")
+    settle()
+    assert gate.sent == []
+    click_confirm()
     settle()
     assert gate.sent == [("Marko", "vidimo se u 5", "")]
     assert user_says("pošalji").startswith("status=failed")
@@ -125,7 +135,7 @@ def test_izmeni_loops_and_only_the_final_text_goes(gate):
     assert gate.sent == []
     outbox.propose("whatsapp", "Marko", "druga")
     assert len(gate.shown) == 2 and "druga" in gate.shown[-1][1]
-    user_says("pošalji")
+    click_confirm()
     settle()
     assert gate.sent == [("Marko", "druga", "")]
 
@@ -133,7 +143,7 @@ def test_izmeni_loops_and_only_the_final_text_goes(gate):
 def test_rate_limit_blocks_the_eleventh_message_in_an_hour(gate):
     for i in range(outbox.LIMIT):
         assert outbox.propose("whatsapp", "Marko", f"poruka {i}").startswith("status=ask")
-        user_says("pošalji")
+        click_confirm()
         settle()
     assert len(gate.sent) == 10
     blocked = outbox.propose("whatsapp", "Marko", "jedanaesta")
@@ -146,7 +156,7 @@ def test_rate_limit_is_rechecked_at_send_time(gate):
     outbox.propose("whatsapp", "Marko", "tekst")
     for _ in range(outbox.LIMIT):
         outbox.record_send("whatsapp")
-    user_says("pošalji")
+    click_confirm()
     settle()
     assert gate.sent == []
 
@@ -239,8 +249,14 @@ def test_whatsapp_never_types_blind_without_the_driver(gate, monkeypatch):
     monkeypatch.setitem(sys.modules, "plugins._whatsapp_core", None)
     blind = []
     monkeypatch.setattr(send_message, "_desktop_send", lambda *a: blind.append(a) or "x")
+    from core import chat_reader
+    checked = []
+    monkeypatch.setattr(chat_reader, "send_message_to",
+                        lambda to, text: checked.append(to) or (False, "chat not confirmed"))
     assert send_message._send_whatsapp("Marko", "zdravo").startswith("status=failed")
-    assert blind == []
+    assert blind == [] and checked == ["Marko"]
+    monkeypatch.setattr(chat_reader, "send_message_to", lambda to, text: (True, ""))
+    assert send_message._send_whatsapp("Marko", "zdravo").startswith("status=done")
 
 
 def test_registered_senders_cover_the_gated_platforms(monkeypatch):
@@ -256,7 +272,7 @@ def test_email_opens_the_draft_only_after_confirmation(gate, monkeypatch):
     outbox.propose("mejl", "ana@example.com", "Dobar dan", "Pitanje")
     settle()
     assert opened == []
-    user_says("pošalji")
+    click_confirm()
     settle()
     assert len(opened) == 1 and opened[0].startswith("mailto:ana%40example.com?subject=Pitanje")
 
@@ -300,10 +316,14 @@ def test_a_stale_spoken_posalji_is_ignored(gate, monkeypatch):
     assert gate.sent == []
 
 
-def test_a_fresh_spoken_posalji_sends_once(gate):
+def test_a_fresh_spoken_posalji_never_sends(gate):
     outbox.propose("whatsapp", "Marko", "tekst")
-    last_utterance.record("molim te pošalji", now=time.monotonic() - 5)
-    assert outbox.answer("pošalji").startswith("status=started")
+    last_utterance.record("molim te pošalji", now=time.monotonic() - 1)
+    result = outbox.answer("pošalji")
+    settle()
+    assert "CONFIRM" in result and gate.sent == []
+    assert outbox.pending() is not None
+    click_confirm()
     settle()
     assert gate.sent == [("Marko", "tekst", "")]
 
@@ -331,7 +351,7 @@ def test_rate_file_that_is_not_an_object_blocks_sending(gate, tmp_path):
 def test_file_corrupted_after_the_draft_still_blocks_the_send(gate, tmp_path):
     outbox.propose("whatsapp", "Marko", "tekst")
     (tmp_path / "rate.json").write_text("garbage", encoding="utf-8")
-    user_says("pošalji")
+    click_confirm()
     settle()
     assert gate.sent == []
 
@@ -347,7 +367,7 @@ def test_failed_attempts_count_toward_the_limit(gate, monkeypatch):
     monkeypatch.setattr(outbox, "_senders", {"whatsapp": broken})
     for i in range(outbox.LIMIT):
         outbox.propose("whatsapp", "Marko", f"poruka {i}")
-        user_says("pošalji")
+        click_confirm()
         settle()
     assert outbox.rate_left("whatsapp") == 0
     assert outbox.propose("whatsapp", "Marko", "još jedna").startswith("status=failed")
