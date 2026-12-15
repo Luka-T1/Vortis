@@ -313,6 +313,8 @@ class Judge:
             name = truth.fold(" ".join(str(v) for v in call["args"].values()))
             if call["name"] == "open_app":
                 return any(w in name for w in want["names"]), f"otvorio bi {name[:40]}"
+            if call["name"] == "computer_settings" and "open_settings" in name.split():
+                return any(w in "podesavanja settings" for w in want["names"]), "otvorio bi podešavanja"
         return False, "ne bi otvorio program"
 
     def check_duet(self, s, nums, want, seen):

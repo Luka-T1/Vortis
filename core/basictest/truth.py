@@ -52,7 +52,9 @@ def _word(token: str):
         return "tens", TENS[token]
     if token in HUNDREDS:
         return "hundreds", HUNDREDS[token]
-    if token == "hundred":
+    if token.endswith("naeststo") and token[:-3] in SMALL:
+        return "hundreds", SMALL[token[:-3]] * 100
+    if token in ("hundred", "stotina", "stotine"):
         return "times100", 100
     if token in THOUSAND:
         return "thousand", 1000

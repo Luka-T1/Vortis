@@ -9,6 +9,7 @@ from core.basictest import checks, questions, runner, truth
 @pytest.mark.parametrize("text, value", [
     ("pedeset tri posto", 53), ("dvadeset i pet zarez šest gigabajta", 25.6), ("trista dvadeset procesa", 320),
     ("hiljadu dvesta trideset", 1230), ("53,2%", 53.2), ("petnaesti decembar", 15), ("fifty-three percent", 53),
+    ("devetnaeststo sedamdeset pet njutn sekundi", 1975), ("devetnaest stotina sedamdeset pet", 1975),
 ])
 def test_numbers_are_read_from_digits_and_words(text, value):
     assert value in truth.numbers(text)
@@ -108,3 +109,12 @@ def test_table_and_sentence_summarise_the_rows(monkeypatch, tmp_path):
     assert report["table"][-1]["ok"] == 1 and report["table"][-1]["count"] == 2
     assert "tačno 1 od 2" in report["sentence"] and "koji je dan" in report["sentence"]
     assert list(tmp_path.glob("osnovno-*.json"))
+
+
+def test_windows_settings_opened_through_the_settings_tool_count_as_opened():
+    settings = next(q for q in questions.QUESTIONS if q.key == "otvori-04")
+    chrome = next(q for q in questions.QUESTIONS if q.key == "otvori-03")
+    call = {"name": "computer_settings", "args": {"action": "open_settings"}}
+    seen = checks.Seen(text="Otvaram.", would=[call])
+    assert checks.Judge().check_would_open("", [], settings.want, seen)[0]
+    assert not checks.Judge().check_would_open("", [], chrome.want, seen)[0]
