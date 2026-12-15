@@ -194,6 +194,11 @@ _support_lock = threading.Lock()
 def _permitted() -> tuple[bool, str]:
     """(may we drive input, why not). Never raises."""
     global _support
+    from core import send_guard
+
+    blocked = send_guard.hands_reason()
+    if blocked:
+        return False, blocked
     with _support_lock:
         if _support is None:
             try:

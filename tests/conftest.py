@@ -32,3 +32,10 @@ def _clean_last_utterance():
     last_utterance.clear()
     yield
     last_utterance.clear()
+
+
+def pytest_collection_modifyitems(items):
+    from core import selftests
+
+    for item in items:
+        item.add_marker(selftests.area_of_file(item.path.name))

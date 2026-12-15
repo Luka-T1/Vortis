@@ -1092,6 +1092,12 @@ def computer_settings(
         from actions.window_control import window_control
         return window_control({"action": action, "app": params.get("app") or ""})
 
+    if action in ("type_text", "write_on_screen", "type", "write", "press_key", "enter", "paste"):
+        from core import send_guard
+
+        blocked = send_guard.hands_reason()
+        if blocked:
+            return blocked
     if action in ("type_text", "write_on_screen", "type", "write"):
         text = str(value or params.get("text", "")).strip()
         if not text:

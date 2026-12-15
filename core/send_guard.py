@@ -43,6 +43,13 @@ def ui_reason() -> str:
     return switch_reason()
 
 
+def hands_reason() -> str:
+    if switch_reason():
+        return ("Blokirano: kucanje i klikovi u drugim aplikacijama su isključeni, ništa nije otkucano ni pritisnuto. "
+                "Read the text to the user instead and do not try another tool for this.")
+    return ""
+
+
 def require_ui() -> None:
     reason = ui_reason()
     if reason:

@@ -61,6 +61,7 @@ Sink = Callable[[str, bool], None]
 _lock = threading.RLock()
 _sink: Sink | None = None
 _spoken: list[float] = []
+LAST: dict = {"time": "", "result": "", "seen": 0, "kept": 0}
 
 
 def bind(sink: Sink | None) -> None:
@@ -269,19 +270,24 @@ def _announce(entry: dict, now_ts: float) -> None:
         pass
 
 
+def _note(moment: datetime, result: str, seen: int = 0, kept: int = 0) -> str:
+    LAST.update(time=moment.isoformat(), result=result, seen=seen, kept=kept)
+    return result
+
+
 def poll(now: datetime | None = None, now_ts: float | None = None) -> str:
     moment = now or _now()
     stamp = time.time() if now_ts is None else now_ts
     status = check_access()
     if status == "denied":
-        return DENIED
+        return _note(moment, DENIED)
     if status != "allowed":
-        return UNAVAILABLE if status == "unavailable" else DENIED
+        return _note(moment, UNAVAILABLE if status == "unavailable" else DENIED)
     try:
         raws = _raw()
     except Exception as exc:
         log.error("notification read failed: %s", exc)
-        return UNAVAILABLE
+        return _note(moment, UNAVAILABLE)
     with _lock:
         items = _fresh(_read_all(), moment)
         seen = {i["key"] for i in items}
@@ -299,7 +305,7 @@ def poll(now: datetime | None = None, now_ts: float | None = None) -> str:
     for entry in fresh:
         if entry["kind"] == "dm":
             _announce(entry, stamp)
-    return f"ok:{len(fresh)}"
+    return _note(moment, f"ok:{len(fresh)}", len(raws), len(fresh))
 
 
 def _old(entry: dict, now: datetime) -> bool:

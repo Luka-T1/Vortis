@@ -11,6 +11,8 @@ import re
 from contextlib import contextmanager
 from typing import Any, Iterable, Optional
 
+from core.inventor import axes
+
 PART_DOCUMENT = 12290
 JOIN, CUT, INTERSECT, NEW_BODY = 20481, 20482, 20483, 20485
 POSITIVE, NEGATIVE, SYMMETRIC = 20993, 20994, 20995
@@ -827,17 +829,6 @@ def _rotate(v, k, angle):
     return tuple(v[i] * c + x[i] * s + k[i] * d * (1 - c) for i in range(3))
 
 
-VIEWS = {
-    "iso": ((1, -1, 1), (0, 0, 1)),
-    "front": ((0, -1, 0), (0, 0, 1)),
-    "back": ((0, 1, 0), (0, 0, 1)),
-    "top": ((0, 0, 1), (0, 1, 0)),
-    "bottom": ((0, 0, -1), (0, 1, 0)),
-    "right": ((1, 0, 0), (0, 0, 1)),
-    "left": ((-1, 0, 0), (0, 0, 1)),
-}
-
-
 def _cam(app):
     view = app.ActiveView
     if view is None:
@@ -854,9 +845,11 @@ def set_view(app, name: str) -> str:
     if name == "fit":
         view.Fit()
         return "whole model in view"
-    if name not in VIEWS:
+    axes.configure(app)
+    views = axes.views()
+    if name not in views:
         raise ModelError(f"view '{name}' does not exist")
-    direction, up = VIEWS[name]
+    direction, up = views[name]
     target = _p(cam.Target)
     dist = math.dist(_p(cam.Eye), target) or 50.0
     d = _norm(direction)

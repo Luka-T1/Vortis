@@ -21,11 +21,10 @@ def _args() -> tuple[str, bool]:
 
 
 def _log_to_file() -> None:
-    if sys.stdout is None or sys.stderr is None or not sys.stdout.isatty():
-        log_dir = Path.home() / ".vortis" / "logs"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        stream = open(log_dir / "vortis.log", "a", encoding="utf-8", buffering=1)
-        sys.stdout = sys.stderr = stream
+    from core import runlog
+
+    detached = sys.stdout is None or sys.stderr is None or not sys.stdout.isatty()
+    runlog.start(ROOT, redirect=detached)
 
 
 def _prewarm() -> None:

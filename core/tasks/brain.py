@@ -89,7 +89,7 @@ def to_openai(turns: list, system: str) -> list:
     return msgs
 
 
-def _ask_gemini(model: str, system: str, turns: list, decls) -> dict:
+def _ask_gemini(model: str, system: str, turns: list, decls, timeout_ms: int = 40_000) -> dict:
     from google.genai import types
 
     from core import gemini, latency
@@ -98,7 +98,7 @@ def _ask_gemini(model: str, system: str, turns: list, decls) -> dict:
            "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True)}
     if decls:
         cfg["tools"] = [{"function_declarations": decls}]
-    client = gemini.client(timeout_ms=40_000)
+    client = gemini.client(timeout_ms=timeout_ms)
     started = time.monotonic()
     try:
         try:
@@ -145,6 +145,10 @@ def _ask_provider(model: str, system: str, turns: list, decls) -> dict:
                       for i, c in enumerate(calls or [])]}
 
 
+WALK_BUDGET_S = 45.0
+SLOW_RUNG_S = 8.0
+
+
 def ask(system: str, turns: list, decls: list | None, providers: bool = True, alone: bool = True) -> dict:
     """One model turn: {"text": str, "calls": [...]}. Raises NoModel."""
     from contextlib import nullcontext
@@ -164,12 +168,19 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
         raise NoModel("no Gemini key and no provider configured", transient=False)
 
     errors, transient = [], False
+    began = time.monotonic()
+    slow = False
     for model in rungs:
+        left = WALK_BUDGET_S - (time.monotonic() - began)
+        if slow and left <= 1.0 and not model.startswith(gemini.PROVIDER_PREFIX):
+            errors.append(f"{model}: skipped, the walk spent its budget")
+            continue
+        timeout_ms = int(min(SLOW_RUNG_S, left) * 1000) if slow else 40_000
         try:
             if model.startswith(gemini.PROVIDER_PREFIX):
                 return _ask_provider(model, system, turns, decls)
             with models.TRACKER.run("gemini", model, "task") if alone else nullcontext():
-                return _ask_gemini(model, system, turns, decls)
+                return _ask_gemini(model, system, turns, decls, timeout_ms)
         except Exception as e:
             msg = str(e)
             errors.append(f"{model}: {msg[:120]}")
@@ -181,8 +192,10 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
             elif gemini.is_unavailable_error(msg):
                 gemini._cool(model, gemini._UNAVAILABLE_SECONDS)
                 transient = True
+                slow = True
             elif _is_network(msg):
                 transient = True
+                slow = True
             print(f"[Tasks] {model} failed: {msg[:160]}")
     if alone:
         try:

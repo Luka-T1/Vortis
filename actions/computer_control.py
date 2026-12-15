@@ -175,6 +175,10 @@ def _user_profile() -> dict:
         pass
     return {}
 
+HANDS = {"type", "smart_type", "paste", "hotkey", "press", "clear_field", "click", "left_click", "double_click",
+         "right_click", "drag", "screen_click"}
+
+
 def _type(text: str, interval: float = 0.03) -> str:
     _require_pyautogui()
     time.sleep(0.3)
@@ -561,13 +565,20 @@ def computer_control(
     if not action:
         return "No action specified for computer_control."
 
+    if action in HANDS:
+        from core import send_guard
+
+        blocked = send_guard.hands_reason()
+        if blocked:
+            return blocked
+
     if player:
         # Terminal, not the HUD: the activity log is for the conversation and
         # for problems, not a receipt for every keystroke. See
         # core/outcome.is_problem().
         print(f"[ComputerControl] {action}")
 
-    print(f"[ComputerControl] ▶ {action}  {params}")
+    print(f"[ComputerControl] ▶ {action}")
 
     try:
 

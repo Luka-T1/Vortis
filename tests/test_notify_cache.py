@@ -165,3 +165,31 @@ def test_social_and_gmail_toasts_are_classified(app_id, name, title, body, app, 
 
 def test_unrelated_browser_toast_is_ignored():
     assert nc._entry(raw(app_id="Chrome", name="Google Chrome", title="Build", body="done\nexample.org")) is None
+
+
+def test_last_poll_records_seen_and_kept(monkeypatch):
+    feed(monkeypatch, [raw("Slack", "Slack"), raw(nid="2")])
+    assert nc.poll(NOW, 0) == "ok:1"
+    assert nc.LAST["seen"] == 2 and nc.LAST["kept"] == 1 and nc.LAST["result"] == "ok:1"
+
+
+def test_denied_poll_is_recorded(monkeypatch):
+    monkeypatch.setattr(nc, "_access", lambda: "denied")
+    nc.poll(NOW, 0)
+    assert nc.LAST["result"] == nc.DENIED
+
+
+def test_watch_tick_logs_poll_errors(monkeypatch, caplog):
+    from core import localwatch
+
+    def boom():
+        raise RuntimeError("poll exploded")
+
+    monkeypatch.setattr(nc, "poll", boom)
+    monkeypatch.setattr(localwatch.agenda, "tick", lambda: 0)
+    from core import social_queue
+
+    monkeypatch.setattr(social_queue, "tick", lambda: False)
+    with caplog.at_level("ERROR"):
+        localwatch._tick(lambda text, speak: None)
+    assert "poll exploded" in caplog.text

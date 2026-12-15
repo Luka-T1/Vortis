@@ -274,7 +274,7 @@ def _flush_pending() -> int:
 def send_to_duet(type: str, title: str, body: str, priority: str = "normal",
                  deadline=None, reply_to: str | None = None,
                  extra: dict | None = None, now: datetime | None = None) -> str:
-    if type not in TYPES:
+    if type not in TYPES | {"bug_report"}:
         raise ValueError(f"unknown type: {type}")
     if priority not in PRIORITIES:
         raise ValueError(f"unknown priority: {priority}")
@@ -879,7 +879,7 @@ def handle_social(meta: dict, body: str = "") -> dict:
             "title": title, "body": "", "priority": "low", "speak": ""}
 
 
-AGENDA_KEYS = ("events", "todoist_due")
+AGENDA_KEYS = ("events", "todoist_due", "days")
 FENCE = re.compile(r"```(?:ya?ml|json)?\s*\n(.*?)```", re.S)
 
 
@@ -906,9 +906,11 @@ def agenda_meta(meta: dict, body: str = "") -> dict:
 def handle_agenda(meta: dict, body: str = "") -> dict:
     from core import agenda
 
-    entry = agenda.store(agenda_meta(meta, body))
+    entries = agenda.store_days(agenda_meta(meta, body))
+    entry = entries[0]
+    extra = f" Dana u fajlu: {len(entries)}." if len(entries) > 1 else ""
     return {"type": "agenda", "id": meta.get("id") if isinstance(meta.get("id"), str) else "",
-            "title": f"Dnevni plan {entry['date']}", "body": agenda.card_text(entry),
+            "title": f"Dnevni plan {entry['date']}", "body": agenda.card_text(entry) + extra,
             "priority": "low", "speak": ""}
 
 
@@ -984,6 +986,12 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
         log_event("received", f"{kind} {meta.get('id', path.stem)}")
         if notify:
             _call_notify(notify, priority, tldr(meta, body), result_info(meta, body, priority))
+    try:
+        from core import duet_status
+
+        duet_status.record(meta, path)
+    except Exception as e:
+        _log(f"last answer not recorded: {e!r}")
     _move_to_done(path, done)
     _bad_files.discard(path.name)
     return True

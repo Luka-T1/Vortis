@@ -221,3 +221,61 @@ def test_front_matter_items_win_over_body():
 def test_unreadable_body_keeps_meta():
     merged = duet.agenda_meta({"date": "2026-12-14"}, "```yaml\n: : [\n```")
     assert merged == {"date": "2026-12-14"}
+
+
+KOLOKVIJUMI = [
+    {"title": "Kolokvijum: Prevodioci", "start": "2026-12-17T19:15:00+01:00", "end": "2026-12-17T21:15:00+01:00"},
+    {"title": "Kolokvijum: Baze podataka", "start": "2026-12-18T07:00:00+01:00", "end": "2026-12-18T09:00:00+01:00"},
+]
+
+
+def clock(day, h, m=0):
+    return datetime(2026, 12, day, h, m, tzinfo=timezone(timedelta(hours=1)))
+
+
+def test_add_events_groups_days_and_fires_60_and_15(store):
+    agenda.add_events(KOLOKVIJUMI, today=date(2026, 12, 15))
+    assert agenda.load("2026-12-17")["events"][0]["title"] == "Kolokvijum: Prevodioci"
+    assert agenda.load("2026-12-18")["events"][0]["start"].startswith("2026-12-18T07:00")
+    assert agenda.tick(clock(17, 18, 14)) == 0
+    assert agenda.tick(clock(17, 18, 15)) == 1
+    assert agenda.tick(clock(17, 18, 16)) == 0
+    assert agenda.tick(clock(17, 19, 0)) == 1
+    assert agenda.tick(clock(17, 19, 1)) == 0
+    assert "za sat vremena" in store[0][0] and "za 15 minuta" in store[1][0]
+
+
+def test_early_event_reminds_on_its_own_morning(store):
+    agenda.add_events(KOLOKVIJUMI, today=date(2026, 12, 15))
+    assert agenda.tick(clock(18, 6, 0)) == 1
+    assert agenda.tick(clock(18, 6, 45)) == 1
+    assert "Baze podataka" in store[0][0]
+
+
+def test_calendar_events_survive_duet_refresh_without_duplicates(store):
+    agenda.add_events(KOLOKVIJUMI, today=date(2026, 12, 15))
+    agenda.store({"date": "2026-12-17", "events": [], "todoist_due": []}, date(2026, 12, 15))
+    assert len(agenda.load("2026-12-17")["events"]) == 1
+    agenda.store({"date": "2026-12-17", "events": [KOLOKVIJUMI[0]], "todoist_due": []}, date(2026, 12, 15))
+    assert len(agenda.load("2026-12-17")["events"]) == 1
+    agenda.add_events(KOLOKVIJUMI, today=date(2026, 12, 15))
+    assert len(agenda.load("2026-12-17")["events"]) == 1
+    assert len(agenda.load("2026-12-18")["events"]) == 1
+
+
+def test_one_file_can_carry_several_days():
+    entries = agenda.store_days({"days": [
+        {"date": "2026-12-17", "events": [KOLOKVIJUMI[0]], "todoist_due": []},
+        {"date": "2026-12-18", "events": [KOLOKVIJUMI[1]], "todoist_due": []}]}, date(2026, 12, 15))
+    assert [e["date"] for e in entries] == ["2026-12-17", "2026-12-18"]
+
+
+def test_overdue_todoist_twice_a_day(store):
+    agenda.store({"date": "2026-12-15", "events": [], "todoist_due": [
+        {"title": "Engleski", "due": "2026-12-14", "overdue": True}]}, date(2026, 12, 15))
+    assert agenda.tick(clock(15, 7, 0)) == 0
+    assert agenda.tick(clock(15, 9, 0)) == 1
+    assert agenda.tick(clock(15, 9, 30)) == 0
+    assert agenda.tick(clock(15, 15, 0)) == 1
+    assert agenda.tick(clock(15, 16, 0)) == 0
+    assert all("kasni" in t for t, _ in store)

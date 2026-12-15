@@ -86,6 +86,8 @@ class Bridge(QObject):
     def push(self, force: bool = False) -> None:
         if not self.loaded:
             return
+        if not force and STATE.version() == getattr(self, "_seen", -1) and STATE.get("level", 0) <= 0.02:
+            return
         version, body = STATE.snapshot()
         if force or version != getattr(self, "_seen", -1) or STATE.get("level", 0) > 0.02:
             self._seen = version
@@ -377,7 +379,7 @@ class Feeder:
 
         host = tv.target()
         hands = STATE.get("hands") or {}
-        return devices.rows(
+        rows = devices.rows(
             tv_host=host, tv_online=self._tv.poll(host),
             viewers=_MIRROR.viewers if _MIRROR else 0,
             phone_token=bool(phone_link.read_config().get("TELEGRAM_BOT_TOKEN")),
@@ -387,6 +389,17 @@ class Feeder:
             gestures_on=cfg.get("gestures", True) is not False,
             hands_seen=bool(hands.get("count")),
         )
+        return rows + [self.duet_row()]
+
+    @staticmethod
+    def duet_row() -> list:
+        from core import duet_status
+
+        try:
+            text, ok, note = duet_status.line()
+        except Exception:
+            text, ok, note = "Duet: stanje nepoznato", False, "status nije pročitan"
+        return [text, "OK" if ok else "KASNI", ok, note]
 
     def errors(self) -> None:
         from core.errlog import ERRORS

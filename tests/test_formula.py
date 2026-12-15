@@ -384,3 +384,22 @@ def test_fist_turns_the_formula_view_only_while_it_is_open(monkeypatch):
     assert lab.state(sid)["view"][2] > 0.3
     lab.close()
     assert not r.holds_model()
+
+
+def test_compare_missing_setup_answers_in_serbian_and_offers_saved(tmp_path):
+    d = Desk(lambda x: None, tmp_path)
+    said = d.command("uporedi setup A i B")
+    assert said.startswith("Ne može: ne postoji setup 'a'")
+    assert "nema sačuvanih setupova" in said and "there is no" not in said
+    d.command("sačuvaj setup kao Šasija")
+    d.command("sačuvaj setup kao B")
+    said = d.command("uporedi setup A i B")
+    assert "sačuvani setupovi: b, sasija" in said and "default" in said
+
+
+@pytest.mark.parametrize("text", ["Uporedi SETUP Šasija i B", "poredi setupe sasija sa b", "UPOREDI setup šasija i b"])
+def test_compare_is_case_and_diacritic_insensitive(tmp_path, text):
+    d = Desk(lambda x: None, tmp_path)
+    d.command("sačuvaj setup kao Šasija")
+    d.command("sačuvaj setup kao B")
+    assert d.command(text).startswith(("Setupovi su praktično jednaki", "Brži je"))

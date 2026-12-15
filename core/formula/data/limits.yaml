@@ -1,0 +1,99 @@
+heavy_steering:
+  name: Najveća sila ruke na volanu u krivini
+  unit: N
+  max: 100
+  source: iskustvena vrednost, proveriti
+kickback:
+  name: Najveća sila ruke pri udaru u ivičnjak (kickback)
+  unit: N
+  max: 50
+  source: iskustvena vrednost, proveriti
+bump_steer:
+  name: Najveći bump steer
+  unit: deg/mm
+  max: 0.006
+  source: iskustvena vrednost, proveriti
+scrub:
+  name: Najveći scrub radius
+  unit: mm
+  max: 35
+  source: iskustvena vrednost, proveriti
+balance:
+  name: Najveća razlika iskorišćenja prianjanja napred i pozadi na granici
+  unit: ""
+  max: 0.06
+  source: iskustvena vrednost, proveriti
+roll_center_height:
+  name: Visina centra valjanja
+  unit: mm
+  min: -20
+  max: 60
+  source: iskustvena vrednost, proveriti
+roll_center_migration:
+  name: Najveće pomeranje centra valjanja pri valjanju
+  unit: mm
+  max: 20
+  source: iskustvena vrednost, proveriti
+transfer_share_error:
+  name: Najveće odstupanje udela prenosa napred od cilja
+  unit: ""
+  max: 0.07
+  source: iskustvena vrednost, proveriti
+ackermann_loss:
+  name: Najveći gubitak bočne sile napred zbog Ackermanna
+  unit: "%"
+  max: 0.5
+  source: iskustvena vrednost, proveriti
+ride_frequency:
+  name: Frekvencija ovešenja (ride frequency)
+  unit: Hz
+  min: 2.0
+  max: 4.0
+  source: iskustvena vrednost, proveriti
+ride_frequency_ratio:
+  name: Odnos frekvencije pozadi i napred
+  unit: ""
+  min: 1.0
+  max: 1.3
+  source: iskustvena vrednost, proveriti
+damping_ratio:
+  name: Odnos prigušenja (zeta)
+  unit: ""
+  min: 0.5
+  max: 0.8
+  source: iskustvena vrednost, proveriti
+roll_gradient:
+  name: Gradijent valjanja
+  unit: deg/g
+  min: 0.5
+  max: 1.5
+  source: iskustvena vrednost, proveriti
+roll_stiffness_front_share:
+  name: Udeo prednje osovine u krutosti valjanja
+  unit: ""
+  min: 0.45
+  max: 0.65
+  source: iskustvena vrednost, proveriti
+rack_use:
+  name: Najveći deo hoda letve potreban za zadati poluprečnik
+  unit: ""
+  max: 0.9
+  source: iskustvena vrednost, proveriti
+caster:
+  name: Caster napred
+  unit: deg
+  min: 3
+  max: 7
+  source: iskustvena vrednost, proveriti
+camber_static:
+  name: Statički camber
+  unit: deg
+  min: -4
+  max: 0
+  source: iskustvena vrednost, proveriti
+toe_static:
+  name: Statički trap
+  unit: deg
+  min: -0.5
+  max: 0.5
+  source: iskustvena vrednost, proveriti
