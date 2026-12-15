@@ -151,7 +151,12 @@ def _notify(event: str, task: dict | None, text: str) -> None:
                 + outcome.untrusted("task-result", (task.get("result") or "")[:3000]))
         lifecycle.settle(job, reg)
     elif event == "failed":
-        _call("write_log", f"ERR: Background task failed — {title}: {(task.get('error') or '')[:160]}")
+        from core.basics import plain
+
+        error = task.get("error") or "unknown reason"
+        why = plain.reason(error) if plain.is_raw(error) else error[:200]
+        print(f"[Tasks] {title} failed: {error[:400]}")
+        _call("write_log", f"ERR: Background task failed — {title}: {why[:160]}")
         reg.start(job)
         if not reg.fail(job, task.get("error") or "unknown reason"):
             return
@@ -160,7 +165,7 @@ def _notify(event: str, task: dict | None, text: str) -> None:
             return
         lifecycle.outbox().push(job,
             f"[BACKGROUND TASK FAILED] The background task '{title[:120]}' could not finish: "
-            f"{(task.get('error') or 'unknown reason')[:200]}. Tell the user in one short "
+            f"{why}. Tell the user in one short "
             f"sentence, in their language. Do not call any tool for this.")
     elif event == "waiting":
         _call("write_log", f"SYS: Background task waiting for a model (quota) — {title}")

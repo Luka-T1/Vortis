@@ -288,7 +288,12 @@ class JarvisUI:
         self._win._state_sig.emit(state)
 
     def write_log(self, text: str):
-        self._win._log_sig.emit(text)
+        from core.basics import plain
+
+        shown = plain.log_line(text)
+        if shown != text:
+            print(f"[UI] {str(text)[:600]}")
+        self._win._log_sig.emit(shown)
 
     def wait_for_api_key(self):
         while not self._win._ready:
