@@ -51,6 +51,8 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import AsyncIterator, Optional
 
+from core import latency
+
 from . import audio
 from .base import DEFAULT_CAPS, Field
 
@@ -368,15 +370,21 @@ class PiperTTS:
         Sentence by sentence so speech starts before the whole answer has been
         synthesised — at fifteen times real time the difference is small, but it
         is free, and it is what makes an interrupt land quickly."""
+        started = time.monotonic()
         chosen = voice or self._pick(language)
         if not chosen:
             raise RuntimeError("no Piper voice is chosen")
         model = await asyncio.to_thread(self._load, chosen)
+        latency.record("tts_load", "piper", started)
+        first = True
         self.last_voice = chosen
         rate = int(getattr(model.config, "sample_rate", 22050))
 
         for sentence in _split(text):
             pcm = await asyncio.to_thread(self._synth, model, sentence)
+            if first:
+                first = False
+                latency.record("tts_first", f"piper {len(sentence)} chars", started)
             for piece in audio.chunk(audio.resample(pcm, rate,
                                                     audio.SPEAKER_RATE)):
                 yield piece
