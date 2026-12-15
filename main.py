@@ -669,6 +669,10 @@ class JarvisLive:
 
         self._basics = Basics(self._show_local_answer, self._say_exactly, self._send_command, self._act_locally)
         self._voice_turn = VoiceTurn(self._basics)
+        from core import report_reader as _rr
+
+        self._reports = _rr.Reader(self._report_say, self.interrupt, self._report_can_speak, self._report_gate, _rr.at_computer)
+        _rr.install(self._reports)
         # Deadline for "we sent a turn and the server has said nothing since".
         # None means nothing is outstanding. Armed by the send sites, cleared by
         # the first frame of ANY response, watched by _watch_stall().
@@ -1519,6 +1523,14 @@ class JarvisLive:
                     "screen. Ask the user now, in Serbian (ekavian), exactly this "
                     f"question and wait for his answer: {info['speak']}")
             return
+        if info and info.get("type") == "pregled":
+            self._duet_card(info.get("title") or "Pregled", info.get("body") or "")
+            try:
+                self._reports.offer(info.get("meta") or {}, info.get("body") or "")
+                self._reports.tick(force=True)
+            except Exception as e:
+                print(f"[Report] offer failed: {e}")
+            return
         if not info or info.get("type") != "result":
             return
         title, body = info.get("title") or "Duet", info.get("body") or ""
@@ -1582,6 +1594,25 @@ class JarvisLive:
         if self._tool_job is not None:
             return False
         return time.monotonic() - self._last_user_speech > 2.0
+
+    def _report_can_speak(self) -> bool:
+        from core.basics import speech
+
+        return bool(self._loop and self.session) or speech.available()
+
+    def _report_gate(self) -> bool:
+        from core import inputlock, session_rules as _sr
+
+        if _sr.quiet() or getattr(self.ui, "muted", False) or inputlock.held():
+            return False
+        return not (self._wake_enabled and not self._awake)
+
+    def _report_say(self, text: str, prompt: str) -> bool:
+        from core.basics import speech
+
+        if self._loop and self.session:
+            return self.deliver_say(prompt, timeout=30.0)
+        return bool(speech.available() and speech.play_direct(text))
 
     def deliver_say(self, text: str, timeout: float = 25.0) -> bool:
         loop = getattr(self, "_loop", None)
@@ -1822,6 +1853,10 @@ class JarvisLive:
     def _act_locally(self, name: str, args: dict) -> str:
         from core import dryrun
 
+        from core import report_reader
+
+        if report_reader.blocking():
+            return report_reader.BLOCK_NOTE
         if dryrun.blocks(name, args):
             return dryrun.NOTE
         if name == "basic_test":
@@ -1835,6 +1870,10 @@ class JarvisLive:
                 self._basics.clear()
             else:
                 self._basics.tick()
+            try:
+                self._reports.tick()
+            except Exception as e:
+                print(f"[Report] tick: {e}")
 
     def _tail_active(self) -> bool:
         """True while the speakers may still be finishing our last sentence."""
