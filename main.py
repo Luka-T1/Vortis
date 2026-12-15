@@ -3987,6 +3987,13 @@ def main():
     threading.Thread(target=runner, daemon=True).start()
     ui.root.mainloop()
 
+    # The camera thread must not reach for a window that Qt is taking apart.
+    try:
+        from gui import web_hud
+        web_hud.BACKDROP.emit = None
+    except Exception:
+        pass
+
     # The window is closed: write the session summary, stop the engines, go.
     jarvis = holder.get("jarvis")
     if jarvis is not None:
