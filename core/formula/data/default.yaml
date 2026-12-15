@@ -1,0 +1,84 @@
+name: FS default
+units: mm, deg, N, kg
+front:
+  lca_front: [130, 230, 110]
+  lca_rear: [-130, 230, 110]
+  lbj: [8, 570, 118]
+  uca_front: [110, 260, 262]
+  uca_rear: [-130, 260, 262]
+  ubj: [-6, 550, 286]
+  tie_in: [62, 235, 134]
+  tie_out: [66, 583, 146]
+  wheel_center: [0, 600, 203]
+  rod_out: [0, 530, 130]
+  rod_on: lca
+  rocker_pivot: [0, 250, 480]
+  rocker_axis: [1, 0, 0]
+  rod_in: [0, 305, 500]
+  spring_in: [0, 240, 545]
+  spring_ch: [0, 50, 530]
+  static_camber: -1.5
+  static_toe: 0.0
+rear:
+  lca_front: [160, 220, 112]
+  lca_rear: [-120, 220, 112]
+  lbj: [0, 560, 120]
+  uca_front: [140, 250, 250]
+  uca_rear: [-120, 250, 250]
+  ubj: [-4, 545, 282]
+  tie_in: [-95, 222, 124]
+  tie_out: [-95, 560, 134]
+  wheel_center: [0, 585, 203]
+  rod_out: [0, 520, 132]
+  rod_on: lca
+  rocker_pivot: [0, 240, 440]
+  rocker_axis: [1, 0, 0]
+  rod_in: [0, 295, 460]
+  spring_in: [0, 230, 505]
+  spring_ch: [0, 45, 490]
+  static_camber: -1.2
+  static_toe: 0.1
+steering:
+  rack_per_rev: 85
+  rack_travel: 32
+  wheel_radius: 125
+  ackermann: null
+  column_friction: 0.4
+vehicle:
+  mass: 285
+  front_weight: 0.48
+  cg_height: 285
+  wheelbase: 1550
+  yaw_inertia: 115
+  wheel_radius: 203
+  spring_front: 40
+  spring_rear: 44
+  arb_front: 200
+  arb_rear: 220
+  tire_stiffness: 110
+  cl_a: 2.6
+  cd_a: 1.25
+  aero_front: 0.47
+  power_kw: 60
+  drive: rear
+  brake_bias: 0.6
+  efficiency: 0.9
+tire:
+  fz0: 700
+  mu_y: 1.55
+  mu_x: 1.5
+  load_sens_y: 0.12
+  load_sens_x: 0.10
+  c_y: 1.35
+  e_y: -0.4
+  k_y1: 34
+  k_y2: 1.9
+  c_x: 1.55
+  e_x: 0.1
+  k_x: 38
+  camber_opt: 1.5
+  camber_loss: 0.0035
+  camber_shift: 0.06
+  trail0: 16
+  trail_b: 9.0
+  trail_c: 1.2

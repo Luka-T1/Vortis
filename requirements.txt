@@ -54,6 +54,7 @@ mss>=9,<11
 psutil>=5.9,<8
 send2trash                   # file_controller — recoverable deletes
 python-pptx                  # file_processor — presentation reading
+scipy>=1.11,<2               # core/formula — suspension and lap simulation
 pyyaml>=6,<7                  # duet_bridge — front matter of the shared duet files
 
 # ── Remote dashboard (control from your phone) ────────────────────────────────

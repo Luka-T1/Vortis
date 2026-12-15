@@ -1060,6 +1060,10 @@ class JarvisLive:
                 on_status=self.ui.gesture_status, on_drag=self.ui.gesture_drag)
             self._gestures.router.hud = self._gesture_frame
             self._gestures.router.inventor = self._gesture_inventor
+            from core import lab
+
+            self._gestures.router.model = lab.hand
+            self._gestures.router.model_open = lab.viewing
             self._gestures.start()
         except Exception as e:
             print(f"[Gestures] unavailable: {e}")
