@@ -836,7 +836,7 @@ def call(contents, tier: str = FAST, config=None,
                 key_refused = True
                 print(f"[Gemini] the API key was refused — {msg[:120]}")
             elif is_quota_error(msg):
-                _cool(model, quota_rest(err))
+                _cool(model, quota_rest(msg))
                 print(f"[Gemini] {model}: out of quota — skipping it for "
                       f"{_COOLDOWN_SECONDS // 60} minutes")
             elif is_gone_error(msg):

@@ -92,3 +92,22 @@ def test_a_failed_task_is_told_in_plain_words():
     job.error = "gemini-3.8-flash: 504 DEADLINE_EXCEEDED. Deadline expired"
     note = lifecycle._failed_note(job)
     assert "504" not in note and "DEADLINE" not in note and "gemini" not in note
+
+
+def test_a_quota_error_in_a_direct_call_moves_on_to_the_next_model(monkeypatch):
+    from types import SimpleNamespace
+
+    asked, rested = [], []
+
+    def generate_content(model, **kw):
+        asked.append(model)
+        if len(asked) == 1:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED retry in 700s")
+        return SimpleNamespace(text="dobro")
+
+    monkeypatch.setattr(gemini, "_LADDERS", {"t": ("m1", "m2"), gemini.SMART: ("m1", "m2")})
+    monkeypatch.setattr(gemini, "usable_rungs", list)
+    monkeypatch.setattr(gemini, "_cool", lambda model, seconds=0: rested.append((model, seconds)))
+    monkeypatch.setattr(gemini, "client", lambda **k: SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+    reply = gemini.call("x", tier="t")
+    assert asked == ["m1", "m2"] and reply.text == "dobro" and rested == [("m1", 700.0)]
