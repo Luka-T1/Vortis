@@ -72,6 +72,7 @@ from memory.memory_manager import (
 # Only tools that are tied to live-session state stay inline in this file
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
+from core import file_mic
 from core.noise_gate import NoiseGate
 from core import inputlock, outcome
 from core import habits
@@ -2681,6 +2682,13 @@ class JarvisLive:
                         last = e
                         time.sleep(0.5 * (_try + 1))
                 raise last
+
+            fake = file_mic.folder()
+            if fake is not None:
+                print("[JARVIS] test microphone: files instead of the real one")
+                with file_mic.FileMic(fake, callback, SEND_SAMPLE_RATE, CHUNK_SIZE):
+                    while True:
+                        await asyncio.sleep(0.1)
 
             # Which microphone. resolve() returns None for "system default" and
             # for a saved device that is no longer present — so a headset
