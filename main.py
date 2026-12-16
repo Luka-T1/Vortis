@@ -72,7 +72,7 @@ from memory.memory_manager import (
 # Only tools that are tied to live-session state stay inline in this file
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
-from core import file_mic
+from core import file_mic, shutdown_guard
 from core.noise_gate import NoiseGate
 from core import inputlock, outcome
 from core import habits
@@ -2046,7 +2046,9 @@ class JarvisLive:
 
     def set_speaking(self, value: bool):
         with self._speaking_lock:
-            self._is_speaking = value
+            changed, self._is_speaking = self._is_speaking != value, value
+        if changed and file_mic.folder():
+            print(f"[Test] {'speaking' if value else 'quiet'}")
         if value:
             self._tail_until = 0.0
         else:
@@ -2584,6 +2586,11 @@ class JarvisLive:
                 else:
                     result = "Specify action (add/remove/list) and a topic."
 
+            elif (name == "computer_settings" and str(args.get("action") or "").strip().lower().replace(" ", "_")
+                  in shutdown_guard.TYPING and not self._heard.asked_to_type()):
+                print("[JARVIS] typing refused: the user did not ask to type")
+                result = "Not done: the user did not ask to type anything. Answer their question in words."
+
             elif name == "shutdown_jarvis" and not self._heard.asked_to_quit():
                 print("[JARVIS] shutdown_jarvis refused: the user did not ask to shut down")
                 result = "Not done: the user did not ask to shut down. Keep running."
@@ -3062,6 +3069,8 @@ class JarvisLive:
                             if full_in:
                                 self._last_out_logged = ""   # new exchange
                                 self.ui.write_log(f"You: {full_in}")
+                                if file_mic.folder():
+                                    print(f"[Test] heard: {full_in}")
                                 self._session_log.append(f"User: {full_in}")
                                 _recall_add("user", full_in)
                                 from core import session_rules as _sr
@@ -3099,6 +3108,8 @@ class JarvisLive:
                             if full_out:
                                 self._last_out_logged = full_out
                                 self.ui.write_log(f"{self._asst_name}: {full_out}")
+                                if file_mic.folder():
+                                    print(f"[Test] said: {full_out}")
                                 self._session_log.append(f"{self._asst_name}: {full_out}")
                                 _recall_add("assistant", full_out)
                                 if self._dashboard:
