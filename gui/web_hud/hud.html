@@ -186,7 +186,10 @@ window.addEventListener('message',e=>{const m=e.data;if(!m||m.vortis!=='formula'
 docBody.addEventListener('click',e=>{const r=e.target.closest('button[data-rc]');if(r){e.preventDefault();send({type:'repo',op:r.dataset.rc,id:r.dataset.id||'',token:r.dataset.token||''});return;}const q=e.target.closest('button[data-sq]');if(q){e.preventDefault();send({type:'social',op:q.dataset.sq,id:q.dataset.id||'',token:q.dataset.token||''});return;}const a=e.target.closest('a');if(a){e.preventDefault();send({type:'open',url:a.href});}});
 
 const panelSig={};
-function apply(s){if(!s)return;kick(1500);for(const k in s){if(PANEL_KEYS.has(k)){const j=JSON.stringify(s[k]);if(j!==panelSig[k]){panelSig[k]=j;panelsDirty=true;}}}if(s.hands&&s.hands.mode!==panelSig.mode){panelSig.mode=s.hands.mode;panelsDirty=true;}Object.assign(S,s);
+// Readings that only change a number or a label. They get a short redraw; everything else (status, speech, menu, card) a full animation.
+const QUIET_KEYS=new Set(['signal','metrics','sensors','log','errors','devices','models','tasks','plugins','inbox','clock','weather','level']),keySig={};
+function wakeFor(s){let ms=-1;for(const k in s){const j=JSON.stringify(s[k]);if(j===keySig[k])continue;keySig[k]=j;ms=Math.max(ms,QUIET_KEYS.has(k)?200:1500);}return ms;}
+function apply(s){if(!s)return;const ms=wakeFor(s);if(ms>0)kick(ms);for(const k in s){if(PANEL_KEYS.has(k)){const j=JSON.stringify(s[k]);if(j!==panelSig[k]){panelSig[k]=j;panelsDirty=true;}}}if(s.hands&&s.hands.mode!==panelSig.mode){panelSig.mode=s.hands.mode;panelsDirty=true;}Object.assign(S,s);
  if('camera_backdrop' in s&&CAM_OK)camSet(!!s.camera_backdrop);
  if(S.toast&&S.toast.id!==lastToast){lastToast=S.toast.id;toast(S.toast.text);}
  showDoc(S.doc);
