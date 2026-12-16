@@ -36,6 +36,8 @@ def test_points_reach_the_setup_and_can_be_undone(tmp_path):
     d = Desk(home=tmp_path)
     before = list(d.setup["front"]["lbj"])
     assert "Uvezeno tačaka: 30" in d.command("uvezi tačke iz Inventora")
+    assert d.setup["front"]["lbj"] == before
+    d.command("primeni predlog")
     assert d.setup["front"]["lbj"][0] == before[0] + 3
     d.command("vrati")
     assert d.setup["front"]["lbj"] == before

@@ -82,6 +82,8 @@ def parse(text: str) -> dict:
         return {"op": "import", "what": "tire" if re.search(r"\bgum|\bttc\b", s) else "points"}
     if re.search(r"\bobjasni mi\b", s):
         return {"op": "explain"}
+    if re.search(r"\b(?:popis|lista|spisak) delova\b|\bbom\b|\bsastavnic", s):
+        return {"op": "parts", "export": bool(re.search(r"\bizvez|\bizvoz", s))}
     if re.search(r"\b(izvezi|eksportuj|exportuj)\b", s):
         return {"op": "export", "sheet": bool(re.search(r"setup sheet|setap sheet|\bsheet\b", s))}
     if re.search(r"setup sheet|setap sheet", s):
