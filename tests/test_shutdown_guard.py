@@ -36,3 +36,10 @@ def test_typing_needs_a_request_to_type():
     h.add(" uku", 1.0)
     h.add("caj zdravo", 1.2)
     assert h.asked_to_type(2.0)
+
+
+def test_enter_counts_as_typing_and_other_keys_do_not():
+    from core.shutdown_guard import types
+
+    assert types({"action": "press_key", "value": "Enter"}) and types({"action": "type text"}) and types({"action": "enter"})
+    assert not types({"action": "press_key", "value": "space"}) and not types({"action": "volume_up"})

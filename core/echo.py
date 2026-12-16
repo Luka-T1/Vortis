@@ -122,6 +122,7 @@ class EchoGuard:
     """
 
     def __init__(self) -> None:
+        self._alphas: list[float] = []
         self._hist: list[tuple[float, np.ndarray, float]] = []   # (t, bands, level)
         self._gain = 0.6          # mic level per unit of output level; learned
         self._seen = 0            # how many echo blocks the estimate has seen
@@ -191,6 +192,17 @@ class EchoGuard:
         except Exception:
             pass          # never let bookkeeping disturb playback
 
+    def _note_alpha(self, alpha: float) -> None:
+        self._alphas.append(alpha)
+        if len(self._alphas) > _FLOOR_WINDOW:
+            del self._alphas[:-_FLOOR_WINDOW]
+
+    def _echo_cap(self) -> float:
+        """The strongest echo this room has shown, with the same headroom rule as the threshold."""
+        if len(self._alphas) < _WARMUP:
+            return float("inf")
+        return float(np.percentile(self._alphas, _HEAD_Q)) * _HEAD_MULT
+
     def is_user_speech(self, pcm, sr: int, level: float,
                        when: float | None = None) -> bool:
         """True if this microphone block is a different voice, not our echo."""
@@ -202,6 +214,7 @@ class EchoGuard:
                 # empty and the first person to speak gets mistaken for
                 # the calibration sample.
                 if self._hist and max(h[2] for h in self._hist) > 0.15:
+                    self._note_alpha(0.0)
                     self._residuals.append(0.0)
                     if len(self._residuals) > _FLOOR_WINDOW:
                         del self._residuals[:-_FLOOR_WINDOW]
@@ -223,7 +236,11 @@ class EchoGuard:
             # Find the recent output slice that best explains this block, and
             # subtract as much of it as fits. What is left over is whatever the
             # microphone heard that we did not play.
-            best_res, best_level = 1.0, 0.0
+            best_res, best_level, best_alpha = 1.0, 0.0, 0.0
+            # An echo can only be as loud as this room returns it. Without that
+            # limit some slice of our own speech always has the right shape to
+            # "explain" the user once it is scaled up enough.
+            cap = self._echo_cap()
             for ts, ref, ref_level in self._hist:
                 if ts > t or t - ts > _HISTORY_S:
                     continue
@@ -231,10 +248,10 @@ class EchoGuard:
                 if denom < 1e-12:
                     continue
                 alpha = max(0.0, float(np.dot(bands, ref)) / denom)
-                residual = np.maximum(bands - alpha * ref, 0.0)
+                residual = np.maximum(bands - min(alpha, cap) * ref, 0.0)
                 ratio = float(residual.sum()) / total
                 if ratio < best_res:
-                    best_res, best_level = ratio, ref_level
+                    best_res, best_level, best_alpha = ratio, ref_level, alpha
             self._last_sim = 1.0 - best_res
 
             # Nothing in the window explained it at all — that is not our sound.
@@ -263,11 +280,13 @@ class EchoGuard:
                 # us (volume, headphones unplugged), so characterise it again.
                 if self._run > _RELEARN_RUN:
                     self._residuals.clear()
+                    self._alphas.clear()
                     self._run = 0
                     return False
                 return True
 
             self._run = 0
+            self._note_alpha(best_alpha)
             self._residuals.append(best_res)
             if len(self._residuals) > _FLOOR_WINDOW:
                 del self._residuals[:-_FLOOR_WINDOW]

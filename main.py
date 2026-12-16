@@ -2586,8 +2586,7 @@ class JarvisLive:
                 else:
                     result = "Specify action (add/remove/list) and a topic."
 
-            elif (name == "computer_settings" and str(args.get("action") or "").strip().lower().replace(" ", "_")
-                  in shutdown_guard.TYPING and not self._heard.asked_to_type()):
+            elif name == "computer_settings" and shutdown_guard.types(args) and not self._heard.asked_to_type():
                 print("[JARVIS] typing refused: the user did not ask to type")
                 result = "Not done: the user did not ask to type anything. Answer their question in words."
 

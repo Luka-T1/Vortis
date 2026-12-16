@@ -16,12 +16,19 @@ _ASK = re.compile(
 
 
 _TYPE = re.compile(
-    r"\btyp(?:e|ing)\b|\bwrit(?:e|ing)\b|\benter\b|\bpaste\b|\bfill\b|\bput\b|\bsearch\b|dictat|\bspell"
+    r"\btyp(?:e|ing)\b|\bpress\b|\bconfirm|\bsend\b|\bsubmit\b|pritisn|potvrd|po[sš]alj|\bwrit(?:e|ing)\b|\benter\b|\bpaste\b|\bfill\b|\bput\b|\bsearch\b|dictat|\bspell"
     r"|kuca|kucn|pi[sš]i|pisa|unes|unos|upi[sš]|diktir|nalepi|zalepi|popuni|stavi|dodaj|pretra[zž]|tra[zž]i|potra[zž]i"
     r"|куца|пиши|унес|упиш|диктир|налепи|попуни|стави|додај|претраж|тражи",
     re.IGNORECASE,
 )
-TYPING = {"type_text", "write_on_screen", "type", "write", "paste"}
+TYPING = {"type_text", "write_on_screen", "type", "write", "paste", "enter"}
+
+
+def types(args: dict) -> bool:
+    """Puts text or a confirmation into whatever window is open."""
+    action = str(args.get("action") or "").strip().lower().replace(" ", "_")
+    key = str(args.get("value") or args.get("key") or "").strip().lower()
+    return action in TYPING or (action == "press_key" and key in ("enter", "return"))
 
 
 class Heard:
