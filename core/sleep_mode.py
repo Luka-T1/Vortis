@@ -20,6 +20,8 @@ PATH = Path.home() / ".vortis" / "sleep.json"
 DEFAULTS = {"auto_minutes": 10, "deep": False}
 RATE, FRAME = 16000, 480
 LONGEST = 3.2
+AWAKE = threading.Event()      # cleared during sleep; screen-only background loops wait on it
+AWAKE.set()
 UNLOAD_AFTER = 60.0
 _NAME = r"(?:v[oe]rt\w*|w[oe]rt\w*|fort[iy]\w*|jarvis\w*|dzarvis\w*)"
 _WAKE = re.compile(rf"^(?:(?:hey|hej|ok|okay) )?(?:{_NAME} (?:wake up|wakeup|probudi se|budi se|ustani)|(?:wake up|probudi se) {_NAME}"

@@ -979,6 +979,7 @@ class JarvisLive:
         self.set_speaking(False)
         self.ui.set_state("SLEEPING")
         web_hud.BACKDROP.asleep = True
+        sleep_mode.AWAKE.clear()
         if self._gestures:
             self._gestures.stop()
         self.ui.put_away()
@@ -995,6 +996,7 @@ class JarvisLive:
             sleep_mode.trim()
 
     def end_nap(self, source: str) -> None:
+        from core import sleep_mode
         from gui import web_hud
 
         if not getattr(self, "_napping", False):
@@ -1005,6 +1007,7 @@ class JarvisLive:
         self._last_user_speech = time.monotonic()
         print(f"[Sleep] waking: {source}")
         web_hud.BACKDROP.asleep = False
+        sleep_mode.AWAKE.set()
         self.ui.present()
         event = getattr(self, "_nap_over", None)
         if event is not None and self._loop:
