@@ -123,7 +123,10 @@ class JarvisUI:
             self._win.showMaximized()
 
     def present(self) -> None:
-        self.presence.command.emit("show")
+        self.presence.command.emit("front")
+
+    def put_away(self) -> None:
+        self.presence.command.emit("hide")
 
     def bind_presence(self, wake, sleep, manual_mute=None) -> None:
         self.presence.on_wake = wake

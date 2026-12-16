@@ -18,7 +18,8 @@ PLUGIN = {
         "travelling wave. kind=image finds a real picture of the query on the web and shows it; "
         "set where to browser to open an image search in the browser, or paint to open the picture "
         "in Paint. Say one short sentence about what is on screen; no long text unless asked. "
-        "For data that keeps changing use live_plot instead."),
+        "For data that keeps changing use live_plot instead. Not for a single plain fact (a capital city, "
+        "a name, a date, how long something takes): answer that in words only."),
     "parameters": {
         "type": "OBJECT",
         "properties": {

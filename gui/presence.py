@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Callable, Optional
 
-from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
@@ -50,7 +50,12 @@ class Presence(QObject):
         self.on_sleep: Optional[Callable[[], None]] = None
         self.on_basic_test: Optional[Callable[[], None]] = None
         self.command.connect(self._handle)
+        window.installEventFilter(self)
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(lambda: print("[Presence] the app is quitting", flush=True))
         self.tray: Optional[QSystemTrayIcon] = None
+        self._paused: list = []
         self.server = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self._build_tray()
@@ -82,7 +87,23 @@ class Presence(QObject):
                       QSystemTrayIcon.ActivationReason.DoubleClick):
             self._handle("toggle")
 
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.window and event.type() == QEvent.Type.Close:
+            who = "from outside (close button, Alt+F4 or the taskbar)" if event.spontaneous() else "by the program"
+            print(f"[Presence] window closed {who}", flush=True)
+        return False
+
+    def _quiet_timers(self) -> None:
+        """Nothing of a hidden, sleeping window needs to tick."""
+        if not self._paused:
+            self._paused = [t for t in self.window.findChildren(QTimer) if t.isActive() and not t.isSingleShot()]
+            for t in self._paused:
+                t.stop()
+
     def present(self) -> None:
+        for t in self._paused:
+            t.start()
+        self._paused = []
         w = self.window
         if w.isMinimized() or not w.isVisible():
             w.showMaximized()
@@ -93,9 +114,17 @@ class Presence(QObject):
 
     def _handle(self, cmd: str) -> None:
         if cmd == "quit":
+            print("[Presence] quit asked for by the tray or another copy", flush=True)
             QApplication.instance().quit()
             return
         if cmd == "background":
+            return
+        if cmd == "front":
+            self.present()
+            return
+        if cmd == "hide":
+            self.window.hide()
+            self._quiet_timers()
             return
         if cmd == "testiraj-osnovno":
             if self.on_basic_test:

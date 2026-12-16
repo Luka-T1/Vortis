@@ -21,6 +21,7 @@ MODEL_PATH = Path.home() / ".vortis" / "models" / "gesture_recognizer.task"
 TARGET_FPS = 15
 IDLE_FPS = 4
 IDLE_AFTER = 1.5
+REFRESH_IDLE = 2.0        # with no hand and a still picture, look again this often
 RETRY = 3.0
 
 
@@ -125,7 +126,9 @@ class GestureService:
         fps = 0.0
         self.log("SYS: hand gestures on.")
         from core import sensors
+        from core.stillness import Stillness
 
+        still = Stillness(REFRESH_IDLE)
         sensors.start("gestures", "camera", stop=self.stop)
         try:
             while not self._stop.is_set():
@@ -142,6 +145,9 @@ class GestureService:
                     self._drop_hand()
                     if webcam.error():
                         self._stop.wait(RETRY)
+                    continue
+                if fps == IDLE_FPS and not still.moved(frame):
+                    self._stop.wait(max(0.0, 1.0 / fps - (time.monotonic() - tick)))
                     continue
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 ts = max(last_ts + 1, int((time.monotonic() - start) * 1000))

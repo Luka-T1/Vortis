@@ -206,6 +206,17 @@ def speaks_locale(model: str) -> bool:
     return "native-audio" not in str(model)
 
 
+def hearing(model: str, speech_code: str = ""):
+    """What the user may be speaking. Left to guess, Live wrote "Koliko je sati" down as Italian
+    ("Colico esatti"), and everything that matches on the words missed it."""
+    from google.genai import types
+
+    if not speaks_locale(model):
+        return {}
+    codes = list(dict.fromkeys(c for c in (speech_code, "sr-RS", "en-US") if c))
+    return types.AudioTranscriptionConfig(language_codes=codes)
+
+
 def realtime_text(model: str) -> bool:
     return "native-audio" not in str(model)
 

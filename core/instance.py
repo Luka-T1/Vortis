@@ -11,7 +11,7 @@ from typing import Callable
 
 HOST = "127.0.0.1"
 PORT = 47653
-COMMANDS = ("show", "toggle", "wake", "background", "quit", "testiraj-osnovno")
+COMMANDS = ("show", "toggle", "wake", "sleep", "background", "quit", "testiraj-osnovno")
 
 
 def signal_running(command: str = "show", timeout: float = 0.6) -> bool:

@@ -1,6 +1,6 @@
 """Before/after benchmark of pinch handling on synthetic hands.
 
-    python scripts/pinch_bench.py [--old-ref private/main] [--desktop] [--json]
+    python scripts/pinch_bench.py [--old-ref 7673e8c] [--desktop] [--json]
 
 Each scenario is replayed through the router and a model of the HUD (or a fake
 mouse for the desktop), once with the current code and once with the code of a
@@ -27,6 +27,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import pinch_sim as sim  # noqa: E402
+
+OLD_REF = "7673e8c"      # private/main just before the pinch rewrite was merged
 
 GATE = 40.0
 DEAD, OUTER = 46.0, 160.0
@@ -286,7 +288,7 @@ def pointer_stream(run, gm=None, cfg=None):
     return stream
 
 
-def evaluate(seeds, which="new", old_ref="private/main", desktop=False, fps_list=sim.FPS, scenarios=None):
+def evaluate(seeds, which="new", old_ref=OLD_REF, desktop=False, fps_list=sim.FPS, scenarios=None):
     """Tally one code version over the seeds. which is "new" or "old"."""
     import core.gesture_modes as new
 
@@ -316,7 +318,7 @@ def evaluate(seeds, which="new", old_ref="private/main", desktop=False, fps_list
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--old-ref", default="private/main")
+    ap.add_argument("--old-ref", default=OLD_REF)
     ap.add_argument("--desktop", action="store_true")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--list-fails", type=int, default=0)

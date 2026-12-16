@@ -107,7 +107,10 @@ class _SysMetrics:
         t.start()
 
     def _loop(self):
+        from core.sleep_mode import AWAKE
+
         while self._running:
+            AWAKE.wait()
             try:
                 self._update()
             except Exception:

@@ -5,10 +5,11 @@ import re
 from core import power
 
 MAX_WORDS = 6
+DEEP_SLEEP = "deep_sleep"   # sleep with the microphone off too
 STOP_ALL = "stop_all"     # not a power event: core.sensors.stop_all()
 
 # Wake-name spellings: English first; the rest are Serbian/Cyrillic spoken aliases.
-_NAME = r"(?:jarvis|jarvise|džarvis|džarvise|dzarvis|dzarvise|джарвис|џарвис|џарвисе|жарвис)"
+_NAME = r"(?:vortis|vortiš|vortex|fortis|jarvis|jarvise|džarvis|džarvise|dzarvis|dzarvise|джарвис|џарвис|џарвисе|жарвис)"
 # "molim te", "molim", "odmah", "sada" are spoken Serbian aliases of please/now.
 _POLITE = r"(?:please|molim te|molim|now|odmah|sada)"
 
@@ -24,9 +25,10 @@ _COMMANDS = {
         r"uključi mikrofon", r"ukljuci mikrofon", r"slušaj", r"slusaj", r"počni da slušaš", r"pocni da slusas",
     ),
     power.SLEEP: (
-        r"go to sleep", r"sleep", r"go to standby", r"standby",
-        r"idi na spavanje", r"spavaj", r"odmori",
+        r"go to sleep", r"sleep", r"sleep mode", r"go to standby", r"standby",
+        r"idi na spavanje", r"spavaj", r"odmori", r"idi spavaj", r"režim spavanja", r"rezim spavanja",
     ),
+    DEEP_SLEEP: (r"deep sleep", r"dubok san", r"idi u dubok san", r"duboko spavaj"),
     STOP_ALL: (
         r"stop all", r"stop everything", r"stop all sensors", r"stop watching",
         r"turn everything off", r"privacy stop",

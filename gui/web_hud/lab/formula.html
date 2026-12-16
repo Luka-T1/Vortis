@@ -8,9 +8,10 @@ html,body{margin:0;height:100%;background:transparent;color:var(--t);font:12px/1
 #side{grid-row:1/3;grid-column:2;overflow-y:auto;border:1px solid var(--d);padding:8px 10px}
 #charts{display:flex;gap:8px;min-width:0}#charts canvas{flex:1;min-width:0;height:190px;border:1px solid var(--d)}
 .k{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--d)}.k b{color:#fff}
+#acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#acts button{all:unset;cursor:pointer;padding:5px 10px;border:1px solid var(--c);color:#fff}#acts button:hover,#acts button:focus-visible{background:var(--d)}#acts button:disabled{opacity:.4}
 label{display:block;margin-top:10px}input{width:100%;accent-color:#59e1ff}h4{margin:0 0 6px;color:var(--c);letter-spacing:.12em}
 </style></head><body><div id="wrap"><div id="view"><div id="tag"></div></div>
-<div id="side"><h4 id="title"></h4><div id="text"></div><div id="cards" style="margin-top:8px"></div>
+<div id="side"><h4 id="title"></h4><div id="text"></div><div id="acts"></div><div id="cards" style="margin-top:8px"></div>
 <label>Hod točka <span id="vt"></span><input id="travel" type="range" min="-25" max="25" step="2.5" value="0"></label>
 <label>Letva volana <span id="vs"></span><input id="steer" type="range" min="-25" max="25" step="2.5" value="0"></label>
 <p style="opacity:.75">Pesnica okreće, dve ruke zumiraju. Miš: prevuci i točkić.</p></div><div id="charts"></div></div>
@@ -26,6 +27,7 @@ function loadThree(){return new Promise((ok,bad)=>{if(window.THREE)return ok();c
 const COL=['#00d4ff','#ff8a1f','#3dff9a','#ff4d6d'];const O={a:.9,b:.35,d:3.4,y:0};let three=null,dirty=true,last=null;
 $('title').textContent=M.title||'FORMULA';$('text').textContent=M.text||'';$('tag').textContent=M.name||'';
 for(const [k,v,u] of M.cards||[]){const r=document.createElement('div');r.className='k';const a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v+(u?' '+u:'');r.append(a,b);$('cards').append(r);}
+for(const a of M.actions||[]){const b=document.createElement('button');b.textContent=a.label;b.onclick=()=>{for(const x of $('acts').children)x.disabled=true;parent.postMessage({vortis:'formula',id:BOOT.id,say:a.say},'*');};$('acts').append(b);}
 function chart(c){const cv=document.createElement('canvas');$('charts').append(cv);const W=cv.width=Math.max(120,cv.clientWidth),H=cv.height=190,g=cv.getContext('2d');
  const xs=c.series.flatMap(s=>s.x),ys=c.series.flatMap(s=>s.y);let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);if(y1-y0<1e-6){y0-=.5;y1+=.5;}const p=(y1-y0)*.08;y0-=p;y1+=p;
  const X=v=>48+(v-x0)/(x1-x0||1)*(W-58),Y=v=>26+(1-(v-y0)/(y1-y0))*(H-52);g.font='11px Consolas,monospace';g.fillStyle='#bfefff';g.fillText(c.title,8,14);g.strokeStyle='#0e3442';
