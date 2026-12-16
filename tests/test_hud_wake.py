@@ -38,7 +38,9 @@ def test_a_changed_reading_costs_far_fewer_frames_than_a_new_status(page):
     assert 1 <= reading < status / 3
 
 
-def test_the_same_state_again_wakes_nothing(page):
+def test_the_same_state_again_costs_no_more_than_rest(page):
     page.wait_for_timeout(1500)
+    rest = max(page.evaluate(COUNT, None) for _ in range(3))        # hidden loops tick without drawing
     same = page.evaluate(COUNT, {"status": "LISTENING", "signal": 2, "log": []})
-    assert same <= 4            # only the one slow redraw a second
+    reading = page.evaluate(COUNT, {"signal": 3})
+    assert same <= rest + 2 < reading
