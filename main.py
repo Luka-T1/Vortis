@@ -984,7 +984,15 @@ class JarvisLive:
         self.ui.put_away()
         self.request_reconnect(reason="sleep")
         sleep_mode.unload_local_model()
-        sleep_mode.trim()
+        try:
+            from providers import llm_claude_account
+
+            llm_claude_account.close_idle()
+        except Exception as e:
+            print(f"[Sleep] helper process: {e}")
+        time.sleep(3.0)                 # the Live session and the gesture thread need a moment to end
+        if self._napping:
+            sleep_mode.trim()
 
     def end_nap(self, source: str) -> None:
         from gui import web_hud
@@ -3600,6 +3608,8 @@ class JarvisLive:
                     print("[Dashboard] Command refused: input is locked")
                     continue
                 # Wait up to 8s for session to become ready after a wake
+                if self._napping:
+                    self.end_nap("remote command")
                 for _ in range(80):
                     if self.session:
                         break

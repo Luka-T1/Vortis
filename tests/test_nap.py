@@ -77,3 +77,37 @@ def test_auto_sleep_waits_while_speaking(monkeypatch):
     j._is_speaking = False
     j._idle_floor = 0
     assert j._idle_for() > 800
+
+
+def test_window_timers_rest_during_sleep():
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtWidgets import QApplication, QWidget
+
+    from gui.presence import Presence
+
+    keep = QApplication.instance() or QApplication([])
+    win = QWidget()
+    tick = QTimer(win)
+    tick.start(50)
+    p = Presence.__new__(Presence)
+    p.window, p._paused = win, []
+    Presence._quiet_timers(p)
+    Presence._quiet_timers(p)
+    assert not tick.isActive() and p._paused == [tick]
+    win.showMaximized = win.show = win.raise_ = win.activateWindow = lambda: None
+    Presence.present(p)
+    assert tick.isActive() and tick.interval() == 50 and keep
+
+
+def test_idle_helper_is_closed_but_a_busy_one_is_left():
+    from providers import llm_claude_account as llm
+
+    idle, busy = llm.Runner(), llm.Runner()
+    closed = []
+    for r in (idle, busy):
+        r._proc = object()
+        r.close = lambda r=r: closed.append(r) or setattr(r, "_proc", None)
+    with busy.busy:
+        llm.close_idle()
+    assert closed == [idle]
+    busy._proc = None

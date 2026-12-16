@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import weakref
 import time
 from pathlib import Path
 from typing import Any, AsyncIterator, Optional
@@ -117,8 +118,25 @@ def anthropic_tools(tools: list[dict] | None) -> list[dict]:
     return out
 
 
+_RUNNERS: "weakref.WeakSet[Runner]" = weakref.WeakSet()
+
+
+def close_idle() -> int:
+    """Ends runner processes nobody is using. The next question starts a new one."""
+    closed = 0
+    for runner in list(_RUNNERS):
+        if runner._proc is not None and runner.busy.acquire(blocking=False):
+            try:
+                runner.close()
+                closed += 1
+            finally:
+                runner.busy.release()
+    return closed
+
+
 class Runner:
     def __init__(self) -> None:
+        _RUNNERS.add(self)
         self._proc: Optional[subprocess.Popen] = None
         self._events: "queue.Queue[dict]" = queue.Queue()
         self._lock = threading.Lock()
