@@ -330,7 +330,7 @@ CASES = [
 ]
 
 
-def run_coverage(app, only=None) -> list[dict]:
+def run_coverage(app, only=None, each=lambda rows: None) -> list[dict]:
     rows = []
     for name, fn in CASES:
         if only and only not in name:
@@ -354,30 +354,33 @@ def run_coverage(app, only=None) -> list[dict]:
                 k.doc.Close(True)
             except Exception:
                 pass
+        each(rows)
     return rows
 
 
 def main(argv) -> int:
     connector = com.CONNECTOR
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    out = REPORT_DIR / f"inventor_coverage-{time.strftime('%Y%m%d-%H%M%S')}.json"
+
+    def save(rows):
+        r = rows[-1]
+        print(f"{r['feature']:<48}{'ok' if r['ok'] else 'FAIL':<6}{r['measured']} vs {r['requested']}  {r.get('seconds', '-')} s"
+              + ("" if r["ok"] else f"   ERROR: {r['error']}"), flush=True)
+        out.write_text(json.dumps(rows, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+
     try:
         app = connector.connect(True, visible=False)
         try:
             app.SilentOperation = True
         except Exception:
             pass
-        rows = run_coverage(app, argv[1] if len(argv) > 1 else None)
+        rows = run_coverage(app, argv[1] if len(argv) > 1 else None, save)
     except com.InventorUnavailable as e:
         print(f"Inventor unavailable: {e}")
         return 2
     finally:
         connector.quit_launched()
-    REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    out = REPORT_DIR / f"inventor_coverage-{time.strftime('%Y%m%d-%H%M%S')}.json"
-    out.write_text(json.dumps(rows, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
-    print(f"{'feature':<48}{'ok':<6}{'measured vs requested'}")
-    for r in rows:
-        print(f"{r['feature']:<48}{'ok' if r['ok'] else 'FAIL':<6}{r['measured']} vs {r['requested']}"
-              + ("" if r["ok"] else f"   ERROR: {r['error']}"))
     print(f"{sum(r['ok'] for r in rows)}/{len(rows)} working; report {out}")
     return 0 if all(r["ok"] for r in rows) else 1
 
