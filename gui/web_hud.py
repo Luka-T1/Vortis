@@ -20,6 +20,7 @@ PAGE = Path(__file__).resolve().parent / "web_hud" / "hud.html"
 CAM_FPS = 10
 CAM_REST_FPS = 2          # nobody is speaking, pointing or opening anything
 CAM_AWAKE_S = 3.0
+CAM_STILL_S = 10.0         # a picture in which nothing moves is sent this often
 CAM_BUSY = {"SPEAKING", "THINKING", "PROCESSING"}
 CAM_SIZE = (480, 270)
 
@@ -259,11 +260,15 @@ class Backdrop:
         rate = 0.0
         seq = 0
         idled = False
+        from core.stillness import Stillness
+
+        still = Stillness(CAM_STILL_S)
         while True:
             on = bool(STATE.get("camera_backdrop")) and not self.paused and not self.asleep
             if on != was:
                 was = on
                 idled = False
+                still.reset()
                 from core import sensors
 
                 if on:
@@ -290,7 +295,7 @@ class Backdrop:
                     self.send("idle")
                 continue
             idled = False
-            data = self._encode(frame)
+            data = self._encode(frame) if rate > CAM_REST_FPS or still.moved(frame) else b""
             if data:
                 self.send(data)
             end = tick + 1.0 / rate
