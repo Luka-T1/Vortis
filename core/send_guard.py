@@ -79,3 +79,25 @@ def blind_platform_reason(platform: str) -> str:
         return ""
     return (f"sending to {name} is blocked: its open chat is never verified against the "
             "recipient before typing, so nothing was sent")
+
+
+MESSAGING_PROCESSES = ("whatsapp", "telegram", "signal", "discord", "slack", "teams", "ms-teams",
+                       "messenger", "viber", "wechat", "skype", "zalo", "kakaotalk")
+MESSAGING_TITLES = ("whatsapp", "messenger", "telegram", "discord", "slack", "viber", "wechat",
+                    "skype", "microsoft teams", "kakaotalk")
+
+
+def is_messaging(process: str, title: str = "") -> bool:
+    name = str(process or "").lower().removesuffix(".exe")
+    if any(name == m or name.startswith(m) for m in MESSAGING_PROCESSES):
+        return True
+    return any(mark in str(title or "").lower() for mark in MESSAGING_TITLES)
+
+
+def messaging_reason(process: str, title: str = "") -> str:
+    """Why a click on this window is refused: sending is off and the window is
+    a messaging app or a page of one (the air mouse could press Send)."""
+    if is_messaging(process, title) and switch_reason():
+        return (f"clicking in a messaging app is blocked while sending is off ({FLAG} is not 1), "
+                "nothing was clicked")
+    return ""

@@ -397,8 +397,10 @@ class Optimizer:
         return f
 
     def _loop(self) -> None:
+        from core.sleep_mode import AWAKE
+
         while not self.stop_flag.wait(SAMPLE_SECONDS):
-            if not self.enabled:
+            if not self.enabled or not AWAKE.is_set():
                 continue
             try:
                 slow = self.clock() - self.last_slow >= SLOW_EVERY

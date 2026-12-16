@@ -72,8 +72,11 @@ from memory.memory_manager import (
 # Only tools that are tied to live-session state stay inline in this file
 # (screen_process, close_camera, save_memory, manage_monitor, shutdown_jarvis,
 # system_status).
+from core import file_mic, shutdown_guard
+from core.noise_gate import NoiseGate
 from core import inputlock, outcome
 from core import habits
+from core.sleep_mode import NapVoice
 from core import runlog as _runlog
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
@@ -139,6 +142,9 @@ CHUNK_SIZE          = 1024
 # the bars still move for a quiet talker — language- and device-independent.
 _LEVEL_FLOOR = 60.0
 _LEVEL_FULL  = 2600.0
+
+
+_mic_gate = NoiseGate()
 
 
 def _pcm_level(samples) -> float:
@@ -822,6 +828,9 @@ class JarvisLive:
             print(f"[Routines] unavailable, using the fixed schedules: {e}")
 
         self._gestures = None
+        self._napping = self._hibernating = False
+        self._nap_notes = []
+        self._nap_voice = NapVoice()
         self._start_gestures()
         self._brief_opened = False
 
@@ -897,7 +906,7 @@ class JarvisLive:
             return self._power_final
         if self.ui.muted:
             return power.MUTED
-        if self._wake_enabled and not self._awake:
+        if getattr(self, "_napping", False) or (self._wake_enabled and not self._awake):
             return power.SLEEPING
         return power.LISTENING
 
@@ -919,14 +928,13 @@ class JarvisLive:
             self.interrupt()
             self.ui.set_muted(True, f"({source})")
         elif after == power.SLEEPING:
-            if not self._sleep_possible():
-                self.ui.write_log("SYS: I can't sleep without the wake word — it is not installed.")
-                return before
-            self.sleep(reason=f"{event} by {source}")
+            self.nap(reason=f"{event} by {source}")
         elif after == power.LISTENING:
             if before == power.MUTED and self.ui.muted:
                 self.ui.set_muted(False, f"({source})")
-            if before == power.SLEEPING or not self._awake:
+            if getattr(self, "_napping", False):
+                self.end_nap(source)
+            elif before == power.SLEEPING or not self._awake:
                 self.wake(reason=source)
             elif source in power.MANUAL:
                 self.ui.present()
@@ -939,6 +947,142 @@ class JarvisLive:
             return False
         self._wake_enabled = True
         return True
+
+    # ── Real sleep: camera, Live session, HUD and models off ─────────────────
+
+    def nap(self, reason: str, deep: bool | None = None) -> None:
+        """Says so first, then closes everything. Runs its own thread, so a voice command may call it."""
+        from core import sleep_mode
+
+        if getattr(self, "_napping", False):
+            return
+        self._napping = True
+        self._nap_deep = sleep_mode.settings()["deep"] if deep is None else deep
+        self._nap_notes: list[str] = []
+        self._nap_voice = NapVoice()
+        self._reports.halt()
+        threading.Thread(target=self._fall_asleep, args=(reason,), daemon=True, name="fall-asleep").start()
+
+    def _fall_asleep(self, reason: str) -> None:
+        from core import sleep_mode
+        from gui import web_hud
+
+        try:
+            self.interrupt()
+            time.sleep(0.4)
+            self._interrupted = False
+            self._nap_voice.announce()
+            how = "Idem na dubok san. Budi me prečicom ili ikonicom." if self._nap_deep else "Idem na spavanje."
+            if self._deliver_now(f"Say exactly this in Serbian, nothing else, and call no tools: {how}", 8.0):
+                self._wait_spoken(start=3.0, limit=8.0)
+        except Exception as e:
+            print(f"[Sleep] announcement: {e}")
+        if not self._napping:
+            return
+        print(f"[Sleep] going to sleep: {reason}, {'deep' if self._nap_deep else 'light'}")
+        self.ui.write_log("SYS: Spavam. " + ("Probudi me prečicom ili ikonicom." if self._nap_deep else "Reci „Vortis, probudi se“."))
+        self.set_speaking(False)
+        self.ui.set_state("SLEEPING")
+        web_hud.BACKDROP.asleep = True
+        sleep_mode.AWAKE.clear()
+        if self._gestures:
+            self._gestures.stop()
+        self.ui.put_away()
+        self.request_reconnect(reason="sleep")
+        sleep_mode.unload_local_model()
+        try:
+            from providers import llm_claude_account
+
+            llm_claude_account.close_idle()
+        except Exception as e:
+            print(f"[Sleep] helper process: {e}")
+        time.sleep(3.0)                 # the Live session and the gesture thread need a moment to end
+        if self._napping:
+            sleep_mode.trim()
+
+    def end_nap(self, source: str) -> None:
+        from core import sleep_mode
+        from gui import web_hud
+
+        if not getattr(self, "_napping", False):
+            return
+        self._nap_woke = time.monotonic()
+        self._napping = False
+        self._awake = True
+        self._last_user_speech = time.monotonic()
+        print(f"[Sleep] waking: {source}")
+        web_hud.BACKDROP.asleep = False
+        sleep_mode.AWAKE.set()
+        self.ui.present()
+        event = getattr(self, "_nap_over", None)
+        if event is not None and self._loop:
+            self._loop.call_soon_threadsafe(event.set)
+        threading.Thread(target=self._greet_after_nap, daemon=True, name="after-sleep").start()
+
+    def _greet_after_nap(self) -> None:
+        if self._gestures:
+            old = self._gestures._thread
+            if old is not None:
+                old.join(8.0)           # start() does nothing while the old thread still runs
+            self._gestures.start()
+        end = time.monotonic() + 45
+        while time.monotonic() < end and (self.session is None or self._hibernating):
+            time.sleep(0.1)
+        if self.session is None or self._napping:
+            return
+        print(f"[Sleep] connected {time.monotonic() - self._nap_woke:.1f}s after waking")
+        notes, self._nap_notes = self._nap_notes[-5:], []
+        self._deliver_now("Say exactly this in Serbian, nothing else, and call no tools: Budan sam.", 15.0)
+        for note in notes:
+            self._wait_spoken()
+            self._deliver_now(note, 30.0)
+
+    async def _hibernate(self) -> None:
+        """The run loop waits here with no session. Light sleep keeps one local microphone stream."""
+        from core import sleep_mode
+
+        self.session = None
+        self._hibernating = True
+        self._nap_over = asyncio.Event()
+        ear = stream = None
+        try:
+            if not self._nap_deep and not self.ui.muted:
+                ear = sleep_mode.Ear(lambda: self.power_event(power.WAKE, power.WAKE_WORD))
+                try:
+                    fake = file_mic.folder()
+                    if fake is not None:
+                        stream = file_mic.FileMic(fake, ear.feed, SEND_SAMPLE_RATE, CHUNK_SIZE)
+                        stream.__enter__()
+                    else:
+                        stream = await asyncio.to_thread(self._sleep_mic, ear.feed)
+                except Exception as e:
+                    print(f"[Sleep] microphone: {e}")
+                    self.ui.write_log("SYS: Mikrofon nije dostupan u snu. Probudi me prečicom ili ikonicom.")
+            print("[Sleep] asleep")
+            while self._napping:
+                try:
+                    await asyncio.wait_for(self._nap_over.wait(), 5.0)
+                except asyncio.TimeoutError:
+                    continue
+        finally:
+            if ear is not None:
+                ear.close()
+            if stream is not None:
+                await asyncio.to_thread(stream.__exit__, None, None, None)
+            self._hibernating = False
+
+    @staticmethod
+    def _sleep_mic(feed):
+        stream = sd.InputStream(samplerate=SEND_SAMPLE_RATE, channels=CHANNELS, dtype="int16", blocksize=4096,
+                                device=audio_devices.resolve(get_input_device(), "input"), callback=feed)
+        return stream.__enter__()
+
+    def _idle_for(self) -> float:
+        from core import report_reader
+
+        if self._is_speaking or getattr(self, "_test_running", False) or self._phone_active or report_reader.blocking():
+            self._idle_floor = time.monotonic()
+        return time.monotonic() - max(self._last_user_speech, getattr(self, "_idle_floor", 0.0))
 
     def _on_manual_mute(self, muted: bool) -> None:
         if not muted and self._wake_enabled and not self._awake:
@@ -1007,8 +1151,14 @@ class JarvisLive:
 
     async def _run_sleep_watch(self) -> None:
         """Auto-sleep after the configured silence window (wake-word mode only)."""
+        from core import sleep_mode
+
         while True:
             await asyncio.sleep(5)
+            limit = sleep_mode.settings()["auto_minutes"] * 60
+            if limit and not getattr(self, "_napping", False) and self._idle_for() > limit:
+                self.nap(reason=f"quiet for {limit / 60:g} min")
+                continue
             if not self._wake_enabled or not self._awake:
                 continue
             # Asleep with no detector running is asleep for good.
@@ -1117,6 +1267,7 @@ class JarvisLive:
     def _on_gesture(self, action: str, gesture: str) -> None:
         """Runs on the gesture thread."""
         print(f"[Gestures] {gesture} -> {action}")
+        self._idle_floor = time.monotonic()
         if action.startswith("inventor_"):
             from core.inventor.service import service
 
@@ -1145,13 +1296,6 @@ class JarvisLive:
                 pyautogui.click()
         elif action == "toggle_pointer":
             state = "on" if self._gestures and self._gestures.pointer else "off"
-            if state == "on":
-                try:
-                    from core import gesture_help
-
-                    gesture_help.show(once=True)
-                except Exception as e:
-                    print(f"[Gestures] menu: {e}")
             self.ui.write_log(f"SYS: air mouse {state}.")
             self.ui.gesture_action(f"pointer_{state}")
         else:
@@ -1272,7 +1416,14 @@ class JarvisLive:
 
     def finish(self, timeout: float = 15.0) -> None:
         """Called on the Qt thread after the window has closed. The window is
-        already gone, so this wait is not something anybody sits through."""
+        already gone, so nothing may be heard any more while this waits."""
+        self._napping = self._nap_deep = True
+        self._nap_voice = NapVoice()
+        try:
+            self._reports.halt()
+            self.interrupt()
+        except Exception as e:
+            print(f"[JARVIS] going quiet: {e!r}")
         loop = getattr(self, "_loop", None)
         if loop is not None and loop.is_running():
             try:
@@ -1554,6 +1705,9 @@ class JarvisLive:
         """
         from core.basics import plain
 
+        if getattr(self, "_napping", False):
+            self._nap_notes.append(instruction)
+            return
         if plain.is_raw(instruction):
             print(f"[PluginSay] {instruction[:400]}")
             instruction = plain.instruction(instruction)
@@ -1605,11 +1759,13 @@ class JarvisLive:
 
         if _sr.quiet() or getattr(self.ui, "muted", False) or inputlock.held():
             return False
-        return not (self._wake_enabled and not self._awake)
+        return not self._napping and not (self._wake_enabled and not self._awake)
 
     def _report_say(self, text: str, prompt: str) -> bool:
         from core.basics import speech
 
+        if getattr(self, "_napping", False):
+            return False
         if self._loop and self.session:
             if not self.deliver_say(prompt, timeout=30.0):
                 return False
@@ -1630,6 +1786,12 @@ class JarvisLive:
             time.sleep(step)
 
     def deliver_say(self, text: str, timeout: float = 25.0) -> bool:
+        if getattr(self, "_napping", False):
+            self._nap_notes.append(text)
+            return True
+        return self._deliver_now(text, timeout)
+
+    def _deliver_now(self, text: str, timeout: float = 25.0) -> bool:
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             return False
@@ -1896,7 +2058,9 @@ class JarvisLive:
 
     def set_speaking(self, value: bool):
         with self._speaking_lock:
-            self._is_speaking = value
+            changed, self._is_speaking = self._is_speaking != value, value
+        if changed and file_mic.folder():
+            print(f"[Test] {'speaking' if value else 'quiet'}")
         if value:
             self._tail_until = 0.0
         else:
@@ -1993,6 +2157,8 @@ class JarvisLive:
 
     def _bargein(self) -> None:
         pre, self._barge_pre = self._barge_pre, []
+        if file_mic.folder():
+            print("[Test] interrupted by voice")
         self.interrupt()
         self._interrupted_until = time.monotonic() + 2.5
         for blk in pre:
@@ -2102,7 +2268,7 @@ class JarvisLive:
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n"
             f"{_voice_line}\n"
-            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects to dev_assist; 'what can you do' to capabilities. Say numbers, dates, times and units in words, the way a native speaker of the language you are speaking reads them aloud (in English: 'November twenty-fifth', 'half past three', 'three point five millimetres', 'twelve hundred euros'); never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST: answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
+            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects to dev_assist; 'what can you do' to capabilities. Say numbers, dates, times and units in words, the way a native speaker of the language you are speaking reads them aloud (in English: 'November twenty-fifth', 'half past three', 'three point five millimetres', 'twelve hundred euros'); never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST (except a single plain fact such as a capital city, a name, a date or a duration, which you answer in words only, with no tool): answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
         )
 
         # Everything the model is told about *itself* is derived here, not
@@ -2166,9 +2332,7 @@ class JarvisLive:
         cfg = dict(
             response_modalities=["AUDIO"],
             output_audio_transcription={},
-            input_audio_transcription=(
-                types.AudioTranscriptionConfig(language_codes=[_speech_code]) if _speech_code else {}
-            ),
+            input_audio_transcription=_gemini.hearing(LIVE_MODEL, _speech_code),
             system_instruction="\n".join(parts),
             # strip_meta drops this project's own `tier` / `brief` keys, which
             # exist for the local-engine tool budget and are not part of the
@@ -2434,6 +2598,10 @@ class JarvisLive:
                 else:
                     result = "Specify action (add/remove/list) and a topic."
 
+            elif name == "computer_settings" and shutdown_guard.types(args) and not self._heard.asked_to_type():
+                print("[JARVIS] typing refused: the user did not ask to type")
+                result = "Not done: the user did not ask to type anything. Answer their question in words."
+
             elif name == "shutdown_jarvis" and not self._heard.asked_to_quit():
                 print("[JARVIS] shutdown_jarvis refused: the user did not ask to shut down")
                 result = "Not done: the user did not ask to shut down. Keep running."
@@ -2582,6 +2750,8 @@ class JarvisLive:
             # listened to at all - not even for the wake word.
             if inputlock.held():
                 return
+            if self._napping:
+                return
             # ── Wake-word gate ───────────────────────────────────────────────
             # While asleep, the mic audio NEVER goes to Gemini (nothing is
             # streamed, so JARVIS can't respond to speech not addressed to it and
@@ -2663,7 +2833,7 @@ class JarvisLive:
                 # the user's actual voice while listening. Purely cosmetic — any
                 # failure here must never disturb the mic.
                 try:
-                    self.ui.set_audio_level(_pcm_level(indata))
+                    self.ui.set_audio_level(_mic_gate(_pcm_level(indata)))
                 except Exception:
                     pass
 
@@ -2684,6 +2854,13 @@ class JarvisLive:
                         last = e
                         time.sleep(0.5 * (_try + 1))
                 raise last
+
+            fake = file_mic.folder()
+            if fake is not None:
+                print("[JARVIS] test microphone: files instead of the real one")
+                with file_mic.FileMic(fake, callback, SEND_SAMPLE_RATE, CHUNK_SIZE):
+                    while True:
+                        await asyncio.sleep(0.1)
 
             # Which microphone. resolve() returns None for "system default" and
             # for a saved device that is no longer present — so a headset
@@ -2799,6 +2976,8 @@ class JarvisLive:
                         self._last_reply_at = time.monotonic()
                         if self._interrupted and time.monotonic() < self._interrupted_until:
                             pass  # discard: interrupted
+                        elif self._napping and not self._nap_voice.sound():
+                            pass
                         elif self._basics.stale:
                             pass
                         elif not self._voice_turn.sound(response.data):
@@ -2817,6 +2996,7 @@ class JarvisLive:
                         sc = response.server_content
 
                         if getattr(sc, "interrupted", False):
+                            self._nap_voice.cut()
                             q = self.audio_in_queue
                             while q is not None:
                                 try:
@@ -2867,6 +3047,8 @@ class JarvisLive:
 
                                     sensors.stop_all()
                                     self.ui.write_log("SYS: stopped camera, screen and microphone")
+                                elif _cmd == voicecmd.DEEP_SLEEP:
+                                    self.nap(reason="deep sleep by voice", deep=True)
                                 elif _cmd:
                                     self.power_event(_cmd, power.VOICE)
                                 from core import confirm as _confirm, usage as _usage
@@ -2877,6 +3059,7 @@ class JarvisLive:
                                         _confirm.resolve(_ok)
 
                         if sc.turn_complete:
+                            self._nap_voice.turn_over()
                             if self._turn_done_event:
                                 self._turn_done_event.set()
                             if self._basics.stale:
@@ -2903,6 +3086,8 @@ class JarvisLive:
                             if full_in:
                                 self._last_out_logged = ""   # new exchange
                                 self.ui.write_log(f"You: {full_in}")
+                                if file_mic.folder():
+                                    print(f"[Test] heard: {full_in}")
                                 self._session_log.append(f"User: {full_in}")
                                 _recall_add("user", full_in)
                                 from core import session_rules as _sr
@@ -2940,6 +3125,8 @@ class JarvisLive:
                             if full_out:
                                 self._last_out_logged = full_out
                                 self.ui.write_log(f"{self._asst_name}: {full_out}")
+                                if file_mic.folder():
+                                    print(f"[Test] said: {full_out}")
                                 self._session_log.append(f"{self._asst_name}: {full_out}")
                                 _recall_add("assistant", full_out)
                                 if self._dashboard:
@@ -3452,6 +3639,8 @@ class JarvisLive:
                     print("[Dashboard] Command refused: input is locked")
                     continue
                 # Wait up to 8s for session to become ready after a wake
+                if self._napping:
+                    self.end_nap("remote command")
                 for _ in range(80):
                     if self.session:
                         break
@@ -3638,6 +3827,8 @@ class JarvisLive:
             self._dashboard = None
 
         while True:
+            if getattr(self, "_napping", False):
+                await self._hibernate()
             try:
                 self._ensure_executor()
                 print("[JARVIS] Connecting...")
@@ -3945,6 +4136,9 @@ class JarvisLive:
             print(f"[JARVIS] Reconnecting in {delay}s...")
             await asyncio.sleep(delay)
 
+EXIT_LIMIT = 5.0
+
+
 def _exit_process(code: int = 0) -> None:
     """End the process on purpose, after the atexit handlers.
 
@@ -3954,6 +4148,10 @@ def _exit_process(code: int = 0) -> None:
     there (cloud_agent returns Telegram to the server)."""
     import atexit
     import os as _os
+    atexit.unregister(sd._exit_handler)
+    guard = threading.Timer(EXIT_LIMIT, _os._exit, args=(code,))
+    guard.daemon = True
+    guard.start()
     try:
         atexit._run_exitfuncs()
     except Exception:
@@ -3981,6 +4179,13 @@ def main():
 
     threading.Thread(target=runner, daemon=True).start()
     ui.root.mainloop()
+
+    # The camera thread must not reach for a window that Qt is taking apart.
+    try:
+        from gui import web_hud
+        web_hud.BACKDROP.emit = None
+    except Exception:
+        pass
 
     # The window is closed: write the session summary, stop the engines, go.
     jarvis = holder.get("jarvis")

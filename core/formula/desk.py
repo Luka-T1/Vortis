@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from core.formula import calc as calclib, importer, kinematics, lapsim, logs, report, scenarios, setup as setups, steering, tire, vehicle, voice
+from core.formula import calc as calclib, importer, kinematics, lapsim, logs, parts, report, scenarios, setup as setups, steering, tire, vehicle, voice
 from core.formula.wizard import Wizard
 from core.formula.kinematics import GeometryError
 from core.formula.setup import SetupError
@@ -80,6 +80,13 @@ class Desk:
             if said is not None:
                 return said
         return self.do(voice.parse(text))
+
+    def click(self, said: str) -> str:
+        """A panel button: only what the panel currently offers can be pressed."""
+        with self._lock:
+            if said not in [a.get("say") for a in self.last.get("actions") or []]:
+                return ""
+            return self.command(said)
 
     def set_actions(self, actions: list) -> None:
         self._actions = list(actions)
@@ -178,9 +185,33 @@ class Desk:
         tires = o.get("what") == "tire"
         path = importer.folder(self.home) / ("tires.csv" if tires else "hardpoints.csv")
         new, note = (importer.fit_tire if tires else importer.hardpoints)(self.setup, path)
+        if not tires:
+            return self._propose_points(new, note)
         self._keep(new)
         self.proposal = None
-        return self._out("Uvoz guma" if tires else "Uvoz tačaka", note + " Za povratak reci: vrati.")
+        return self._out("Uvoz guma", note + " Za povratak reci: vrati.")
+
+    def _propose_points(self, new: dict, note: str) -> str:
+        moved = parts.moved_points(self.setup, new)
+        if not moved:
+            self.proposal = None
+            return self._out("Uvoz tačaka", note + " Nijedna tačka se ne razlikuje od trenutnog setupa.")
+        kinematics.corner(new).solve()
+        self.proposal = new
+        self._actions = [{"label": "Primeni", "say": "primeni predlog"}]
+        cards = [(f"{r['point']} {r['axle']}", f"{r['shift']:.2f}", "mm pomeraj") for r in moved[:8]]
+        cards += [(f"{r['name']} {r['axle']}", f"{r['before']:.2f} → {r['length']:.2f}", "mm") for r in parts.changed_parts(self.setup, new)[:8]]
+        return self._out("Uvoz tačaka: predlog", f"{note} Pomera se {len(moved)} tačaka, a menja {len(parts.changed_parts(self.setup, new))} "
+                         "delova. Setup još nije promenjen. Za prihvatanje reci: primeni predlog.", cards, actions=self._actions)
+
+    def _op_parts(self, o: dict) -> str:
+        if o.get("export"):
+            return self._out("Popis delova izvezen", f"Popis delova je izvezen: {parts.export(self.setup, self.home)}.")
+        rows = parts.bill(self.setup)
+        self._actions = [{"label": "Izvezi", "say": "izvezi popis delova"}]
+        cards = [(f"{r['qty']}x {r['name']} {r['axle']}", f"{r['length']:.2f}", "mm") for r in rows]
+        return self._out("Popis delova", f"Popis delova za {self.setup['name']}: {len(rows)} stavki, {sum(r['qty'] for r in rows)} komada. "
+                         "Dužine su između centara zglobova. Reci: izvezi popis delova.", cards, actions=self._actions)
 
     def _op_undo(self, _o: dict) -> str:
         if not self.past:

@@ -68,8 +68,11 @@ class Telemetry:
         threading.Thread(target=self._loop, daemon=True, name="telemetry").start()
 
     def _loop(self) -> None:
+        from core.sleep_mode import AWAKE
+
         psutil.cpu_percent(percpu=True)
         while True:
+            AWAKE.wait()
             try:
                 self._sample()
             except Exception:

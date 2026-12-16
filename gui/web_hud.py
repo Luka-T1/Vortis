@@ -18,6 +18,10 @@ from core.hud_state import STATE
 
 PAGE = Path(__file__).resolve().parent / "web_hud" / "hud.html"
 CAM_FPS = 10
+CAM_REST_FPS = 2          # nobody is speaking, pointing or opening anything
+CAM_AWAKE_S = 3.0
+CAM_STILL_S = 10.0         # a picture in which nothing moves is sent this often
+CAM_BUSY = {"SPEAKING", "THINKING", "PROCESSING"}
 CAM_SIZE = (480, 270)
 
 
@@ -210,6 +214,8 @@ class Backdrop:
         self.emit = None
         self._started = False
         self.paused = False
+        self.asleep = False
+        self._awake = 0.0
 
     def install(self, emit) -> None:
         self.emit = emit
@@ -240,21 +246,34 @@ class Backdrop:
         except Exception:
             return ""
 
+    def _rate(self, now: float) -> float:
+        """Every picture repaints the whole HUD, so at rest there are few of them."""
+        hand = STATE.get("pointer") or {}
+        if hand.get("on") or STATE.get("level", 0) > 0.02 or STATE.get("status") in CAM_BUSY:
+            self._awake = now + CAM_AWAKE_S
+        return CAM_FPS if now < self._awake else CAM_REST_FPS
+
     def _pump(self) -> None:
         from core import webcam
 
         was = False
+        rate = 0.0
         seq = 0
         idled = False
+        from core.stillness import Stillness
+
+        still = Stillness(CAM_STILL_S)
         while True:
-            on = bool(STATE.get("camera_backdrop")) and not self.paused
+            on = bool(STATE.get("camera_backdrop")) and not self.paused and not self.asleep
             if on != was:
                 was = on
                 idled = False
+                still.reset()
                 from core import sensors
 
                 if on:
-                    webcam.need("backdrop", CAM_FPS)
+                    rate = self._rate(time.monotonic())
+                    webcam.need("backdrop", rate)
                     sensors.start("camera backdrop", "camera",
                                   stop=lambda: STATE.update(camera_backdrop=False))
                 else:
@@ -265,6 +284,10 @@ class Backdrop:
                 time.sleep(0.25)
                 continue
             tick = time.monotonic()
+            want = self._rate(tick)
+            if want != rate:
+                rate = want
+                webcam.need("backdrop", rate)
             seq, frame = webcam.latest(seq, 1.5)
             if frame is None:
                 if not idled:
@@ -272,12 +295,14 @@ class Backdrop:
                     self.send("idle")
                 continue
             idled = False
-            data = self._encode(frame)
+            data = self._encode(frame) if rate > CAM_REST_FPS or still.moved(frame) else b""
             if data:
                 self.send(data)
-            spare = 1.0 / CAM_FPS - (time.monotonic() - tick)
-            if spare > 0:
-                time.sleep(spare)
+            end = tick + 1.0 / rate
+            while (left := end - time.monotonic()) > 0:
+                time.sleep(min(left, 0.1))
+                if rate < CAM_FPS and self._rate(time.monotonic()) > rate:
+                    break
 
 
 BACKDROP = Backdrop()
@@ -862,6 +887,12 @@ def on_action(win, payload: dict) -> None:
     if kind == "errors":
         show_errors()
         return
+    if kind == "formula":
+        _bg(_formula, str(payload.get("id") or ""), str(payload.get("say") or ""))
+        return
+    if kind == "repo":
+        _bg(_repo, payload)
+        return
     if kind == "social":
         _bg(_social, payload)
         return
@@ -909,6 +940,22 @@ def _menu_run(win, label: str) -> None:
     from core import home_menu
 
     STATE.toast(str(home_menu.run(label, win) or label).upper()[:60])
+
+
+def _formula(sid: str, said: str) -> None:
+    from core import lab
+    from core.formula.desk import desk
+
+    if sid and sid == lab.current().get("id"):
+        desk().click(said)
+
+
+def _repo(payload: dict) -> None:
+    from core import repo_check
+
+    result = repo_check.handle_click(payload)
+    STATE.toast(result["message"][:60].upper())
+    repo_check.show_fix(str(payload.get("id") or ""), notice=result["message"])
 
 
 def _social(payload: dict) -> None:
