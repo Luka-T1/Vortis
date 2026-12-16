@@ -213,6 +213,7 @@ class Backdrop:
         self.emit = None
         self._started = False
         self.paused = False
+        self.asleep = False
         self._awake = 0.0
 
     def install(self, emit) -> None:
@@ -259,7 +260,7 @@ class Backdrop:
         seq = 0
         idled = False
         while True:
-            on = bool(STATE.get("camera_backdrop")) and not self.paused
+            on = bool(STATE.get("camera_backdrop")) and not self.paused and not self.asleep
             if on != was:
                 was = on
                 idled = False

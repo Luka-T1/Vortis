@@ -97,6 +97,12 @@ class Presence(QObject):
             return
         if cmd == "background":
             return
+        if cmd == "front":
+            self.present()
+            return
+        if cmd == "hide":
+            self.window.hide()
+            return
         if cmd == "testiraj-osnovno":
             if self.on_basic_test:
                 self.on_basic_test()

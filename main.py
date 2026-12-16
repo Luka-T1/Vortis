@@ -827,6 +827,8 @@ class JarvisLive:
             print(f"[Routines] unavailable, using the fixed schedules: {e}")
 
         self._gestures = None
+        self._napping = self._hibernating = False
+        self._nap_notes = []
         self._start_gestures()
         self._brief_opened = False
 
@@ -902,7 +904,7 @@ class JarvisLive:
             return self._power_final
         if self.ui.muted:
             return power.MUTED
-        if self._wake_enabled and not self._awake:
+        if getattr(self, "_napping", False) or (self._wake_enabled and not self._awake):
             return power.SLEEPING
         return power.LISTENING
 
@@ -924,14 +926,13 @@ class JarvisLive:
             self.interrupt()
             self.ui.set_muted(True, f"({source})")
         elif after == power.SLEEPING:
-            if not self._sleep_possible():
-                self.ui.write_log("SYS: I can't sleep without the wake word — it is not installed.")
-                return before
-            self.sleep(reason=f"{event} by {source}")
+            self.nap(reason=f"{event} by {source}")
         elif after == power.LISTENING:
             if before == power.MUTED and self.ui.muted:
                 self.ui.set_muted(False, f"({source})")
-            if before == power.SLEEPING or not self._awake:
+            if getattr(self, "_napping", False):
+                self.end_nap(source)
+            elif before == power.SLEEPING or not self._awake:
                 self.wake(reason=source)
             elif source in power.MANUAL:
                 self.ui.present()
@@ -944,6 +945,128 @@ class JarvisLive:
             return False
         self._wake_enabled = True
         return True
+
+    # ── Real sleep: camera, Live session, HUD and models off ─────────────────
+
+    def nap(self, reason: str, deep: bool | None = None) -> None:
+        """Says so first, then closes everything. Runs its own thread, so a voice command may call it."""
+        from core import sleep_mode
+
+        if getattr(self, "_napping", False):
+            return
+        self._napping = True
+        self._nap_deep = sleep_mode.settings()["deep"] if deep is None else deep
+        self._nap_notes: list[str] = []
+        threading.Thread(target=self._fall_asleep, args=(reason,), daemon=True, name="fall-asleep").start()
+
+    def _fall_asleep(self, reason: str) -> None:
+        from core import sleep_mode
+        from gui import web_hud
+
+        try:
+            self.interrupt()
+            time.sleep(0.4)
+            self._interrupted = False
+            how = "Idem na dubok san. Budi me prečicom ili ikonicom." if self._nap_deep else "Idem na spavanje."
+            if self._deliver_now(f"Say exactly this in Serbian, nothing else, and call no tools: {how}", 8.0):
+                self._wait_spoken(start=3.0, limit=8.0)
+        except Exception as e:
+            print(f"[Sleep] announcement: {e}")
+        if not self._napping:
+            return
+        print(f"[Sleep] going to sleep: {reason}, {'deep' if self._nap_deep else 'light'}")
+        self.ui.write_log("SYS: Spavam. " + ("Probudi me prečicom ili ikonicom." if self._nap_deep else "Reci „Vortis, probudi se“."))
+        self.set_speaking(False)
+        self.ui.set_state("SLEEPING")
+        web_hud.BACKDROP.asleep = True
+        if self._gestures:
+            self._gestures.stop()
+        self.ui.put_away()
+        self.request_reconnect(reason="sleep")
+        sleep_mode.unload_local_model()
+        sleep_mode.trim()
+
+    def end_nap(self, source: str) -> None:
+        from gui import web_hud
+
+        if not getattr(self, "_napping", False):
+            return
+        self._nap_woke = time.monotonic()
+        self._napping = False
+        self._awake = True
+        self._last_user_speech = time.monotonic()
+        print(f"[Sleep] waking: {source}")
+        web_hud.BACKDROP.asleep = False
+        self.ui.present()
+        event = getattr(self, "_nap_over", None)
+        if event is not None and self._loop:
+            self._loop.call_soon_threadsafe(event.set)
+        threading.Thread(target=self._greet_after_nap, daemon=True, name="after-sleep").start()
+
+    def _greet_after_nap(self) -> None:
+        if self._gestures:
+            old = self._gestures._thread
+            if old is not None:
+                old.join(8.0)           # start() does nothing while the old thread still runs
+            self._gestures.start()
+        end = time.monotonic() + 45
+        while time.monotonic() < end and (self.session is None or self._hibernating):
+            time.sleep(0.1)
+        if self.session is None or self._napping:
+            return
+        print(f"[Sleep] connected {time.monotonic() - self._nap_woke:.1f}s after waking")
+        notes, self._nap_notes = self._nap_notes[-5:], []
+        self._deliver_now("Say exactly this in Serbian, nothing else, and call no tools: Budan sam.", 15.0)
+        for note in notes:
+            self._wait_spoken()
+            self._deliver_now(note, 30.0)
+
+    async def _hibernate(self) -> None:
+        """The run loop waits here with no session. Light sleep keeps one local microphone stream."""
+        from core import sleep_mode
+
+        self.session = None
+        self._hibernating = True
+        self._nap_over = asyncio.Event()
+        ear = stream = None
+        try:
+            if not self._nap_deep and not self.ui.muted:
+                ear = sleep_mode.Ear(lambda: self.power_event(power.WAKE, power.WAKE_WORD))
+                try:
+                    fake = file_mic.folder()
+                    if fake is not None:
+                        stream = file_mic.FileMic(fake, ear.feed, SEND_SAMPLE_RATE, CHUNK_SIZE)
+                        stream.__enter__()
+                    else:
+                        stream = await asyncio.to_thread(self._sleep_mic, ear.feed)
+                except Exception as e:
+                    print(f"[Sleep] microphone: {e}")
+                    self.ui.write_log("SYS: Mikrofon nije dostupan u snu. Probudi me prečicom ili ikonicom.")
+            print("[Sleep] asleep")
+            while self._napping:
+                try:
+                    await asyncio.wait_for(self._nap_over.wait(), 5.0)
+                except asyncio.TimeoutError:
+                    continue
+        finally:
+            if ear is not None:
+                ear.close()
+            if stream is not None:
+                await asyncio.to_thread(stream.__exit__, None, None, None)
+            self._hibernating = False
+
+    @staticmethod
+    def _sleep_mic(feed):
+        stream = sd.InputStream(samplerate=SEND_SAMPLE_RATE, channels=CHANNELS, dtype="int16", blocksize=4096,
+                                device=audio_devices.resolve(get_input_device(), "input"), callback=feed)
+        return stream.__enter__()
+
+    def _idle_for(self) -> float:
+        from core import report_reader
+
+        if self._is_speaking or getattr(self, "_test_running", False) or self._phone_active or report_reader.blocking():
+            self._idle_floor = time.monotonic()
+        return time.monotonic() - max(self._last_user_speech, getattr(self, "_idle_floor", 0.0))
 
     def _on_manual_mute(self, muted: bool) -> None:
         if not muted and self._wake_enabled and not self._awake:
@@ -1012,8 +1135,14 @@ class JarvisLive:
 
     async def _run_sleep_watch(self) -> None:
         """Auto-sleep after the configured silence window (wake-word mode only)."""
+        from core import sleep_mode
+
         while True:
             await asyncio.sleep(5)
+            limit = sleep_mode.settings()["auto_minutes"] * 60
+            if limit and not getattr(self, "_napping", False) and self._idle_for() > limit:
+                self.nap(reason=f"quiet for {limit / 60:g} min")
+                continue
             if not self._wake_enabled or not self._awake:
                 continue
             # Asleep with no detector running is asleep for good.
@@ -1122,6 +1251,7 @@ class JarvisLive:
     def _on_gesture(self, action: str, gesture: str) -> None:
         """Runs on the gesture thread."""
         print(f"[Gestures] {gesture} -> {action}")
+        self._idle_floor = time.monotonic()
         if action.startswith("inventor_"):
             from core.inventor.service import service
 
@@ -1552,6 +1682,9 @@ class JarvisLive:
         """
         from core.basics import plain
 
+        if getattr(self, "_napping", False):
+            self._nap_notes.append(instruction)
+            return
         if plain.is_raw(instruction):
             print(f"[PluginSay] {instruction[:400]}")
             instruction = plain.instruction(instruction)
@@ -1608,6 +1741,8 @@ class JarvisLive:
     def _report_say(self, text: str, prompt: str) -> bool:
         from core.basics import speech
 
+        if getattr(self, "_napping", False):
+            return False
         if self._loop and self.session:
             if not self.deliver_say(prompt, timeout=30.0):
                 return False
@@ -1628,6 +1763,12 @@ class JarvisLive:
             time.sleep(step)
 
     def deliver_say(self, text: str, timeout: float = 25.0) -> bool:
+        if getattr(self, "_napping", False):
+            self._nap_notes.append(text)
+            return True
+        return self._deliver_now(text, timeout)
+
+    def _deliver_now(self, text: str, timeout: float = 25.0) -> bool:
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             return False
@@ -2872,6 +3013,8 @@ class JarvisLive:
 
                                     sensors.stop_all()
                                     self.ui.write_log("SYS: stopped camera, screen and microphone")
+                                elif _cmd == voicecmd.DEEP_SLEEP:
+                                    self.nap(reason="deep sleep by voice", deep=True)
                                 elif _cmd:
                                     self.power_event(_cmd, power.VOICE)
                                 from core import confirm as _confirm, usage as _usage
@@ -3643,6 +3786,8 @@ class JarvisLive:
             self._dashboard = None
 
         while True:
+            if getattr(self, "_napping", False):
+                await self._hibernate()
             try:
                 self._ensure_executor()
                 print("[JARVIS] Connecting...")
