@@ -2145,6 +2145,8 @@ class JarvisLive:
 
     def _bargein(self) -> None:
         pre, self._barge_pre = self._barge_pre, []
+        if file_mic.folder():
+            print("[Test] interrupted by voice")
         self.interrupt()
         self._interrupted_until = time.monotonic() + 2.5
         for blk in pre:
@@ -2318,9 +2320,7 @@ class JarvisLive:
         cfg = dict(
             response_modalities=["AUDIO"],
             output_audio_transcription={},
-            input_audio_transcription=(
-                types.AudioTranscriptionConfig(language_codes=[_speech_code]) if _speech_code else {}
-            ),
+            input_audio_transcription=_gemini.hearing(LIVE_MODEL, _speech_code),
             system_instruction="\n".join(parts),
             # strip_meta drops this project's own `tier` / `brief` keys, which
             # exist for the local-engine tool budget and are not part of the

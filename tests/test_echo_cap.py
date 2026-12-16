@@ -55,3 +55,11 @@ def test_voice_over_our_own_speech_interrupts(gain):
 def test_echo_alone_does_not(gain):
     best, needed = longest_run(gain)
     assert best < needed
+
+
+def test_microphone_blocks_arrive_as_a_column():
+    """sounddevice hands over (n, 1). That shape once failed quietly, so nobody could ever interrupt."""
+    from core.echo import band_energies
+
+    block = voice(0.1, 200, 3)[:BLOCK].astype(np.int16)
+    assert np.allclose(band_energies(block.reshape(-1, 1), RATE), band_energies(block, RATE))
