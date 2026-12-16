@@ -48,6 +48,28 @@ def is_wake(text: str) -> bool:
     return bool(_WAKE.match(flat))
 
 
+class NapVoice:
+    """What may still be heard while falling asleep: the goodbye, once."""
+
+    def __init__(self):
+        self._open = self._heard = False
+
+    def announce(self) -> None:
+        self._open, self._heard = True, False
+
+    def sound(self) -> bool:
+        self._heard = self._heard or self._open
+        return self._open
+
+    def cut(self) -> None:
+        """The server dropped an older answer; the goodbye is still to come."""
+        self._heard = False
+
+    def turn_over(self) -> None:
+        if self._heard:
+            self._open = False
+
+
 class Ear:
     """Feeds microphone blocks to the clip cutter; only clips that could be the phrase are transcribed."""
 

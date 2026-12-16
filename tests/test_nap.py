@@ -19,6 +19,7 @@ def app(monkeypatch):
     j._napping = j._hibernating = False
     j._nap_notes, j._wake_enabled, j._awake, j._loop, j.session = [], False, True, None, object()
     j.said = []
+    j._reports = SimpleNamespace(halt=lambda: calls.append("report halted"))
     j.interrupt = lambda: None
     j.set_speaking = lambda v: None
     j._wait_spoken = lambda **k: None
@@ -40,7 +41,7 @@ def test_sleep_closes_everything_and_waking_brings_it_back(monkeypatch):
     j, calls = app(monkeypatch)
     assert j.power_event(power.SLEEP, power.VOICE) == power.SLEEPING
     until(lambda: "models off" in calls)
-    assert {"gestures off", "hide", "live off"} <= set(calls) and web_hud.BACKDROP.asleep and not sleep_mode.AWAKE.is_set()
+    assert {"gestures off", "hide", "live off", "report halted"} <= set(calls) and web_hud.BACKDROP.asleep and not sleep_mode.AWAKE.is_set()
     assert "Idem na spavanje" in j.said[0]
     assert j.deliver_say("podsetnik 15 minuta") and len(j.said) == 1
     assert j._report_say("izvestaj", "p") is False

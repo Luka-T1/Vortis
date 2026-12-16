@@ -76,6 +76,7 @@ from core import file_mic, shutdown_guard
 from core.noise_gate import NoiseGate
 from core import inputlock, outcome
 from core import habits
+from core.sleep_mode import NapVoice
 from core import runlog as _runlog
 from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
@@ -829,6 +830,7 @@ class JarvisLive:
         self._gestures = None
         self._napping = self._hibernating = False
         self._nap_notes = []
+        self._nap_voice = NapVoice()
         self._start_gestures()
         self._brief_opened = False
 
@@ -957,6 +959,8 @@ class JarvisLive:
         self._napping = True
         self._nap_deep = sleep_mode.settings()["deep"] if deep is None else deep
         self._nap_notes: list[str] = []
+        self._nap_voice = NapVoice()
+        self._reports.halt()
         threading.Thread(target=self._fall_asleep, args=(reason,), daemon=True, name="fall-asleep").start()
 
     def _fall_asleep(self, reason: str) -> None:
@@ -967,6 +971,7 @@ class JarvisLive:
             self.interrupt()
             time.sleep(0.4)
             self._interrupted = False
+            self._nap_voice.announce()
             how = "Idem na dubok san. Budi me prečicom ili ikonicom." if self._nap_deep else "Idem na spavanje."
             if self._deliver_now(f"Say exactly this in Serbian, nothing else, and call no tools: {how}", 8.0):
                 self._wait_spoken(start=3.0, limit=8.0)
@@ -1411,7 +1416,14 @@ class JarvisLive:
 
     def finish(self, timeout: float = 15.0) -> None:
         """Called on the Qt thread after the window has closed. The window is
-        already gone, so this wait is not something anybody sits through."""
+        already gone, so nothing may be heard any more while this waits."""
+        self._napping = self._nap_deep = True
+        self._nap_voice = NapVoice()
+        try:
+            self._reports.halt()
+            self.interrupt()
+        except Exception as e:
+            print(f"[JARVIS] going quiet: {e!r}")
         loop = getattr(self, "_loop", None)
         if loop is not None and loop.is_running():
             try:
@@ -1747,7 +1759,7 @@ class JarvisLive:
 
         if _sr.quiet() or getattr(self.ui, "muted", False) or inputlock.held():
             return False
-        return not (self._wake_enabled and not self._awake)
+        return not self._napping and not (self._wake_enabled and not self._awake)
 
     def _report_say(self, text: str, prompt: str) -> bool:
         from core.basics import speech
@@ -2738,6 +2750,8 @@ class JarvisLive:
             # listened to at all - not even for the wake word.
             if inputlock.held():
                 return
+            if self._napping:
+                return
             # ── Wake-word gate ───────────────────────────────────────────────
             # While asleep, the mic audio NEVER goes to Gemini (nothing is
             # streamed, so JARVIS can't respond to speech not addressed to it and
@@ -2962,6 +2976,8 @@ class JarvisLive:
                         self._last_reply_at = time.monotonic()
                         if self._interrupted and time.monotonic() < self._interrupted_until:
                             pass  # discard: interrupted
+                        elif self._napping and not self._nap_voice.sound():
+                            pass
                         elif self._basics.stale:
                             pass
                         elif not self._voice_turn.sound(response.data):
@@ -2980,6 +2996,7 @@ class JarvisLive:
                         sc = response.server_content
 
                         if getattr(sc, "interrupted", False):
+                            self._nap_voice.cut()
                             q = self.audio_in_queue
                             while q is not None:
                                 try:
@@ -3042,6 +3059,7 @@ class JarvisLive:
                                         _confirm.resolve(_ok)
 
                         if sc.turn_complete:
+                            self._nap_voice.turn_over()
                             if self._turn_done_event:
                                 self._turn_done_event.set()
                             if self._basics.stale:
@@ -4118,6 +4136,9 @@ class JarvisLive:
             print(f"[JARVIS] Reconnecting in {delay}s...")
             await asyncio.sleep(delay)
 
+EXIT_LIMIT = 5.0
+
+
 def _exit_process(code: int = 0) -> None:
     """End the process on purpose, after the atexit handlers.
 
@@ -4127,6 +4148,10 @@ def _exit_process(code: int = 0) -> None:
     there (cloud_agent returns Telegram to the server)."""
     import atexit
     import os as _os
+    atexit.unregister(sd._exit_handler)
+    guard = threading.Timer(EXIT_LIMIT, _os._exit, args=(code,))
+    guard.daemon = True
+    guard.start()
     try:
         atexit._run_exitfuncs()
     except Exception:

@@ -56,6 +56,7 @@ class Presence(QObject):
             app.aboutToQuit.connect(lambda: print("[Presence] the app is quitting", flush=True))
         self.tray: Optional[QSystemTrayIcon] = None
         self._paused: list = []
+        self._closing = False
         self.server = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self._build_tray()
@@ -91,6 +92,9 @@ class Presence(QObject):
         if obj is self.window and event.type() == QEvent.Type.Close:
             who = "from outside (close button, Alt+F4 or the taskbar)" if event.spontaneous() else "by the program"
             print(f"[Presence] window closed {who}", flush=True)
+            if not self._closing:
+                self._closing = True
+                QTimer.singleShot(0, QApplication.instance().quit)
         return False
 
     def _quiet_timers(self) -> None:
@@ -115,6 +119,7 @@ class Presence(QObject):
     def _handle(self, cmd: str) -> None:
         if cmd == "quit":
             print("[Presence] quit asked for by the tray or another copy", flush=True)
+            self._closing = True
             QApplication.instance().quit()
             return
         if cmd == "background":
