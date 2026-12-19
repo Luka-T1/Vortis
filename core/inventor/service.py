@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from core.copilot import copilot
-from core.inventor import mesh, ops, plan, sizes
+from core.inventor import axes, mesh, ops, plan, sizes
 from core.inventor.com import ComWorker, InventorUnavailable
 
 from core.user_dirs import folder as _user_folder
@@ -347,6 +347,7 @@ class InventorService:
     def _refresh_mesh(self, app) -> bool:
         try:
             self.mesh_version = mesh.publish(app)
+            axes.configure(app)
             return True
         except Exception:
             return False
@@ -364,7 +365,7 @@ class InventorService:
                 mine = job is not None and lifecycle.registry().owns_screen(job)
                 held = STATE.get("holo") or {}
                 show = held.get("auto", True) and (held.get("open") or mine)
-                STATE.update(holo=dict(held, ver=self.mesh_version, key=access_key(),
+                STATE.update(holo=dict(held, ver=self.mesh_version, key=access_key(), up=axes.up(),
                                        open=bool(show),
                                        size=self.last.get("size_mm") or held.get("size")))
             STATE.toast(f"INVENTOR · {action.upper().replace('_', ' ')}")

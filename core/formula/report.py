@@ -4,7 +4,7 @@ import textwrap
 import time
 from pathlib import Path
 
-from core.formula import calc as calclib, limits as limitlib, setup as setups
+from core.formula import calc as calclib, limits as limitlib, parts, setup as setups
 from core.formula.calc_base import NOT_RELIABLE, Result, fmt, geometry_origin, origin_of
 
 PAGE_W, PAGE_H, MARGIN = 595.0, 842.0, 40.0
@@ -192,6 +192,55 @@ def _paths(folder: Path, stem: str) -> tuple[Path, Path]:
 def export(res: Result, home: Path | None = None) -> dict:
     blocks = result_blocks(res)
     md, pdf = _paths(folder_for(home), res.id)
+    md.write_text(to_markdown(blocks), encoding="utf-8")
+    pages = to_pdf(blocks, pdf)
+    return {"md": md, "pdf": pdf, "pages": pages}
+
+
+def design_data(setup: dict, home: Path | None = None) -> dict:
+    """Every calculation on the setup, the inputs that are still assumptions, and the limits it misses."""
+    lim = limitlib.load(home)
+    runs = [c.run(setup, None, lim) for c in calclib.REGISTRY.values()]
+    assumed: dict = {}
+    for res in runs:
+        for v in res.inputs:
+            if v.origin == "pretpostavka" and v.value is not None:
+                assumed.setdefault((v.name, fmt(v.value), v.unit), []).append(res.title)
+    return {"runs": runs, "assumed": assumed, "failed": calclib.failed_limits(setup, home)}
+
+
+def design_blocks(setup: dict, home: Path | None = None) -> list:
+    d = design_data(setup, home)
+    bad = [r for r in d["runs"] if not r.reliable]
+    blocks = [("h1", f"Design izveštaj: {setup.get('name', 'setup')}"), ("p", f"Datum: {time.strftime('%Y-%m-%d %H:%M')}"),
+              ("p", "Sve vrednosti su izračunate iz setupa. Izveštaj ne sadrži merenja na vozilu ni proveru čvrstoće.")]
+    if bad:
+        blocks.append(("alert", "REZULTAT NIJE POUZDAN: " + "; ".join(f"{r.title} ({', '.join(r.reasons)})" for r in bad) + "."))
+    blocks.append(("h2", "Granice koje setup ne ispunjava"))
+    blocks += [("p", f) for f in d["failed"]] or [("p", "Nijedna.")]
+    blocks.append(("h2", "Ulazi koji su još pretpostavke"))
+    if d["assumed"]:
+        blocks.append(("table", ["Ulaz", "Vrednost", "Jedinica", "Koristi se u"],
+                       [[name, value, unit, ", ".join(dict.fromkeys(used))] for (name, value, unit), used in d["assumed"].items()]))
+    else:
+        blocks.append(("p", "Nijedan."))
+    for r in d["runs"]:
+        passed = sum(1 for _, ok in r.checks if ok)
+        blocks += [("h2", r.title), ("p", f"{r.explanation['what']} {r.explanation['why']}"), ("p", f"Formula: {r.formula}"),
+                   ("p", f"Izvor (na nivou poglavlja): {r.reference}"),
+                   ("table", ["Veličina", "Vrednost", "Jedinica", "Tipičan opseg i izvor", "Status"],
+                    [[o.name, fmt(o.value, o.digits), o.unit, o.range_text, o.status] for o in r.outputs]),
+                   ("p", f"Samoprovera: {passed} od {len(r.checks)} provera je prošlo.")]
+        blocks += [("p", "Napomena: " + n) for n in (*r.warnings, *r.notes)]
+    blocks += [("h2", "Delovi i dužine iz tačaka"),
+               ("table", ["Deo", "Osovina", "Komada", "Dužina [mm]", "Između"],
+                [[p["name"], p["axle"], str(p["qty"]), f"{p['length']:.2f}", p["between"]] for p in parts.bill(setup)])]
+    return blocks
+
+
+def export_design(setup: dict, home: Path | None = None) -> dict:
+    blocks = design_blocks(setup, home)
+    md, pdf = _paths(folder_for(home), "design-" + setups.slug(setup.get("name", "setup")))
     md.write_text(to_markdown(blocks), encoding="utf-8")
     pages = to_pdf(blocks, pdf)
     return {"md": md, "pdf": pdf, "pages": pages}

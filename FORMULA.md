@@ -16,6 +16,8 @@ Komande se izgovaraju ili kucaju. Vrednosti iz početnog setupa su **pretpostavk
 | "izvezi" | pravi Markdown i PDF |
 | "prekini wizard" | izlazi |
 
+Iste odgovore daju dugmad na panelu. Dugme **Čarobnjaci** nudi sve teme. Dugme se pritiska mišem ili rukom: pinch drži, a puštanje na istom dugmetu je klik.
+
 Neobična vrednost traži potvrdu, a nemoguća se odbija uz razlog.
 
 ## Proračun bez vođenja
@@ -34,13 +36,18 @@ Svaki proračun daje formulu, ulaze sa jedinicama i poreklom, rezultat, uobičaj
 | poređenje | "uporedi setup kiša i suvo" |
 | provera poznatih problema | "proveri setup" |
 | jedna strana sa svim podešavanjima | "setup sheet", "izvezi setup sheet" |
+| ceo izveštaj sa svim proračunima, pretpostavkama i spiskom delova | "design izveštaj", "izvezi design izveštaj" |
 | trke i pogledi | "skidpad", "ubrzanje", "autokros", "izdržljivost", "slalom", "prikaži vešanje", "gume" |
 
 ## Pravi podaci
 
 Fajlovi idu u `%USERPROFILE%\.vortis\formula\import`.
 
-**Tačke vešanja:** `hardpoints.csv`, komanda "uvezi tačke". Izvezi koordinate iz Inventora u CSV sa kolonama `axle;point;x;y;z`:
+**Tačke vešanja iz Inventora:** otvori deo ili sklop i reci "uvezi tačke iz Inventora". Čitaju se radne tačke nazvane po osovini i tački, npr. `front_lbj` ili `rear_wheel_center`, i radna osa `front_rocker_axis`. Za svaku osovinu koja se uvozi potrebna je i tačka `wheel_center`. Model može imati osu Z ili osu Y naviše; to se prepoznaje po položaju centra točka. Izmena čeka "primeni predlog".
+
+**Uspravnik:** "napravi prednji uspravnik" ili "napravi zadnji uspravnik" pravi deo u Inventoru tačno na tačkama iz setupa. Prečnici i debljine su pretpostavke, a čvrstoća se ne proverava.
+
+**Tačke vešanja iz fajla:** `hardpoints.csv`, komanda "uvezi tačke". Kolone su `axle;point;x;y;z`:
 
 ```
 axle;point;x;y;z
@@ -68,6 +75,4 @@ Na početnom setupu ugao je oko 9,7° do 95% granice, koliko daje i geometrija (
 ## Ograničenja
 
 - Proračuni su provereni analitičkim slučajevima. Nisu upoređeni sa merenjima na vozilu ni sa drugim programom.
-- Navedena literatura (Milliken, Gillespie, Dixon) upućuje na temu, ne na konkretan rešen primer.
-- Dugmad vođenih koraka još ne rade na HUD-u; koriste se glas i tekst.
-- Tačke se iz Inventora uvoze kroz CSV, ne direktno.
+- Upravljivost u krivini je proverena na jednom zadatku iz Gillespieja, sa podacima iz javno objavljenog rešenja (`tests/test_formula_textbook.py`). Za Milliken nije nađen proverljiv rešen primer, pa navedena literatura upućuje samo na temu.

@@ -597,6 +597,7 @@ apply=function(s){
  prev(s);
  if(s&&s.copilot)renderCo(s.copilot);const h=s&&s.holo;if(!h)return;if(h.size)renderDim(h.size);
  if(h.key)HL.key=h.key;
+ if(h.up)HL.up=h.up;
  if(h.ver&&h.ver!==HL.ver){HL.ver=h.ver;fetchMesh();}
  if(h.open!==undefined&&h.open!==HL.vis)show(!!h.open);
 };
@@ -663,18 +664,20 @@ const ov=document.createElement('canvas');ov.id='holoOv';cv.after(ov);const o=ov
 const chip=document.createElement('div');chip.id='holoTool';el.append(chip);
 const TL={n:0,dims:true,plan:null,stroke:null,grid:1,section:null,secOff:0,measure:false,pts:[],sx:0};
 const VIEW={iso:[-.5,.7],top:[0,0],front:[-Math.PI/2,0],right:[-Math.PI/2,-Math.PI/2],fit:null};
+const VIEWY={iso:[.6155,-Math.PI/4],top:[Math.PI/2,0],front:[0,0],right:[0,-Math.PI/2],fit:null};
+const facesXY=n=>n===(HL.up==='y'?'front':'top');
 const AX=['X','Y','Z'];
 function box(){const g=HL.geo;if(!g)return null;if(!g.boundingBox)g.computeBoundingBox();return g.boundingBox;}
 function setChip(t){chip.textContent=t||'';chip.style.display=t?'block':'none';}
 function label(){const b=[];if(TL.plan)b.push('PLAN · '+TL.plan.toUpperCase()+' · GRID '+TL.grid+' MM');if(TL.section!==null)b.push('SECTION '+AX[TL.section]+' '+(TL.secOff>=0?'+':'')+TL.secOff.toFixed(1)+' MM ⇆');if(TL.measure)b.push(TL.pts.length===2?'MEASURE':'MEASURE · PICK '+(TL.pts.length+1));setChip(b.join('  |  '));}
-function view(name){const v=VIEW[name];HL.idle=false;if(v){HL.rx=v[0];HL.ry=v[1];}HL.dist=HL.r*4.4;HL.flat=name==='top';}
+function view(name){const v=(HL.up==='y'?VIEWY:VIEW)[name];HL.idle=false;if(v){HL.rx=v[0];HL.ry=v[1];}HL.dist=HL.r*4.4;HL.flat=name==='top'||facesXY(name);}
 function plane(){const T=HL.three,b=box();if(!T||!b||TL.section===null)return;if(!TL.plane)TL.plane=new T.Plane();const n=[0,0,0];n[TL.section]=-1;
  const c=(b.min.getComponent(TL.section)+b.max.getComponent(TL.section))/2+TL.secOff;TL.plane.set(new T.Vector3(n[0],n[1],n[2]),c);HL.group.updateMatrixWorld(true);TL.plane.applyMatrix4(HL.group.matrixWorld);}
 function clip(){if(!HL.three||!HL.ren)return;const on=TL.section!==null;HL.ren.localClippingEnabled=on;plane();const list=on?[TL.plane]:[];
  HL.group.children.forEach(m=>{if(m.material&&m.material.clippingPlanes!==list){m.material.clippingPlanes=list;m.material.needsUpdate=true;}});TL.clipMat=HL.fill&&HL.fill.material;}
 function tool(t){
- if(t.tool==='view'){if(!TL.plan||t.view!=='top'){TL.plan=null;}view(t.view);}
- else if(t.tool==='plan'){TL.plan=TL.plan===t.plan?null:t.plan;TL.measure=false;if(TL.plan)view('top');}
+ if(t.tool==='view'){if(!TL.plan||!facesXY(t.view)){TL.plan=null;}view(t.view);}
+ else if(t.tool==='plan'){TL.plan=TL.plan===t.plan?null:t.plan;TL.measure=false;if(TL.plan)view(HL.up==='y'?'front':'top');}
  else if(t.tool==='section'){TL.section=TL.section===null?0:TL.section===2?null:TL.section+1;TL.secOff=0;HL.idle=false;}
  else if(t.tool==='measure'){TL.measure=!TL.measure;TL.pts=[];TL.plan=null;HL.idle=false;}
  else if(t.tool==='dims'){TL.dims=!TL.dims;}
@@ -740,7 +743,8 @@ function render(a){const j=JSON.stringify(a||null);if(j===sig)return;sig=j;box.t
  const y=document.createElement('button');y.textContent=a.ok||'APPROVE';y.onclick=()=>{send({type:'approval',id:a.id,ok:true});render(null);};
  const n=document.createElement('button');n.className='s';n.textContent='DENY';n.onclick=()=>{send({type:'approval',id:a.id,ok:false});render(null);};
  row.append(y,n);box.append(b,p,row);}
-function btnAt(){if(!box.classList.contains('on')||!P.inside)return null;const r=stg.getBoundingClientRect();const e=document.elementFromPoint(P.x*view.c+view.ox+r.left,P.y*view.c+r.top);return e&&e.closest?e.closest('#approve button'):null;}
+function labBtn(f,cx,cy){let d=null;try{d=f.contentDocument;}catch(_){}if(!d)return null;const r=f.getBoundingClientRect(),s=r.width/(f.offsetWidth||1);const e=d.elementFromPoint((cx-r.left)/s,(cy-r.top)/s);const b=e&&e.closest?e.closest('#acts button'):null;return b&&!b.disabled?b:null;}
+function btnAt(){if(!P.inside)return null;const r=stg.getBoundingClientRect(),cx=P.x*view.c+view.ox+r.left,cy=P.y*view.c+r.top;const e=document.elementFromPoint(cx,cy);if(!e||!e.closest)return null;if(e.tagName==='IFRAME'&&e.closest('#doc'))return labBtn(e,cx,cy);return box.classList.contains('on')?e.closest('#approve button'):null;}
 let armed=null;
 const d0=R.down.bind(R),u0=R.up.bind(R);
 R.down=function(){if(P.src==='hand'){const b=btnAt();if(b){armed=b;b.classList.add('hot');return;}}d0();};
