@@ -37,6 +37,12 @@ def _tick(alert) -> None:
         social_queue.tick()
     except Exception as exc:
         log.error("social queue tick failed: %r", exc)
+    try:
+        from core import social_pack
+
+        social_pack.tick()
+    except Exception as exc:
+        log.error("social pack tick failed: %r", exc)
 
 
 def _run(alert) -> None:

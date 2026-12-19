@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import json
-import shutil
 import subprocess
 from datetime import datetime, timezone
+
+from core import readonly_guard
 
 BLOCKED = ("realware",)
 TIMEOUT = 25
@@ -19,14 +19,7 @@ def blocked(*parts) -> bool:
 
 
 def _gh(*args: str):
-    exe = shutil.which("gh")
-    if not exe:
-        raise RuntimeError("gh is not installed")
-    done = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=TIMEOUT, shell=False)
-    if done.returncode != 0:
-        raise RuntimeError((done.stderr or "gh failed").strip()[:160])
-    return json.loads(done.stdout or "[]")
+    return readonly_guard.run_gh(args)
 
 
 def _when(value) -> datetime:
