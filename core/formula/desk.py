@@ -227,7 +227,7 @@ class Desk:
         """Run a job on the Inventor thread; a refusal comes back as a SetupError with the reason."""
         from core.inventor.com import InventorUnavailable
         from core.inventor.ops import ModelError
-        from core.inventor.service import service
+        from core.inventor.service import _com_message, service
 
         try:
             return (self.inventor or service().worker.call)(job, launch=launch, timeout=INVENTOR_TIMEOUT)
@@ -235,6 +235,10 @@ class Desk:
             raise SetupError(str(e)) from e
         except TimeoutError:
             raise SetupError("Inventor nije odgovorio na vreme") from None
+        except Exception as e:
+            if type(e).__name__ != "com_error":
+                raise
+            raise SetupError(f"Inventor je prijavio grešku: {_com_message(e)}") from e
 
     def _import_inventor(self) -> str:
         from core.inventor import hardpoints

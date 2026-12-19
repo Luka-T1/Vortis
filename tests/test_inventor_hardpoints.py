@@ -108,3 +108,15 @@ def test_missing_inventor_is_said_and_changes_nothing(tmp_path):
     d.inventor = gone
     before = str(d.setup)
     assert "Inventor nije pokrenut" in d.command("uvezi tačke iz Inventora") and str(d.setup) == before and d.proposal is None
+
+
+def test_com_failure_is_said_and_changes_nothing(tmp_path):
+    class com_error(Exception):
+        pass
+
+    def broken(job, launch=False, timeout=None):
+        raise com_error(-2147352567, "Exception occurred.", (0, None, "dokument je zaključan", None, 0, 0), None)
+
+    d = Desk(home=tmp_path)
+    d.inventor = broken
+    assert "dokument je zaključan" in d.command("uvezi tačke iz Inventora") and d.proposal is None
