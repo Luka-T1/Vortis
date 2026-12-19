@@ -148,6 +148,9 @@ class WhisperSTT:
                                   # fills with an invented sentence
             condition_on_previous_text=False,   # stops one bad transcript from
                                                 # steering every one after it
+            temperature=(0.0, 0.4),   # the default ladder has six rungs and a doubtful
+                                      # transcript climbs all of them: 5 s instead of
+                                      # 2 s, for no better words. One retry is kept.
         )
         # The work happens HERE — `segments` is a generator.
         text = " ".join(s.text.strip() for s in segments).strip()
