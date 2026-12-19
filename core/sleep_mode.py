@@ -23,6 +23,8 @@ LONGEST = 3.2
 AWAKE = threading.Event()      # cleared during sleep; screen-only background loops wait on it
 AWAKE.set()
 UNLOAD_AFTER = 60.0
+QUICK_FRAMES, FULL_FRAMES, MAX_TOKENS = 400, 3000, 40     # mel frames: 4 s and Whisper's own 30 s window
+_CUE = re.compile(r"wak|vak|wek|bud|ustan|[vw][aeo]rt|vrt|fort|jarv|dzarv")   # anything like the phrase, mis-heard or not
 _NAME = r"(?:v[oe]rt\w*|w[oe]rt\w*|fort[iy]\w*|jarvis\w*|dzarvis\w*)"
 _WAKE = re.compile(rf"^(?:(?:hey|hej|ok|okay) )?(?:{_NAME} (?:wake up|wakeup|probudi se|budi se|ustani)|(?:wake up|probudi se) {_NAME}"
                    rf"|probudi se|(?:hey|hej) {_NAME})$")
@@ -41,11 +43,14 @@ def settings() -> dict:
     return out
 
 
-def is_wake(text: str) -> bool:
+def _flat(text: str) -> str:
     from core.duet_results import fold
 
-    flat = " ".join(re.sub(r"[^a-z0-9 ]+", " ", fold(text)).split())
-    return bool(_WAKE.match(flat))
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", fold(text)).split())
+
+
+def is_wake(text: str) -> bool:
+    return bool(_WAKE.match(_flat(text)))
 
 
 class NapVoice:
@@ -81,6 +86,7 @@ class Ear:
         self._rest = np.empty(0, dtype=np.int16)
         self._clips: queue.Queue = queue.Queue(maxsize=3)
         self._model = None
+        self._tokens = {}
         self._transcribe = transcribe or self._whisper
         self._stop = threading.Event()
         threading.Thread(target=self._work, daemon=True, name="sleep-ear").start()
@@ -99,18 +105,42 @@ class Ear:
     def close(self) -> None:
         self._stop.set()
 
-    def _whisper(self, clip) -> list[str]:
+    def _load(self):
         if self._model is None:
             from faster_whisper import WhisperModel
+            from faster_whisper.tokenizer import Tokenizer
 
-            self._model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=2)
-        audio = clip.astype(np.float32) / 32768.0
-        out = []
-        for language in ("en", "sr"):
-            parts, _ = self._model.transcribe(audio, beam_size=1, language=language, temperature=0.0,
-                                              condition_on_previous_text=False, vad_filter=True)
-            out.append(" ".join(p.text for p in parts if p.no_speech_prob < 0.5).strip())
-            if is_wake(out[-1]):
+            self._model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=1)
+            self._tokens = {code: Tokenizer(self._model.hf_tokenizer, self._model.model.is_multilingual,
+                                            task="transcribe", language=code) for code in ("en", "sr")}
+        return self._model
+
+    def _read(self, enc, language: str) -> str:
+        """Decodes one language from an encoder pass that is already done."""
+        model, tokens = self._model, self._tokens[language]
+        prompt = model.get_prompt(tokens, [], without_timestamps=True)
+        got = model.model.generate(enc, [prompt], beam_size=1, max_length=MAX_TOKENS, suppress_blank=True,
+                                   suppress_tokens=[-1], return_no_speech_prob=True)[0]
+        if got.no_speech_prob >= 0.5 or not got.sequences_ids:
+            return ""
+        return tokens.decode(got.sequences_ids[0]).strip()
+
+    def _whisper(self, clip) -> list[str]:
+        """One encoder pass per window, shared by both languages. A short window is cheap and good enough to see
+        whether the clip holds anything like the phrase; only such a clip gets the full window to be read properly."""
+        from faster_whisper.audio import pad_or_trim
+
+        model = self._load()
+        feats = model.feature_extractor(clip.astype(np.float32) / 32768.0, chunk_length=30)
+        out: list[str] = []
+        for frames in (QUICK_FRAMES, FULL_FRAMES):
+            out = []
+            enc = model.encode(pad_or_trim(feats[:, :frames], frames))
+            for language in ("en", "sr"):
+                out.append(self._read(enc, language))
+                if is_wake(out[-1]):
+                    return out
+            if frames == QUICK_FRAMES and not any(_CUE.search(_flat(t)) for t in out):
                 break
         return out
 
