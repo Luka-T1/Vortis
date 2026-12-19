@@ -73,6 +73,15 @@ def plane_of_sketch(sess) -> tuple:
     return o, n
 
 
+def side_offsets(k, feature: str, n, origin) -> list[float]:
+    """Distances along n of the corners of a feature's walls, for an end face that merged into its neighbour."""
+    out = []
+    for f in k.topo().faces:
+        if f.feature == feature and not (f.type == "plane" and f.normal is not None and geom.parallel(f.normal, n, 0.05)):
+            out += [geom.dot(geom.sub(geom.tup(v.Point, 10.0), origin), geom.unit(n)) for v in f.obj.Vertices]
+    return out
+
+
 def cap_faces(k, feature: str, n) -> list:
     topo = k.topo()
     return [f for f in topo.faces if f.feature == feature and f.type == "plane" and f.normal is not None

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import html
+import math
 import threading
 from pathlib import Path
 
@@ -18,6 +19,12 @@ LABELS = {"ackermann": ("Ackermann", "%"), "caster": ("Caster", "deg"), "camber"
           "arb_rear": ("Zadnji stabilizator", "N·m/deg"), "spring_front": ("Prednja opruga", "N/mm"),
           "spring_rear": ("Zadnja opruga", "N/mm"), "cg_height": ("Visina težišta", "mm"), "mass": ("Masa", "kg"),
           "front_weight": ("Udeo težine napred", ""), "power_kw": ("Snaga", "kW"), "rack_per_rev": ("Hod letve", "mm/krug")}
+INVENTOR_TIMEOUT = 180.0
+HOME = ({"label": "Čarobnjaci", "say": "pokreni wizard"}, {"label": "Setup sheet", "say": "setup sheet"},
+        {"label": "Design izveštaj", "say": "design izveštaj"}, {"label": "Proveri setup", "say": "proveri setup"})
+WIZARDS = (("Opruge", "opruge"), ("Amortizeri", "amortizere"), ("Stabilizator", "stabilizator"), ("Geometrija", "geometriju"),
+           ("Ackermann", "ackermann"), ("Letva", "letvu"), ("Sila na volanu", "silu na volanu"), ("Prenos težine", "prenos"),
+           ("Podešavanje", "podešavanje"), ("Skidpad", "skidpad"), ("Setup sheet", "setup sheet"))
 EVENTS = {"acceleration": "Ubrzanje 75 m", "skidpad": "Skidpad", "autocross": "Autocross", "endurance": "Endurance"}
 
 
@@ -60,6 +67,7 @@ class Desk:
         self.proposal: dict | None = None
         self.home = home
         self.show = show
+        self.inventor = None
         self.last: dict = {}
         self.last_result = None
         self.last_kind = ""
@@ -67,7 +75,7 @@ class Desk:
         self.wizard = Wizard(self)
         self._lock = threading.RLock()
 
-    def _out(self, title: str, text: str, cards=(), charts=(), setup: dict | None = None, actions=()) -> str:
+    def _out(self, title: str, text: str, cards=(), charts=(), setup: dict | None = None, actions=HOME) -> str:
         self.last = {"title": title, "text": text, "cards": [list(c) for c in cards], "charts": list(charts), "actions": list(actions),
                      "scene": frames(setup or self.setup), "name": (setup or self.setup)["name"]}
         if self.show:
@@ -120,13 +128,33 @@ class Desk:
                 + ("Granice koje ne ispunjava: " + "; ".join(failed) + "." if failed else "Sve granice su ispunjene.") + " Reci: izvezi setup sheet.")
         return self._out("Setup sheet", text, cards, actions=self._actions)
 
+    def _op_design(self, o: dict) -> str:
+        self.last_kind = "design"
+        if o.get("export"):
+            made = report.export_design(self.setup, self.home)
+            return self._out("Design izveštaj izvezen", f"Design izveštaj je izvezen: {made['md']} i {made['pdf']} ({made['pages']} strana).")
+        d = report.design_data(self.setup, self.home)
+        bad = [r.title for r in d["runs"] if not r.reliable]
+        text = (f"Design izveštaj za {self.setup['name']} ima {len(d['runs'])} proračuna. Pretpostavki među ulazima: {len(d['assumed'])}. "
+                + ("Nije pouzdano: " + "; ".join(bad) + ". " if bad else "Svi proračuni su prošli samoproveru. ")
+                + ("Granice koje ne ispunjava: " + "; ".join(d["failed"]) + "." if d["failed"] else "Sve granice su ispunjene.")
+                + " Reci: izvezi design izveštaj.")
+        self._actions = [{"label": "Izvezi", "say": "izvezi design izveštaj"}, *HOME[:2]]
+        return self._out("Design izveštaj", text, [(r.title, "pouzdan" if r.reliable else "nije pouzdan", "") for r in d["runs"]],
+                         actions=self._actions)
+
     def _op_calc(self, o: dict) -> str:
         res = calclib.run(o["id"], self.setup, o.get("overrides"), self.home)
         return self.show_result(res, res.summary() + " Reci: objasni mi, ili: izvezi.",
                                 [{"label": "Objasni mi", "say": "objasni mi"}, {"label": "Izvezi", "say": "izvezi"}])
 
     def _op_wizard(self, o: dict) -> str:
-        return self.wizard.start(o.get("topic", ""))
+        topic = o.get("topic", "")
+        if topic:
+            return self.wizard.start(topic)
+        self.wizard.reset()
+        return self._out("Čarobnjaci", "Izaberi temu. Svaki čarobnjak pita korak po korak i na kraju daje proračun.",
+                         actions=[{"label": label, "say": f"pokreni wizard za {name}"} for label, name in WIZARDS])
 
     def _op_wizard_stop(self, _o: dict) -> str:
         if not self.wizard.active:
@@ -140,6 +168,8 @@ class Desk:
                          actions=self._actions)
 
     def _op_export(self, o: dict) -> str:
+        if self.last_kind == "design" and not o.get("sheet") and not o.get("calc"):
+            return self._op_design({"export": True})
         if o.get("sheet") or (self.last_kind == "sheet" and not o.get("calc")):
             return self.sheet(export=True)
         return self.export()
@@ -183,6 +213,8 @@ class Desk:
 
     def _op_import(self, o: dict) -> str:
         tires = o.get("what") == "tire"
+        if not tires and o.get("from") == "inventor":
+            return self._import_inventor()
         path = importer.folder(self.home) / ("tires.csv" if tires else "hardpoints.csv")
         new, note = (importer.fit_tire if tires else importer.hardpoints)(self.setup, path)
         if not tires:
@@ -190,6 +222,41 @@ class Desk:
         self._keep(new)
         self.proposal = None
         return self._out("Uvoz guma", note + " Za povratak reci: vrati.")
+
+    def _inventor(self, job, launch: bool = False):
+        """Run a job on the Inventor thread; a refusal comes back as a SetupError with the reason."""
+        from core.inventor.com import InventorUnavailable
+        from core.inventor.ops import ModelError
+        from core.inventor.service import service
+
+        try:
+            return (self.inventor or service().worker.call)(job, launch=launch, timeout=INVENTOR_TIMEOUT)
+        except (InventorUnavailable, ModelError) as e:
+            raise SetupError(str(e)) from e
+        except TimeoutError:
+            raise SetupError("Inventor nije odgovorio na vreme") from None
+
+    def _import_inventor(self) -> str:
+        from core.inventor import hardpoints
+
+        rows, where = self._inventor(lambda app: hardpoints.read(app, setups.POINTS + setups.ROD_POINTS))
+        new, note = importer.points(self.setup, rows)
+        return self._propose_points(new, f"{where} {note}")
+
+    def _op_upright(self, o: dict) -> str:
+        from core.inventor import upright
+
+        axle, setup = o.get("axle", "front"), self.setup
+        made = self._inventor(lambda app: upright.from_setup(app, setup, axle), launch=True)
+        s = made["sizes"]
+        cards = [("Razmak kugli", f"{math.dist(setup[axle]['lbj'], setup[axle]['ubj']):.2f}", "mm"),
+                 ("Zapremina", f"{made['volume_mm3'] / 1000:.1f}", "cm³"),
+                 ("Ležaj točka, pretpostavka", f"{s['bearing_bore']:g}", "mm"),
+                 ("Otvor za zglob, pretpostavka", f"{s['joint_bore']:g}", "mm"),
+                 ("Ploča, pretpostavka", f"{s['plate']:g}", "mm")]
+        return self._out("Uspravnik", f"{'Zadnji' if axle == 'rear' else 'Prednji'} levi uspravnik je napravljen u Inventoru iz tačaka "
+                         f"setupa {setup['name']}. Svih {len(made['checks'])} provera je prošlo. Položaji zglobova su iz setupa, a prečnici "
+                         "i debljine su pretpostavke. Deo nije sačuvan i nije proveren na čvrstoću.", cards)
 
     def _propose_points(self, new: dict, note: str) -> str:
         moved = parts.moved_points(self.setup, new)

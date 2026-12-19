@@ -4,10 +4,10 @@ from __future__ import annotations
 from typing import Callable
 
 from core.inventor import geom, measure, refs
-from core.inventor.checks import Report, TOL_DEG, compare, flag
+from core.inventor.checks import Report, TOL_DEG, TOL_MM, compare, flag
 from core.inventor.enums import SYMMETRIC
 from core.inventor.fcommon import (DIRECTIONS, cap_faces, deg, finish, mm, num, operation, plane_of_sketch, positive,
-                                   volume)
+                                   side_offsets, volume)
 from core.inventor.ops import ModelError
 from core.inventor.params import strict
 from core.inventor.sketches import need
@@ -78,6 +78,10 @@ def extrude(k, p: dict, rep: Report) -> dict:
         else:
             if mode == "distance":
                 far = max(abs(o) for o in offs) if offs else None
+                if op_name != "cut" and (far is None or abs(far - requested) > TOL_MM):
+                    offs = side_offsets(k, name, n, origin) or offs
+                    far = max(abs(o) for o in offs) if offs else None
+                    data["measured_on"] = "side walls; the end face is flush with another feature"
                 rep.add(compare(f"extrude {name} distance", requested, far))
                 if offs and direction == "positive" and op_name != "cut":
                     rep.add(compare(f"extrude {name} direction", 1.0, 1.0 if max(offs, key=abs) > 0 else -1.0, 0.0, ""))
