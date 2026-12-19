@@ -14,6 +14,9 @@ from core.inventor.enums import HEALTH_NAMES, HEALTHY
 from core.inventor.ops import ModelError, has_body
 from core.inventor.refs import Edge, Face, Topology
 
+MODEL_DIAMETER = {21761: "MajorDiameterMax", 21762: "MinorDiameterMin", 21763: "PitchDiameterMin",
+                  21764: "TapDrillDiameter"}
+
 
 def solids(cd) -> list:
     out = []
@@ -54,6 +57,11 @@ def volume_mass(cd) -> dict:
     except Exception:
         pass
     return out
+
+
+def body_volume(body) -> float:
+    """Volume of one solid body in mm3; the argument is the allowed error in percent."""
+    return body.Volume(1e-4) * 1000.0
 
 
 def hole_faces(topo: Topology) -> list[Face]:
@@ -118,6 +126,27 @@ def fillet_radii(topo: Topology, feature: str) -> list[float]:
     return sorted(set(round(r, 9) for r in out))
 
 
+def end_radii(topo: Topology, feature: str) -> list[float]:
+    """Radii at the two ends of a variable fillet, from the arcs it leaves on the neighbouring faces."""
+    out = [_arc_radius(e) for f in topo.faces if f.feature == feature for e in f.edges]
+    return sorted(round(r, 9) for r in out if r is not None)
+
+
+def _arc_radius(e: Edge) -> Optional[float]:
+    """Radius of an edge whose curvature is the same all along it; Inventor stores such ends as splines."""
+    if e.type == "arc":
+        return e.radius
+    if e.type != "bspline":
+        return None
+    ev = e.obj.Evaluator
+    lo, hi = ev.GetParamExtents()
+    at = [lo + (hi - lo) * i / 4 for i in range(5)]
+    bend = ev.GetCurvature(at, [0.0] * 15, [0.0] * 5)[-1]
+    if min(bend) <= 1e-9 or max(bend) - min(bend) > 1e-6 * max(bend):
+        return None
+    return 10.0 / (sum(bend) / len(bend))
+
+
 def chamfer_sizes(topo: Topology, feature: str) -> list[dict]:
     """For each planar face created by a chamfer: its width across the bevel and the angle to neighbours."""
     out = []
@@ -179,20 +208,23 @@ def sketch_status(sk) -> dict:
 
 
 def thread_data(hole_feature) -> dict:
-    """Thread designation, class and depth of a tapped hole as stored in the feature."""
-    out: dict[str, Any] = {"tapped": bool(hole_feature.Tapped)}
+    """Thread designation, class and depth of a tapped hole or a thread feature, as Inventor stores them."""
+    external = hasattr(hole_feature, "ThreadInfo")
+    out: dict[str, Any] = {"tapped": external or bool(hole_feature.Tapped)}
     if not out["tapped"]:
         return out
-    ti = hole_feature.TapInfo
-    for key in ("ThreadDesignation", "Class", "ThreadType", "RightHanded", "FullTapDepth", "ThreadDepth",
-                "NominalDiameter", "Pitch", "TapDrillDiameter", "MajorDiameter", "MinorDiameter",
-                "ThreadDepthIsFull", "Direction", "ThreadDescription"):
+    ti = hole_feature.ThreadInfo if external else hole_feature.TapInfo
+    for key in ("ThreadDesignation", "Class", "ThreadType", "RightHanded", "FullThreadDepth", "NominalSize", "Pitch",
+                "TapDrillDiameter", "MajorDiameterMax", "MajorDiameterMin", "PitchDiameterMin", "MinorDiameterMax",
+                "MinorDiameterMin"):
         try:
-            v = getattr(ti, key)
+            out[key] = getattr(ti, key)
         except Exception:
             continue
-        if isinstance(v, float):
-            v = v * 10.0 if key in ("ThreadDepth", "NominalDiameter", "Pitch", "TapDrillDiameter",
-                                     "MajorDiameter", "MinorDiameter") else v
-        out[key] = v
+    if out.get("FullThreadDepth") is False:
+        out["ThreadDepth"] = (hole_feature if external else ti).ThreadDepth.Value * 10.0
+    try:
+        out["model_diameter"] = out.get(MODEL_DIAMETER.get(getattr(ti, "_DiameterInModel")))
+    except Exception:
+        out["model_diameter"] = None
     return out

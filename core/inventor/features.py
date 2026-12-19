@@ -9,6 +9,7 @@ from core.inventor.enums import SYMMETRIC
 from core.inventor.fcommon import (DIRECTIONS, cap_faces, deg, finish, mm, num, operation, plane_of_sketch, positive,
                                    volume)
 from core.inventor.ops import ModelError
+from core.inventor.params import strict
 from core.inventor.sketches import need
 
 
@@ -83,6 +84,9 @@ def extrude(k, p: dict, rep: Report) -> dict:
             elif mode == "symmetric":
                 spread = (max(offs) - min(offs)) if len(offs) >= 2 else None
                 rep.add(compare(f"extrude {name} symmetric total", requested, spread))
+                if len(offs) == 1:
+                    rep.checks.pop()
+                    rep.add(compare(f"extrude {name} symmetric half, other side open", requested / 2, abs(offs[0])))
                 if len(offs) >= 2:
                     rep.add(compare(f"extrude {name} symmetric balance", 0.0, abs(max(offs) + min(offs))))
             else:
@@ -127,7 +131,8 @@ def fillet(k, p: dict, rep: Report) -> dict:
     if var in (None, ""):
         rep.add(compare(f"fillet {name} radius", want[0], got[0] if len(got) == 1 else (got or None)))
     else:
-        rep.add(flag(f"fillet {name} variable radius faces created", bool(got), f"radii seen {got}"))
+        ends = measure.end_radii(k.topo(), name)
+        rep.add(compare(f"fillet {name} end radii", want, ends if len(ends) == 2 else (ends or None)))
     rep.add(flag(f"fillet {name} removed material", volume(k) < before - 1e-9, ""))
     return {"summary": f"fillet {name} r={want}", "feature": name, "edges": [e.id for e in edges],
             "radii_mm": got}
@@ -148,5 +153,5 @@ def run(k, p: dict):
     fn = FEATURES.get(kind)
     if fn is None:
         raise ModelError(f"feature type '{kind}' is unknown; use {', '.join(sorted(FEATURES))}")
-    data, rep = k.step(f"{kind}", lambda rep: fn(k, p, rep))
+    data, rep = k.step(f"{kind}", lambda rep: strict(p, "type", lambda q: fn(k, q, rep)))
     return data, rep

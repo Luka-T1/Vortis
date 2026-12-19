@@ -40,7 +40,7 @@ def designation(size, pitch="coarse") -> tuple[int, float, str]:
 
 def validate(app, internal: bool, desig: str, size: int, cls: str) -> None:
     """Check against Inventor's own thread table so a wrong pitch or class is refused."""
-    q = app.ThreadTableQuery
+    q = app.GeneralOptions.ThreadTableQuery
     nominal = str(size)
     avail = [str(x) for x in q.GetAvailableDesignations(internal, THREAD_TYPE, nominal)]
     if desig not in avail:

@@ -41,6 +41,26 @@ def _vec3(v: Any, what: str):
     return (x, y, z)
 
 
+def _mm(c):
+    return (c[0] * 10.0, c[1] * 10.0, c[2] * 10.0)
+
+
+class _later:
+    """An attribute read from Inventor on first use and then kept."""
+
+    def __init__(self, fn):
+        self.fn = fn
+
+    def __set_name__(self, owner, name):
+        self.name = name
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        v = obj.__dict__[self.name] = self.fn(obj)
+        return v
+
+
 class Face:
     def __init__(self, obj, idx: int, body: int, tg=None):
         self.obj, self.idx, self.body, self.tg = obj, idx, body, tg
@@ -49,39 +69,55 @@ class Face:
         self.surface = st
         self.type = SURFACE_NAMES.get(st, "other")
         g = obj.Geometry
-        reversed_ = bool(obj.IsParamReversed)
-        self.normal = self.axis = self.origin = self.center = None
+        self.normal = self.axis = self.origin = None
         self.radius = self.minor = self.half_angle = None
-        self.concave = False
         if st == SURF_PLANE:
-            n = geom.vec(g.Normal)
-            self.normal = geom.mul(n, -1.0) if reversed_ else n
-            self.origin = geom.tup(g.RootPoint)
-        elif st in (SURF_CYLINDER, SURF_CONE):
-            self.axis = geom.vec(g.AxisVector)
-            self.origin = geom.tup(g.BasePoint)
-            self.radius = g.Radius * 10.0
-            self.concave = reversed_
-            if st == SURF_CONE:
-                self.half_angle = math.degrees(g.HalfAngle)
+            root, n = g.GetPlaneData()
+            self.normal = geom.mul(n, -1.0) if obj.IsParamReversed else tuple(n)
+            self.origin = _mm(root)
+        elif st == SURF_CYLINDER:
+            base, self.axis, r = g.GetCylinderData()
+            self.origin, self.radius = _mm(base), r * 10.0
+        elif st == SURF_CONE:
+            base, self.axis, r, half, _ = g.GetConeData()
+            self.origin, self.radius, self.half_angle = _mm(base), r * 10.0, math.degrees(half)
         elif st == SURF_TORUS:
-            self.axis = geom.vec(g.AxisVector)
-            self.origin = geom.tup(g.Center)
-            self.radius = g.MajorRadius * 10.0
-            self.minor = g.MinorRadius * 10.0
-            self.concave = reversed_
+            c, self.axis, major, minor = g.GetTorusData()
+            self.origin, self.radius, self.minor = _mm(c), major * 10.0, minor * 10.0
         elif st == SURF_SPHERE:
-            self.origin = geom.tup(g.CenterPoint)
-            self.radius = g.Radius * 10.0
-            self.concave = reversed_
-        rb = obj.Evaluator.RangeBox
-        self.box = (geom.tup(rb.MinPoint), geom.tup(rb.MaxPoint))
-        self.area = obj.Evaluator.Area * 100.0
-        try:
-            self.feature = obj.CreatedByFeature.Name
-        except Exception:
-            self.feature = ""
+            c, r = g.GetSphereData()
+            self.origin, self.radius = _mm(c), r * 10.0
         self.edges: list[Edge] = []
+
+    @_later
+    def concave(self) -> bool:
+        """True for a hole wall: the outward normal points at the axis, not away from it."""
+        if self.radius is None:
+            return False
+        at = self.obj.PointOnFace.GetPointData()
+        normal = self.obj.Evaluator.GetNormalAtPoint(at, (0.0, 0.0, 0.0))[1]
+        v = geom.sub(_mm(at), self.origin)
+        if self.axis is not None:
+            v = geom.sub(v, geom.mul(self.axis, geom.dot(v, self.axis)))
+        if self.surface == SURF_TORUS:
+            v = geom.sub(_mm(at), geom.add(self.origin, geom.mul(geom.unit(v), self.radius)))
+        return geom.dot(normal, v) < 0
+
+    @_later
+    def box(self):
+        lo, hi = self.obj.Evaluator.RangeBox.GetBoxData()
+        return _mm(lo), _mm(hi)
+
+    @_later
+    def area(self) -> float:
+        return self.obj.Evaluator.Area * 100.0
+
+    @_later
+    def feature(self) -> str:
+        try:
+            return self.obj.CreatedByFeature.Name
+        except Exception:
+            return ""
 
     @property
     def diameter(self) -> Optional[float]:
@@ -111,36 +147,41 @@ class Face:
 
 
 class Edge:
-    def __init__(self, obj, idx: int, convex: Optional[bool]):
+    def __init__(self, obj, idx: int, convexity=None):
         self.obj, self.idx = obj, idx
         self.id = f"e{idx}"
         self.curve = obj.GeometryType
         self.type = CURVE_NAMES.get(self.curve, "other")
-        self.convex = convex
+        self._convexity = convexity
         self.faces: list[Face] = []
-        try:
-            self.start = geom.tup(obj.StartVertex.Point)
-            self.end = geom.tup(obj.StopVertex.Point)
-        except Exception:
-            self.start = self.end = geom.tup(obj.PointOnEdge)
-        g = obj.Geometry
         self.radius = self.center = self.axis = self.direction = None
+        start, end = obj.Evaluator.GetEndPoints()
+        self.start, self.end = _mm(start), _mm(end)
+        self.length = geom.dist(self.start, self.end)
         if self.curve == CURVE_LINE:
-            self.length = geom.dist(self.start, self.end)
             self.direction = geom.unit(geom.sub(self.end, self.start))
-        elif self.curve in (CURVE_CIRCLE, CURVE_ARC):
-            self.radius = g.Radius * 10.0
-            self.center = geom.tup(g.Center)
-            self.axis = geom.vec(g.Normal)
-            sweep = 2 * math.pi if self.curve == CURVE_CIRCLE else g.SweepAngle
+        elif self.curve == CURVE_CIRCLE:
+            c, self.axis, r = obj.Geometry.GetCircleData()
+            self.center, self.radius = _mm(c), r * 10.0
+            self.length = 2 * math.pi * self.radius
+        elif self.curve == CURVE_ARC:
+            c, self.axis, _, r, _, sweep = obj.Geometry.GetArcData()
+            self.center, self.radius = _mm(c), r * 10.0
             self.length = abs(sweep) * self.radius
-        else:
-            self.length = geom.dist(self.start, self.end)
-        self.mid = geom.tup(obj.PointOnEdge)
-        try:
-            self.feature = obj.Faces.Item(1).CreatedByFeature.Name
-        except Exception:
-            self.feature = ""
+
+    @_later
+    def convex(self) -> Optional[bool]:
+        return None if self._convexity is None else self._convexity().get(self.obj.TransientKey)
+
+    @_later
+    def mid(self):
+        if self.curve == CURVE_LINE:
+            return geom.mul(geom.add(self.start, self.end), 0.5)
+        return _mm(self.obj.PointOnEdge.GetPointData())
+
+    @property
+    def feature(self) -> str:
+        return self.faces[0].feature if self.faces else ""
 
     def describe(self) -> str:
         bits = [self.id, self.type, f"length {self.length:.4g}",
@@ -159,33 +200,41 @@ class Edge:
                 "convex": self.convex, "faces": [f.id for f in self.faces]}
 
 
+class _Convexity:
+    """Convex and concave edge keys of one body, read only when a selector asks for them."""
+
+    def __init__(self, body):
+        self.body, self.keys = body, None
+
+    def __call__(self) -> dict:
+        if self.keys is None:
+            self.keys = {e.TransientKey: True for e in _items(self.body.ConvexEdges)}
+            self.keys.update({e.TransientKey: False for e in _items(self.body.ConcaveEdges)})
+        return self.keys
+
+
 class Topology:
     """Snapshot of the faces and edges of the solid bodies, valid until the model changes."""
 
     def __init__(self, cd, tg=None):
         self.faces: list[Face] = []
         self.edges: list[Edge] = []
-        fkey: dict = {}
         for b in range(1, cd.SurfaceBodies.Count + 1):
             body = cd.SurfaceBodies.Item(b)
             if not body.IsSolid:
                 continue
-            convex = {e.TransientKey for e in _items(body.ConvexEdges)}
-            concave = {e.TransientKey for e in _items(body.ConcaveEdges)}
+            convexity = _Convexity(body)
+            seen: dict = {}
             for f in _items(body.Faces):
                 face = Face(f, len(self.faces) + 1, b, tg)
                 self.faces.append(face)
-                fkey[f.TransientKey] = face
-            seen: dict = {}
-            for e in _items(body.Edges):
-                k = e.TransientKey
-                state = True if k in convex else False if k in concave else None
-                edge = Edge(e, len(self.edges) + 1, state)
-                self.edges.append(edge)
-                seen[k] = edge
-                for f in _items(e.Faces):
-                    face = fkey.get(f.TransientKey)
-                    if face is not None:
+                for e in _items(f.Edges):
+                    key = e.TransientKey
+                    edge = seen.get(key)
+                    if edge is None:
+                        edge = seen[key] = Edge(e, len(self.edges) + 1, convexity)
+                        self.edges.append(edge)
+                    if face not in edge.faces:
                         edge.faces.append(face)
                         face.edges.append(edge)
 

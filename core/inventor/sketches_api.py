@@ -73,7 +73,7 @@ def _projection_source(k, o: dict):
     if o.get("edge") is not None:
         return refs.select_edges(topo, o["edge"], many=False).obj
     if o.get("face") is not None:
-        return refs.select_faces(topo, o["face"]).obj
+        return [e.obj for e in refs.select_faces(topo, o["face"]).edges]
     if o.get("work") is not None:
         return work.get(k, str(o["work"]))
     if o.get("origin"):

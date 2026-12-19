@@ -8,6 +8,7 @@ from core.inventor import geom, refs
 from core.inventor.checks import Report, TOL_DEG, compare, flag
 from core.inventor.enums import ORIGIN_AXES, ORIGIN_PLANES
 from core.inventor.ops import ModelError
+from core.inventor.params import strict
 from core.inventor.sketches import need
 
 
@@ -85,6 +86,9 @@ def sketch_target(k, p: dict):
         return f.obj, f"face {f.id}"
     if p.get("work_plane") is not None:
         return get(k, str(p["work_plane"])), f"work plane {p['work_plane']}"
+    if isinstance(p.get("plane"), dict):
+        ref = p["plane"]
+        return sketch_target(k, {"work_plane": ref["work"]} if "work" in ref else {"face": ref.get("face", ref)})
     name = str(p.get("plane") or "").lower()
     if not name:
         raise ModelError("missing plane: say xy, xz, yz, a face selector or a named work plane")
@@ -136,7 +140,7 @@ def make_plane(k, p: dict, rep: Report) -> dict:
         axis = axis_entity(k, p["about"])
         base = plane(k, p["from"])
         ang = _num(p["angle"], "angle")
-        wp = wps.AddByLinePlaneAndAngle(axis, base, f"{ang:g} deg", False)
+        wp = wps.AddByLinePlaneAndAngle(axis, base, f"{ang:.10g} deg", False)
         _, n0 = _face_or_plane(base)
         _, n1 = _plane_geom(wp)
         got = geom.angle_between(n0, n1)
@@ -303,7 +307,7 @@ def run(k, p: dict):
     maker = {"plane": make_plane, "axis": make_axis, "point": make_point}.get(kind)
     if maker is None:
         raise ModelError("work kind must be plane, axis or point")
-    data, rep = k.step(f"work {kind}", lambda rep: maker(k, p, rep))
+    data, rep = k.step(f"work {kind}", lambda rep: strict(p, "kind", lambda q: maker(k, q, rep)))
     return data, rep
 
 

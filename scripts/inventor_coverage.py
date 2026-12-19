@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.inventor import com, kernel
+from core.inventor.checks import compare
 
 REPORT_DIR = Path.home() / ".vortis" / "tests"
 
@@ -59,7 +60,23 @@ def case_sketch_shapes(k):
         {"op": "polygon", "sides": 6, "center": [40, 0], "radius": 5},
         {"op": "spline", "points": [[0, 20], [10, 25], [20, 20], [30, 25]]},
         {"op": "point", "at": [5, 30]}, {"op": "line", "start": [0, 40], "end": [10, 40], "construction": True},
-        {"op": "project", "entity": "origin"}))]
+        {"op": "project", "origin": True}))]
+
+
+def case_project(k):
+    out = plate(k)
+    r = k.run("sketch", S({"op": "new", "plane": {"face": {"side": "top"}}, "name": "p"},
+                          {"op": "project", "edge": {"direction": "x", "at": [25, 0, 10]}},
+                          {"op": "project", "face": {"side": "top"}}))
+    if r["ok"]:
+        s = k.session("p")
+        edge, loop = r["data"]["results"][1]["ids"], r["data"]["results"][2]["ids"]
+        for what, want, ids in (("edge", 50.0, edge), ("face outline", 160.0, loop)):
+            got = sum(s.ents[i].Length * 10 for i in ids if s.kinds[i] == "line")
+            r["checks"].append(compare(f"projected {what} length", want, got).as_dict())
+        r["ok"] = all(c["ok"] for c in r["checks"])
+    out.append(r)
+    return out
 
 
 def case_work(k):
@@ -81,8 +98,8 @@ def case_work_planes(k):
                               "from": {"face": {"side": "top"}}, "angle": 30, "name": "pl_ang"}))
     out.append(k.run("work", {"kind": "plane", "method": "three_points",
                               "points": [[0, 0, 0], [10, 0, 0], [0, 10, 5]], "name": "pl_3p"}))
-    out.append(k.run("work", {"kind": "plane", "method": "midplane", "from": {"face": {"side": "left"}},
-                              "to": {"face": {"side": "right"}}, "name": "pl_mid"}))
+    out.append(k.run("work", {"kind": "plane", "method": "midplane",
+                              "between": [{"face": {"side": "left"}}, {"face": {"side": "right"}}], "name": "pl_mid"}))
     return out
 
 
@@ -92,8 +109,8 @@ def case_extrude_modes(k):
                                  {"op": "circle", "center": [25, 15], "diameter": 8})))
     out.append(k.run("feature", {"type": "extrude", "sketch": "s2", "distance": 6, "mode": "distance", "operation": "join",
                                  "name": "boss"}))
-    out.append(k.run("sketch", S({"op": "new", "plane": "xz", "name": "s3"},
-                                 {"op": "circle", "center": [10, 0], "diameter": 4})))
+    out.append(k.run("sketch", S({"op": "new", "plane": "xz", "name": "s3", "coords": "model"},
+                                 {"op": "circle", "center": [10, 0, 5], "diameter": 4})))
     out.append(k.run("feature", {"type": "extrude", "sketch": "s3", "mode": "symmetric", "distance": 20,
                                  "operation": "cut", "name": "sym_cut"}))
     return out
@@ -122,7 +139,7 @@ def case_revolve(k):
 def case_sweep(k):
     return [k.run("sketch", S({"op": "new", "plane": "xz", "name": "path"},
                               {"op": "line", "start": [0, 0], "end": [0, 30]},
-                              {"op": "arc", "center": [10, 30], "start": [0, 30], "end": [10, 40]})),
+                              {"op": "arc", "center": [10, 30], "start": [0, 30], "end": [10, 40], "ccw": False})),
             k.run("sketch", S({"op": "new", "plane": "xy", "name": "prof"}, {"op": "circle", "center": [0, 0], "diameter": 6})),
             k.run("feature", {"type": "sweep", "sketch": "prof", "path": "path", "name": "sw"})]
 
@@ -185,7 +202,7 @@ def case_fillet(k):
 
 def case_fillet_variable(k):
     out = plate(k)
-    out.append(k.run("feature", {"type": "fillet", "radius": 2, "radius_end": 4, "name": "fv",
+    out.append(k.run("feature", {"type": "fillet", "radius": 2, "end_radius": 4, "name": "fv",
                                  "edges": {"direction": "x", "side": "top", "type": "line", "at": [25, 0, 10]}}))
     return out
 
@@ -226,8 +243,12 @@ def case_draft(k):
 
 def case_rib(k):
     out = plate(k, 40, 30, 5)
-    out.append(k.run("sketch", S({"op": "new", "plane": "xz", "name": "ribs"},
-                                 {"op": "line", "start": [5, 5], "end": [35, 5]})))
+    out.append(k.run("sketch", S({"op": "new", "plane": "yz", "name": "ws", "coords": "model"},
+                                 {"op": "rect", "p1": [0, 0, 0], "p2": [0, 30, 30]})))
+    out.append(k.run("feature", {"type": "extrude", "sketch": "ws", "distance": 5, "name": "wall"}))
+    out.append(k.run("work", {"kind": "plane", "method": "offset", "from": "xz", "distance": 15, "name": "mid"}))
+    out.append(k.run("sketch", S({"op": "new", "plane": "mid", "name": "ribs", "coords": "model"},
+                                 {"op": "line", "start": [5, 15, 25], "end": [35, 15, 5]})))
     out.append(k.run("feature", {"type": "rib", "sketch": "ribs", "thickness": 3, "name": "rb"}))
     return out
 
@@ -315,6 +336,7 @@ def case_refs_measure(k):
 CASES = [
     ("sketch lines + constraints + dimensions", case_sketch_lines), ("sketch circle/arc/point", case_sketch_round),
     ("sketch slot/polygon/spline/construction/project", case_sketch_shapes),
+    ("sketch project edge / face", case_project),
     ("work plane offset / axis / point", case_work), ("work plane angle / 3 points / midplane", case_work_planes),
     ("extrude join + symmetric cut", case_extrude_modes), ("extrude taper", case_extrude_taper),
     ("extrude through all (cut)", case_extrude_through), ("revolve partial", case_revolve), ("sweep 3 path", case_sweep),

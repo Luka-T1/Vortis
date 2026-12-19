@@ -71,11 +71,12 @@ class Connector:
 
     def _wrap(self, app):
         """Late-bound wrapper: a generated type cache would otherwise hide members of derived types."""
-        dynamic = getattr(self._client, "dynamic", None)
-        if dynamic is None:
+        if getattr(self._client, "dynamic", None) is None:
             return app
         try:
-            return dynamic.Dispatch(app)
+            from core.inventor import dispatch
+
+            return dispatch.wrap(app)
         except Exception:
             return app
 

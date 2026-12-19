@@ -129,16 +129,20 @@ def sweep(k, p: dict, rep: Report) -> dict:
     profile = sess.profile(p.get("profile"))
     area, _ = _profile_area_centroid(sess, profile)
     taper = num(p["taper"], "taper") if p.get("taper") not in (None, "") else 0.0
-    coll = k.app.TransientObjects.CreateObjectCollection()
-    for c in curves:
-        coll.Add(c)
-    path = k.cd.Features.SweepFeatures.CreatePath(coll if len(curves) > 1 else curves[0])
+    path = k.cd.Features.SweepFeatures.CreatePath(curves[0])
+    if path.Count != len(curves):
+        raise ModelError(f"the path has {len(curves)} curves but only {path.Count} are connected end to end")
     before = volume(k)
     orient = PARALLEL_TO_PATH if str(p.get("orientation") or "normal").lower().startswith("par") else NORMAL_TO_PATH
-    if taper:
-        feat = k.cd.Features.SweepFeatures.AddUsingPath(profile, path, op, orient, deg(taper))
-    else:
-        feat = k.cd.Features.SweepFeatures.AddUsingPath(profile, path, op, orient)
+    args = (profile, path, op, orient) + ((deg(taper),) if taper else ())
+    try:
+        feat = k.cd.Features.SweepFeatures.AddUsingPath(*args)
+    except Exception as e:
+        if type(e).__name__ != "com_error":
+            raise
+        raise ModelError("Inventor could not sweep along this path; check that it does not turn back on itself "
+                         "(an arc given by its centre runs counter-clockwise unless ccw is false) "
+                         "and that every bend is wider than the profile") from e
     name = finish(k, feat, p, rep)
     delta = volume(k) - before
     data = {"summary": f"sweep {name}", "feature": name, "path_length_mm": path_len, "profile_area_mm2": area,
@@ -201,16 +205,34 @@ def rib(k, p: dict, rep: Report) -> dict:
     sess = k.session(p.get("sketch"))
     need(p, "thickness")
     t = positive(p["thickness"], "thickness")
-    prof = sess.sk.Profiles.AddForSurface() if hasattr(sess.sk.Profiles, "AddForSurface") else sess.profile(None)
+    ids = p.get("curves") or [i for i, kd in sess.kinds.items() if kd in ("line", "arc", "spline")]
+    if not ids:
+        raise ModelError(f"sketch {sess.name} has no open line, arc or spline for a rib")
+    curves = k.app.TransientObjects.CreateObjectCollection()
+    for i in ids if isinstance(ids, (list, tuple)) else [ids]:
+        curves.Add(sess.ref(i))
     feats = k.cd.Features.RibFeatures
-    d = feats.CreateDefinition(prof, True, bool(p.get("reverse")), mm(t))
-    d.SetThicknessPlane(93953)
-    if p.get("distance") not in (None, ""):
-        d.SetFiniteExtent(mm(positive(p["distance"], "distance")))
-    else:
-        d.SetToNextExtent()
+    distance = None if p.get("distance") in (None, "") else positive(p["distance"], "distance")
+
+    def add(reverse: bool):
+        d = feats.CreateDefinition(curves, True, reverse, mm(t))
+        d.SetThicknessPlane(93953)
+        if distance is None:
+            d.SetToNextExtent()
+        else:
+            d.SetFiniteExtent(mm(distance))
+        return feats.Add(d)
+
     before = volume(k)
-    feat = feats.Add(d)
+    asked = p.get("reverse")
+    reverse = bool(asked)
+    try:
+        feat = add(reverse)
+    except Exception as e:
+        if asked is not None or type(e).__name__ != "com_error":
+            raise
+        reverse = True
+        feat = add(reverse)
     name = finish(k, feat, p, rep)
     rep.add(flag(f"rib {name} added material", volume(k) > before + 1e-6))
     topo = k.topo()
@@ -223,7 +245,7 @@ def rib(k, p: dict, rep: Report) -> dict:
                 if best is None or abs(dd - t) < abs(best - t):
                     best = dd
     rep.add(compare(f"rib {name} thickness", t, best))
-    return {"summary": f"rib {name} {t:g} mm", "feature": name}
+    return {"summary": f"rib {name} {t:g} mm", "feature": name, "reverse": reverse}
 
 
 def thicken(k, p: dict, rep: Report) -> dict:
@@ -279,14 +301,14 @@ def combine(k, p: dict, rep: Report) -> dict:
     base = body(p["base"])
     coll = k.app.TransientObjects.CreateObjectCollection()
     tools = p["tools"] if isinstance(p["tools"], (list, tuple)) else [p["tools"]]
-    vols = {i: solids[i - 1].Volume * 1000.0 for i in range(1, len(solids) + 1)}
+    vols = {i: measure.body_volume(solids[i - 1]) for i in range(1, len(solids) + 1)}
     for t in tools:
         coll.Add(body(t))
     total_before = sum(vols.values())
     feat = k.cd.Features.CombineFeatures.Add(base, coll, OPERATIONS[op_name], bool(p.get("keep_tools", False)))
     name = finish(k, feat, p, rep)
     after = measure.solids(k.cd)
-    v_after = sum(b.Volume * 1000.0 for b in after)
+    v_after = sum(measure.body_volume(b) for b in after)
     vb = vols[int(p["base"])]
     if op_name == "join":
         rep.add(flag(f"combine {name} union volume bounds", max(vols.values()) - 1e-6 <= v_after <= total_before + 1e-6,

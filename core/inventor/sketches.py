@@ -161,7 +161,7 @@ class SketchSession:
             obj = self.sk.SketchArcs.AddByCenterStartEndPoint(self.P(p["center"]), self.P(p["start"]),
                                                              self.P(p["end"]), bool(p.get("ccw", True)))
         self._construct([obj], p.get("construction"))
-        return {"id": self._reg("arc", obj)}
+        return {"id": self._reg("arc", obj), "sweep_deg": round(math.degrees(abs(obj.SweepAngle)), 6)}
 
     def circle(self, p: dict) -> dict:
         if p.get("through") is not None or p.get("points"):
@@ -250,8 +250,11 @@ class SketchSession:
         return {"ids": p["ids"], "construction": bool(value)}
 
     def project(self, entity) -> dict:
-        got = self.sk.AddByProjectingEntity(entity)
-        objs = [got] if not hasattr(got, "Count") else [got.Item(i) for i in range(1, got.Count + 1)]
+        """Project one entity, or every entity of a list (a face is projected edge by edge)."""
+        objs = []
+        for e in entity if isinstance(entity, list) else [entity]:
+            got = self.sk.AddByProjectingEntity(e)
+            objs += [got] if not hasattr(got, "Count") else [got.Item(i) for i in range(1, got.Count + 1)]
         ids = []
         for o in objs:
             ids.append(self._reg(_kind_of(o), o))

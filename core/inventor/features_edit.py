@@ -195,6 +195,11 @@ def pattern(k, p: dict, rep: Report) -> dict:
     return {"summary": f"{kind} pattern {name} x{count}", "feature": name, "instances": count}
 
 
+def _threaded(face) -> bool:
+    infos = face.obj.ThreadInfos
+    return infos is not None and infos.Count > 0
+
+
 def thread(k, p: dict, rep: Report) -> dict:
     need(p, "face", "thread")
     t = p["thread"]
@@ -224,6 +229,12 @@ def thread(k, p: dict, rep: Report) -> dict:
     td = measure.thread_data(feat)
     rep.add(flag(f"thread {name} designation", str(td.get("ThreadDesignation")) == desig, str(td.get("ThreadDesignation"))))
     rep.add(flag(f"thread {name} class", str(td.get("Class")) == cls, str(td.get("Class"))))
+    rep.add(compare(f"thread {name} pitch", pitch, td.get("Pitch")))
+    rep.add(compare(f"thread {name} cylinder diameter", float(size), d_mm))
+    on = [f for f in k.topo().faces if f.type == "cylinder" and not f.concave and _threaded(f)]
+    rep.add(flag(f"thread {name} lies on a cylinder of the part", any(abs(2 * f.radius - size) <= 0.01 for f in on)))
+    if not full:
+        rep.add(compare(f"thread {name} length", positive(t["depth"], "depth"), td.get("ThreadDepth")))
     return {"summary": f"thread {name} {desig}", "feature": name, "thread": td}
 
 
@@ -269,7 +280,7 @@ def edit(k, p: dict, rep: Report) -> dict:
         raise ModelError(f"feature {f.Name} has no parameter '{p['parameter']}'; parameters: {', '.join(names)}")
     unit = str(par.Units)
     value = positive(p["value"], "value") if p.get("positive", True) else num(p["value"], "value")
-    par.Expression = f"{value:g} {'deg' if 'deg' in unit.lower() else 'mm'}"
+    par.Expression = f"{value:.10g} {'deg' if 'deg' in unit.lower() else 'mm'}"
     k.doc.Update()
     h = measure.feature_health(f)
     rep.add(flag(f"feature {f.Name} health after edit", h["ok"], h["status"]))

@@ -72,7 +72,7 @@ def _tap_info(k, t: dict, depth, through: bool):
     if tdepth is None:
         info = hf.CreateTapInfo(right, threads.THREAD_TYPE, desig, cls, True)
     else:
-        info = hf.CreateTapInfo(right, threads.THREAD_TYPE, desig, cls, False, mm(tdepth) if False else tdepth / 10)
+        info = hf.CreateTapInfo(right, threads.THREAD_TYPE, desig, cls, False, tdepth / 10)
     return info, {"size": size, "pitch": pitch, "designation": desig, "class": cls, "depth": tdepth}
 
 
@@ -119,7 +119,6 @@ def hole(k, p: dict, rep: Report) -> dict:
     if not isinstance(positions, (list, tuple)) or not positions:
         raise ModelError("positions needs at least one entry")
     hf = k.cd.Features.HoleFeatures
-    d_arg = tap if tap is not None else mm(diameter) if False else (diameter / 10 if diameter else None)
     dirn = NEGATIVE if str(p.get("direction") or "positive").lower() == "negative" else POSITIVE
 
     def add(placement):
@@ -247,10 +246,10 @@ def hole(k, p: dict, rep: Report) -> dict:
             rep.add(flag(f"thread {nm} class", str(td.get("Class")) == tinfo["class"], f"{td.get('Class')}"))
             if tinfo["depth"] is not None:
                 rep.add(compare(f"thread {nm} depth", tinfo["depth"], td.get("ThreadDepth")))
-        for h in cyl:
-            lo = tinfo["size"] - 1.3 * tinfo["pitch"] - 0.01
-            rep.add(flag(f"threaded hole {h['face']} diameter in thread range", lo <= h["diameter_mm"] <= tinfo["size"] + 0.01,
-                         f"measured {h['diameter_mm']:.4f} for M{tinfo['size']}x{tinfo['pitch']}"))
+            rep.add(compare(f"thread {nm} pitch", tinfo["pitch"], td.get("Pitch")))
+            for h in (h for h in cyl if h["feature"] == nm):
+                rep.add(compare(f"threaded hole {h['face']} diameter from the thread table", td.get("model_diameter"),
+                                h["diameter_mm"]))
     data["summary"] = f"hole {', '.join(names)}"
     return data
 
