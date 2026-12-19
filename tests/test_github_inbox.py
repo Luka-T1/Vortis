@@ -64,7 +64,7 @@ def test_total_failure_reports_unavailable(monkeypatch):
 
 
 def test_gh_missing(monkeypatch):
-    monkeypatch.setattr(gi.shutil, "which", lambda name: None)
+    monkeypatch.setattr(gi.readonly_guard.shutil, "which", lambda name: None)
     with pytest.raises(RuntimeError):
         gi._gh("api", "notifications")
 
