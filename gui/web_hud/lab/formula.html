@@ -8,7 +8,7 @@ html,body{margin:0;height:100%;background:transparent;color:var(--t);font:12px/1
 #side{grid-row:1/3;grid-column:2;overflow-y:auto;border:1px solid var(--d);padding:8px 10px}
 #charts{display:flex;gap:8px;min-width:0}#charts canvas{flex:1;min-width:0;height:190px;border:1px solid var(--d)}
 .k{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--d)}.k b{color:#fff}
-#acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#acts button{all:unset;cursor:pointer;padding:5px 10px;border:1px solid var(--c);color:#fff}#acts button:hover,#acts button:focus-visible{background:var(--d)}#acts button:disabled{opacity:.4}
+#acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#acts button{all:unset;cursor:pointer;padding:5px 10px;border:1px solid var(--c);color:#fff}#acts button:hover,#acts button:focus-visible,#acts button.hot{background:var(--d)}#acts button:disabled{opacity:.4}
 label{display:block;margin-top:10px}input{width:100%;accent-color:#59e1ff}h4{margin:0 0 6px;color:var(--c);letter-spacing:.12em}
 </style></head><body><div id="wrap"><div id="view"><div id="tag"></div></div>
 <div id="side"><h4 id="title"></h4><div id="text"></div><div id="acts"></div><div id="cards" style="margin-top:8px"></div>

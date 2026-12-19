@@ -7,7 +7,7 @@ PLUGIN = {
         "reports and a library of standard problems with a recommended fix. For spoken requests use action=command "
         "and pass the user's own words in text, for example 'simuliraj skidpad sa Ackermannom 60 posto', 'pokaži "
         "bump steer za ovaj setup', 'uporedi setup A i B', 'povećaj caster na 6 stepeni', 'proveri setup', "
-        "'pokreni wizard za opruge', 'izračunaj amortizere', 'setup sheet', 'uvezi tačke' (only proposes them, the user then says 'primeni predlog'; never say it for the user), 'popis delova', 'uvezi gume', 'objasni mi', "
+        "'pokreni wizard za opruge', 'izračunaj amortizere', 'setup sheet', 'design izveštaj', 'napravi prednji uspravnik' (builds the upright in Inventor), 'uvezi tačke iz Inventora' or 'uvezi tačke' from the CSV (only proposes them, the user then says 'primeni predlog'; never say it for the user), 'popis delova', 'uvezi gume', 'objasni mi', "
         "'izvezi'. While a wizard is running pass every answer unchanged, also a bare number, 'dalje', 'nazad', "
         "'preskoči' and 'prekini wizard'. More examples: 'primeni predlog', 'vrati izmenu', 'sačuvaj setup kao A'. action=log compares one or two CSV logs "
         "(MoTeC or AiM exports). The result is shown on the HUD; with the 3D view open a closed fist rotates it "

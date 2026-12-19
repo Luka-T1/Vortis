@@ -79,3 +79,105 @@ def test_loop_clears_app_when_idle_camera_raises():
     while w._app is not None and time.time() < deadline:
         time.sleep(0.02)
     assert w._app is None
+
+
+class FakeApp:
+    def __init__(self, ready_after=0):
+        self.polls = 0
+        self.ready_after = ready_after
+        self.Caption = "Inventor"
+        self.Visible = False
+        self.quit = False
+
+    @property
+    def Ready(self):
+        self.polls += 1
+        return self.polls > self.ready_after
+
+    def Quit(self):
+        self.quit = True
+
+
+class FakeClient:
+    def __init__(self, active=None, dispatched=None):
+        self.active = active
+        self.dispatched = dispatched
+        self.dispatch_calls = 0
+
+    def GetActiveObject(self, prog):
+        if self.active is None:
+            raise RuntimeError("Operation unavailable")
+        return self.active
+
+    def Dispatch(self, prog):
+        self.dispatch_calls += 1
+        if self.dispatched is None:
+            raise RuntimeError("class not registered")
+        return self.dispatched
+
+
+def _connector(client, pids=lambda: [], timeout=5.0):
+    clock = [0.0]
+
+    def sleep(s):
+        clock[0] += s
+
+    return com.Connector(client=client, pids=pids, sleep=sleep, clock=lambda: clock[0], timeout=timeout)
+
+
+def test_attaches_to_running_instance_and_waits_until_ready():
+    app = FakeApp(ready_after=2)
+    c = _connector(FakeClient(active=app))
+    assert c.connect(False) is app and c.launched == []
+
+
+def test_not_running_without_launch_gives_clear_reason():
+    c = _connector(FakeClient())
+    try:
+        c.connect(False)
+    except com.InventorUnavailable as e:
+        assert "nije pokrenut" in str(e)
+    else:
+        raise AssertionError("expected failure")
+
+
+def test_instance_outside_rot_is_reported_not_attached():
+    c = _connector(FakeClient(), pids=lambda: [25912])
+    try:
+        c.connect(False)
+    except com.InventorUnavailable as e:
+        assert "ne može povezati" in str(e)
+    else:
+        raise AssertionError("expected failure")
+
+
+def test_launch_starts_private_instance_waits_ready_and_remembers_pid():
+    app = FakeApp(ready_after=3)
+    seen = [[25912], [25912, 777]]
+    c = _connector(FakeClient(dispatched=app), pids=lambda: seen.pop(0))
+    assert c.connect(True) is app
+    assert app.Visible and c.launched_pids == [777]
+    again = c.connect(True)
+    assert again is app and c.client().dispatch_calls == 1
+    assert c.quit_launched() == [777] and app.quit
+
+
+def test_launch_times_out_with_reason():
+    app = FakeApp(ready_after=10 ** 6)
+    c = _connector(FakeClient(dispatched=app), timeout=3.0)
+    try:
+        c.connect(True)
+    except com.InventorUnavailable as e:
+        assert "nije postao spreman" in str(e)
+    else:
+        raise AssertionError("expected failure")
+
+
+def test_launch_failure_gives_reason():
+    c = _connector(FakeClient())
+    try:
+        c.connect(True)
+    except com.InventorUnavailable as e:
+        assert "ne može da se pokrene" in str(e)
+    else:
+        raise AssertionError("expected failure")
