@@ -67,3 +67,11 @@ def test_settings_fall_back_on_bad_file(tmp_path, monkeypatch):
     assert sleep_mode.settings() == sleep_mode.DEFAULTS
     (tmp_path / "s.json").write_text('{"auto_minutes": 3, "deep": true}')
     assert sleep_mode.settings() == {"auto_minutes": 3, "deep": True}
+
+
+def test_the_cheap_first_pass_lets_only_phrase_like_clips_through():
+    cue = lambda t: bool(sleep_mode._CUE.search(sleep_mode._flat(t)))
+    for heard in ("Wartis wake up", "Vortis vake up.", "vrtiš, slip", "probudi se", "budi se", "Jarvis"):
+        assert cue(heard), heard
+    for heard in ("Koliko je sati?", "Which is the main city of France?", "Preskoči na vesti", "Press the key"):
+        assert not cue(heard), heard
