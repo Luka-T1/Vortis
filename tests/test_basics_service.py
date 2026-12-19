@@ -119,11 +119,32 @@ def test_the_session_hears_what_was_already_answered_once():
     assert desk.basics.context() == ""
 
 
-def test_the_local_model_is_not_asked_first_and_never_about_the_user(monkeypatch):
+def test_the_local_model_answers_simple_questions_first_marked_as_unchecked(monkeypatch):
+    asked, warmed = [], []
+    monkeypatch.setattr(local, "FIRST", True)
+    monkeypatch.setattr(local, "ask", lambda *a, **k: asked.append(a) or "Pariz.")
+    monkeypatch.setattr(local, "warm", lambda *a: warmed.append(1))
+    monkeypatch.setattr(local, "loaded", lambda: "")
+    desk = Desk()
+    desk.basics.handle("koji je glavni grad Francuske")
+    assert asked == [] and warmed == [1]                      # not ready: online answers, the model is woken for next time
+    monkeypatch.setattr(local, "loaded", lambda: "qwen3.5:4b")
+    desk.basics.handle("koji je glavni grad Francuske")
+    assert len(asked) == 1 and any(local.FIRST_NOTE + "Pariz." in str(x) for x in desk.shown + desk.sent + desk.said)
+
+
+def test_when_the_local_model_has_nothing_the_main_model_gets_the_question(monkeypatch):
+    monkeypatch.setattr(local, "FIRST", True)
+    monkeypatch.setattr(local, "loaded", lambda: "qwen3.5:4b")
+    monkeypatch.setattr(local, "ask", lambda *a, **k: "")
+    desk = Desk()
+    desk.basics.handle("koji je glavni grad Francuske")
+    assert any("glavni grad Francuske" in str(x) for x in desk.sent)
+
+
+def test_the_local_model_is_never_asked_about_the_user(monkeypatch):
     asked = []
     monkeypatch.setattr(local, "ask", lambda *a, **k: asked.append(a) or "x")
-    Desk().basics.handle("koji je glavni grad Francuske")
-    assert not local.FIRST and asked == []
     assert local.suits("koji je glavni grad Francuske")
     for text in ("ko je predsednik Srbije", "koje su moje obaveze", "koliko je sati leta do Tokija",
                  "kolika je cena goriva danas", "koji je rezultat utakmice", "otvori Notepad"):

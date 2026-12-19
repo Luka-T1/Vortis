@@ -111,11 +111,14 @@ class Basics:
             if said:
                 self.reply(text, said, LOCAL)
                 return
-        elif local.FIRST and local.suits(text) and local.loaded():
-            said = local.ask(text)
-            if said:
-                self.reply(text, said, LOCAL_MODEL)
-                return
+        elif local.FIRST and local.suits(text):
+            if not local.loaded():
+                local.warm()          # this one goes online; the next simple question finds the model ready
+            else:
+                said = local.ask(text)
+                if said:
+                    self.reply(text, local.FIRST_NOTE + said, LOCAL_MODEL)
+                    return
         self.forward(text)
 
     def resolve(self, hit: Hit) -> str:
