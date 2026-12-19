@@ -118,3 +118,32 @@ def test_windows_settings_opened_through_the_settings_tool_count_as_opened():
     seen = checks.Seen(text="Otvaram.", would=[call])
     assert checks.Judge().check_would_open("", [], settings.want, seen)[0]
     assert not checks.Judge().check_would_open("", [], chrome.want, seen)[0]
+
+
+def _asked(check, text, before, after_notices, monkeypatch, rows=None):
+    q = next(q for q in questions.QUESTIONS if q.check == check)
+    monkeypatch.setattr(truth, "notices", lambda: after_notices)
+    monkeypatch.setattr(truth, "github", lambda: {"recent": 0})
+    judge = checks.Judge()
+    judge.before = {"notices": before, **({"rows": rows} if rows is not None else {})}
+    now = datetime.now()
+    return judge.judge(q, checks.Seen(text, [], [], now - timedelta(seconds=2), now))[0]
+
+
+def test_a_message_that_arrives_while_the_question_is_answered_does_not_fail_the_answer(monkeypatch):
+    assert _asked("needs_reply", "Ništa ne čeka vaš odgovor, ser.", (0, 0), (1, 1), monkeypatch)
+    assert _asked("needs_reply", "Čeka vaš odgovor: 1.", (0, 0), (1, 1), monkeypatch)
+    assert not _asked("needs_reply", "Čeka vaš odgovor: 5.", (0, 0), (1, 1), monkeypatch)
+    assert not _asked("needs_reply", "Ništa ne čeka vaš odgovor, ser.", (1, 1), (1, 1), monkeypatch)
+
+
+def test_when_the_machine_is_idle_any_running_process_is_an_honest_top_cpu_answer(monkeypatch):
+    rows = [{"name": "sqlservr", "cpu": 0.4, "ws": 0, "private": 0}, {"name": "svchost", "cpu": 1.3, "ws": 0, "private": 0}]
+    monkeypatch.setattr(truth, "processes", lambda: rows)
+    assert _asked("top_cpu", "Najviše opterećuje svchost.", (0, 0), (0, 0), monkeypatch, rows=rows)
+    assert not _asked("top_cpu", "Najviše opterećuje photoshop.", (0, 0), (0, 0), monkeypatch, rows=rows)
+    busy = rows + [{"name": f"job{i}", "cpu": 20.0 + i, "ws": 0, "private": 0} for i in range(12)] \
+        + [{"name": "ffmpeg", "cpu": 80.0, "ws": 0, "private": 0}]
+    monkeypatch.setattr(truth, "processes", lambda: busy)
+    assert not _asked("top_cpu", "Najviše opterećuje svchost.", (0, 0), (0, 0), monkeypatch, rows=busy)
+    assert _asked("top_cpu", "Najviše opterećuje ffmpeg.", (0, 0), (0, 0), monkeypatch, rows=busy)
