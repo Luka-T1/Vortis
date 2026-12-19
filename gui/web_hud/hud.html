@@ -407,7 +407,7 @@ if(/[?&]dbg/.test(location.search)){const T0=performance.now();const L=m=>consol
  new MutationObserver(m=>L('dom '+m.length)).observe(document.body,{childList:true});}
 R.init();resize();
 let prev=performance.now();const t0=prev;
-const IDLE_STATUS=new Set(['SLEEPING','OFFLINE','MUTED','IDLE','ONLINE','LISTENING']);
+const IDLE_STATUS=new Set(['SLEEPING','OFFLINE','MUTED','IDLE','ONLINE','LISTENING','CONNECTING']);
 let rafId=0,restT=0,awakeUntil=0;
 function kick(hold){if(hold)awakeUntil=Math.max(awakeUntil,performance.now()+hold);if(!rafId){clearTimeout(restT);restT=0;rafId=requestAnimationFrame(frame);}}
 function again(){if(restful()){if(!restT)restT=setTimeout(()=>{restT=0;kick(0);},1000);}else if(!rafId)rafId=requestAnimationFrame(frame);}
