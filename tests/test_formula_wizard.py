@@ -187,3 +187,42 @@ def test_out_of_range_offers_yes_and_no_buttons(desk):
     assert [a["say"] for a in desk.last["actions"]][:2] == ["da", "ne"]
     desk.click("da")
     assert desk.wizard.values[spec.key] == pytest.approx(odd, rel=1e-3)
+
+
+def test_every_wizard_starts_from_a_button(desk):
+    desk.command("prikaži vešanje")
+    desk.click("pokreni wizard")
+    offered = [a["say"] for a in desk.last["actions"]]
+    assert len(offered) == 11
+    for say in offered:
+        desk.command("pokreni wizard")
+        assert desk.click(say)
+        assert desk.wizard.active or desk.last["title"] in ("Setup sheet", "Geometrija") or desk.last_result is not None
+        if desk.wizard.active:
+            desk.click("prekini wizard")
+
+
+def test_design_report_names_every_calculation_and_assumption(desk):
+    from core.formula import calc, report
+
+    text = desk.command("design izveštaj")
+    assert f"ima {len(calc.REGISTRY)} proračuna" in text
+    data = report.design_data(desk.setup, desk.home)
+    md = report.to_markdown(report.design_blocks(desk.setup, desk.home))
+    for res in data["runs"]:
+        assert f"## {res.title}" in md
+    assert data["assumed"] and all(name in md for name, _, _ in data["assumed"])
+    assert all(f in md for f in data["failed"])
+
+
+def test_design_report_is_exported_by_its_button(desk):
+    desk.command("design izveštaj")
+    said = desk.click("izvezi design izveštaj")
+    files = sorted(p.suffix for p in (desk.home / "reports").glob("design-*"))
+    assert files == [".md", ".pdf"] and "izvezen" in said
+
+
+def test_plain_export_after_the_design_report_exports_that_report(desk):
+    desk.command("design izveštaj")
+    desk.command("izvezi")
+    assert list((desk.home / "reports").glob("design-*.pdf"))

@@ -49,16 +49,21 @@ def _value(text: str, where: str) -> float:
 
 
 def hardpoints(setup: dict, path: Path) -> tuple[dict, str]:
+    return points(setup, _rows(path))
+
+
+def points(setup: dict, rows: list[dict]) -> tuple[dict, str]:
+    """Setup with the points of the rows (axle, point, x, y, z), whatever file or program they came from."""
     new = copy.deepcopy(setup)
     seen: dict[str, set] = {"front": set(), "rear": set()}
-    for i, row in enumerate(_rows(path), 2):
+    for i, row in enumerate(rows, 2):
         axle = AXLES.get(row.get("axle", "").lower())
         point = row.get("point", "").lower()
         if axle is None or point not in POINTS + ROD_POINTS:
             raise SetupError(f"red {i}: nepoznata osovina ili tačka '{row.get('axle', '')} {point}'")
         if point in seen[axle]:
             raise SetupError(f"red {i}: tačka {axle} {point} je navedena dva puta")
-        new[axle][point] = [_value(row.get(c, ""), f"red {i}, {c}") for c in "xyz"]
+        new[axle][point] = [_value(str(row.get(c, "")), f"red {i}, {c}") for c in "xyz"]
         seen[axle].add(point)
     for axle, names in seen.items():
         if "wheel_center" not in names:

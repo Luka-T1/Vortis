@@ -34,7 +34,7 @@ def test_imported_points_wait_for_the_users_yes(tmp_path):
     d = Desk(home=tmp_path)
     import_file(tmp_path, front_ubj=[-6.0, 550.0, 290.0])
     before = copy.deepcopy(d.setup)
-    said = d.command("uvezi tačke iz Inventora")
+    said = d.command("uvezi tačke")
     assert "Setup još nije promenjen" in said and d.setup == before
     changed = parts.changed_parts(d.setup, d.proposal)
     assert {r["id"] for r in changed} == {"front_upright", "front_uca_front_leg", "front_uca_rear_leg"}

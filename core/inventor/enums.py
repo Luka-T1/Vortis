@@ -1,0 +1,39 @@
+"""Inventor API enum values used by the modelling kernel (verified against the type library)."""
+
+PART_DOCUMENT = 12290
+
+JOIN, CUT, INTERSECT, NEW_BODY, SURFACE_OP = 20481, 20482, 20483, 20485, 20484
+OPERATIONS = {"join": JOIN, "cut": CUT, "intersect": INTERSECT, "new_body": NEW_BODY}
+
+POSITIVE, NEGATIVE, SYMMETRIC = 20993, 20994, 20995
+
+EXTENT_DISTANCE, EXTENT_THROUGH_ALL, EXTENT_TO_NEXT, EXTENT_TO, EXTENT_FROM_TO = 20737, 20743, 20740, 20741, 20742
+
+SURF_PLANE, SURF_CYLINDER, SURF_ELL_CYLINDER, SURF_CONE = 5890, 5891, 5892, 5893
+SURF_ELL_CONE, SURF_TORUS, SURF_SPHERE, SURF_BSPLINE = 5894, 5895, 5896, 5897
+SURFACE_NAMES = {SURF_PLANE: "plane", SURF_CYLINDER: "cylinder", SURF_ELL_CYLINDER: "elliptic_cylinder",
+                 SURF_CONE: "cone", SURF_ELL_CONE: "elliptic_cone", SURF_TORUS: "torus",
+                 SURF_SPHERE: "sphere", SURF_BSPLINE: "bspline"}
+
+CURVE_LINE, CURVE_CIRCLE, CURVE_ARC, CURVE_ELLIPSE, CURVE_ELL_ARC, CURVE_BSPLINE, CURVE_POLYLINE = (
+    5123, 5124, 5125, 5126, 5127, 5128, 5129)
+CURVE_NAMES = {CURVE_LINE: "line", CURVE_CIRCLE: "circle", CURVE_ARC: "arc", CURVE_ELLIPSE: "ellipse",
+               CURVE_ELL_ARC: "elliptic_arc", CURVE_BSPLINE: "bspline", CURVE_POLYLINE: "polyline"}
+
+DIM_ALIGNED, DIM_HORIZONTAL, DIM_VERTICAL = 19203, 19201, 19202
+
+HEALTH_UNKNOWN, HEALTH_OK, HEALTH_OUT_OF_DATE = 11777, 11778, 11779
+HEALTH_NAMES = {11777: "unknown", 11778: "ok", 11779: "out_of_date", 11780: "driver_lost", 11781: "in_error",
+                11782: "deleted", 11783: "cannot_compute", 11784: "suppressed", 11785: "beyond_stop_node",
+                11786: "inconsistent", 11787: "redundant", 11788: "newly_added", 11789: "invalid_limits"}
+HEALTHY = {HEALTH_OK}
+
+HOLE_DRILLED, HOLE_CSINK, HOLE_CBORE, HOLE_SPOTFACE = 21505, 21506, 21507, 21508
+
+MILLIMETER, CENTIMETER = 11269, 11268
+DEGREE, RADIAN = 11279, 11278
+
+WORK_PLANE_YZ, WORK_PLANE_XZ, WORK_PLANE_XY = 1, 2, 3
+WORK_AXIS_X, WORK_AXIS_Y, WORK_AXIS_Z = 1, 2, 3
+ORIGIN_PLANES = {"yz": 1, "xz": 2, "xy": 3}
+ORIGIN_AXES = {"x": 1, "y": 2, "z": 3}

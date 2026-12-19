@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -14,7 +15,9 @@ TIMEOUT_S = 4.0
 KEEP = "10m"
 PASS = "DALJE"
 SYSTEM = "Odgovori na srpskom, latinicom, jednom kratkom rečenicom."
-FIRST = False
+FIRST = os.environ.get("VORTIS_LOCAL_FIRST", "1") != "0"     # =0 sends everything to the main model again
+FIRST_NOTE = "Lokalni model kaže, a to nisam proverio, ser: "
+_warmed = [0.0]
 UNSURE = "Glavni model se ne javlja. Lokalni model kaže, a to nisam proverio, ser: "
 ASKS = re.compile(r"^(?:(?:vortis\w*|hej|molim te|reci mi|reci|kazi mi|a|znas li|da li znas) )*"
                   r"(?:koji je|koja je|koje je|ko je|sta je|sta znaci|gde je|kako se kaze|kako se zove|objasni|prevedi|koliko je|koliko ima|zasto je|od cega)\b")
@@ -56,6 +59,10 @@ def loaded() -> str:
 
 
 def warm(model: str = MODELS[0]) -> None:
+    if time.monotonic() - _warmed[0] < 300 and _warmed[0]:
+        return
+    _warmed[0] = time.monotonic()
+
     def work():
         try:
             _post("/api/chat", {"model": model, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "zdravo"}],

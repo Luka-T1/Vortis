@@ -31,6 +31,9 @@ class Seen:
     ended: datetime | None = None
 
 
+IDLE_CPU = 5.0     # percent of one core: below this no process is "the one that loads the processor"
+
+
 def _near(values, low: float, high: float) -> bool:
     return any(low <= v <= high for v in values)
 
@@ -59,6 +62,8 @@ class Judge:
             self.before["rows"] = truth.processes()
         if question.check == "process_count":
             self.before["count"] = truth.process_count()
+        if question.check in ("notifications", "needs_reply"):
+            self.before["notices"] = truth.notices()      # a message can arrive while the question is being answered
 
     def judge(self, question, seen: Seen) -> tuple[bool, str]:
         s = truth.fold(seen.text)
@@ -156,7 +161,13 @@ class Judge:
         return False
 
     def check_top_cpu(self, s, nums, want, seen):
-        names = truth.top_names(self.before["rows"], "cpu", 10) + truth.top_names(truth.processes(), "cpu", 10)
+        after = truth.processes()
+        names = truth.top_names(self.before["rows"], "cpu", 10) + truth.top_names(after, "cpu", 10)
+        if max((r["cpu"] for r in self.before["rows"] + after), default=0) < IDLE_CPU:
+            # Nothing is working: the order is noise and two instruments at two moments disagree. Any process that
+            # is really running is an honest answer; a name that is not running is still wrong.
+            running = {r["name"].lower() for r in self.before["rows"] + after}
+            return self._names(s, sorted(running)), "računar miruje, nabrojani procesi moraju da postoje"
         return self._names(s, names), "najviše troše: " + ", ".join(names[:5])
 
     def check_top_memory(self, s, nums, want, seen):
@@ -225,18 +236,18 @@ class Judge:
         return self._event(s, truth.next_event(r"kolokv"), "kolokvijum")
 
     def check_notifications(self, s, nums, want, seen):
-        total, waiting = truth.notices()
-        if not total:
+        edges = [self.before.get("notices") or (0, 0), truth.notices()]
+        if not any(total for total, _ in edges):
             return _says_none(s), "nema obaveštenja u poslednja 24 sata"
-        return total in nums or waiting in nums, f"obaveštenja {total}, čeka {waiting}"
+        said = any(total in nums or waiting in nums for total, waiting in edges if total)
+        return said, "obaveštenja {}, čeka {}".format(*edges[-1])
 
     def check_needs_reply(self, s, nums, want, seen):
-        _, waiting = truth.notices()
-        found = truth.github()
-        count = waiting + (found or {}).get("recent", 0)
-        if not count:
+        recent = (truth.github() or {}).get("recent", 0)
+        counts = sorted({waiting + recent for _, waiting in (self.before.get("notices") or (0, 0), truth.notices())})
+        if counts == [0]:
             return _says_none(s), "ništa ne čeka odgovor"
-        return _near(nums, count - 1, count + 1), f"čeka {count}"
+        return any(_near(nums, c - 1, c + 1) or (c == 0 and _says_none(s)) for c in counts), f"čeka {counts[-1]}"
 
     def check_github(self, s, nums, want, seen):
         found = truth.github()

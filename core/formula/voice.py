@@ -79,7 +79,12 @@ def parse(text: str) -> dict:
             return {"op": "wizard_stop"}
         return {"op": "wizard", "topic": topic_of(s)}
     if re.search(r"\buvezi\b", s):
-        return {"op": "import", "what": "tire" if re.search(r"\bgum|\bttc\b", s) else "points"}
+        return {"op": "import", "what": "tire" if re.search(r"\bgum|\bttc\b", s) else "points",
+                "from": "inventor" if re.search(r"\binventor", s) else "file"}
+    if re.search(r"\b(napravi|nacrtaj|modeluj|izmodeluj)\b.*\b(uspravnik|nosac\w* tocka|upright)", s):
+        return {"op": "upright", "axle": "rear" if re.search(r"\bzadnj|\bpozadi", s) else "front"}
+    if re.search(r"\b(design|dizajn)\w* (izvestaj|report|riport)", s):
+        return {"op": "design", "export": bool(re.search(r"\b(izvezi|eksportuj|exportuj|sacuvaj|napravi pdf)\b", s))}
     if re.search(r"\bobjasni mi\b", s):
         return {"op": "explain"}
     if re.search(r"\b(?:popis|lista|spisak) delova\b|\bbom\b|\bsastavnic", s):
