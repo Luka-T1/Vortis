@@ -6,7 +6,7 @@ import pytest
 
 from actions import send_message as sm
 from core import agenda, attention, chat_reader as cr, confirm, duet_bridge as duet, duet_context, github_inbox as gi
-from core import notify_cache as nc, outbox, outcome, send_guard
+from core import notify_cache as nc, outbox, outcome, readonly_guard, send_guard
 from plugins import morning_brief as mb, needs_reply
 
 RECT = (0, 0, 1000, 800)
@@ -186,7 +186,7 @@ def test_github_inbox_only_reads(monkeypatch):
         calls.append(list(argv))
         return Done()
 
-    monkeypatch.setattr(gi.shutil, "which", lambda name: "gh")
+    monkeypatch.setattr(readonly_guard.shutil, "which", lambda name: "gh")
     monkeypatch.setattr(subprocess, "run", fake_run)
     gi.collect()
     assert calls
