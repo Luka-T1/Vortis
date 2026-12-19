@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
-from core import github_profile, repo_suggest, send_guard, social_queue, social_state, social_watch
+from core import github_profile, repo_fix, repo_suggest, send_guard, social_queue, social_state, social_watch
 
 STATE = social_state.HOME / "social_pack.json"
 AT_ENV = "VORTIS_SOCIAL_PACK_AT"
@@ -41,6 +41,10 @@ def build(now: datetime | None = None, gh=None, http=None, commit: bool = True, 
         pack["repos"] = repo_suggest.suggest(suggestions, gh, skip_owners=skip, commit=commit)
     except Exception:
         pack["repos"] = []
+    try:
+        repo_fix.scan(gh, commit=commit)
+    except Exception:
+        pass
     global _last
     _last = pack
     return pack
@@ -96,6 +100,7 @@ def render(pack: dict, notice: str = "") -> tuple[str, str]:
             parts.append(f"<p>{_e(item['kind'])} - {who}{_e(item['text'])}</p>")
         parts.append("<p>" + _button(f"Otvori {label}", social_watch.HOMES[net], now) + "</p>")
         lines.append(f"{label}: {len(new)} novo")
+    parts.append(repo_fix.render(now))
     parts.append("<h3>Predlozi repoa</h3>")
     repos = pack.get("repos") or []
     if not repos:

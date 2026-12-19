@@ -961,6 +961,13 @@ def _repo(payload: dict) -> None:
 def _social(payload: dict) -> None:
     from core import social_queue
 
+    if payload.get("op") == "fix":
+        from core import repo_fix, social_pack
+
+        result = repo_fix.handle_click(payload)
+        STATE.toast(result["message"][:60].upper())
+        social_pack.show(notice=result["message"])
+        return
     if payload.get("op") == "watch":
         from core import social_pack
 

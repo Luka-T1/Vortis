@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from core import (github_profile, notify_cache, readonly_guard as rg, repo_suggest, send_guard, social_pack,
+from core import (github_profile, notify_cache, repo_fix, readonly_guard as rg, repo_suggest, send_guard, social_pack,
                   social_queue, social_state, social_watch)
 from plugins import social_watch as plugin
 
@@ -14,7 +14,7 @@ from plugins import social_watch as plugin
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
     for mod, name in ((github_profile, "STATE"), (repo_suggest, "STATE"), (repo_suggest, "INTERESTS_PATH"),
-                      (social_watch, "STATE"), (social_pack, "STATE")):
+                      (social_watch, "STATE"), (social_pack, "STATE"), (repo_fix, "STATE")):
         monkeypatch.setattr(mod, name, tmp_path / f"{mod.__name__}.{name}.json")
     monkeypatch.setattr(social_queue, "PATH", tmp_path / "q.json")
     monkeypatch.setattr(social_queue, "RATE_PATH", tmp_path / "r.json")
