@@ -246,7 +246,7 @@ def test_stop_halts_between_chunks(tmp_path):
 
     stops = []
     reader = rr.Reader(say, lambda: stops.append(1), lambda: True, lambda: True, lambda: True, store=rr.Store(tmp_path),
-                       delay=0.0)
+                       wall=lambda: NOW, delay=0.0)
     reader.offer(*meta_body())
     assert reader.tick(force=True)
     assert started.wait(2)
