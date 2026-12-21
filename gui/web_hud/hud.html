@@ -132,6 +132,7 @@ function reticle(col,label,locked=false){if(!P.inside)return;const x=P.x,y=P.y,t
 
 let toastMsg='',toastT=-9;
 function toast(m){toastMsg=m;toastT=performance.now()/1000;}
+function drawWatch(){const h=S.helper;if(!h||!h.on)return;const c=h.looking?'#ff4d4d':'#ffb020',label=h.looking?'GLEDA EKRAN':'POMOĆNIK PRATI',w=200;panel(W/2-w/2,66,w,30,c,null,{cut:8,fill:'rgba(4,10,14,.92)'});g.fillStyle=c;g.beginPath();g.arc(W/2-w/2+18,81,5,0,TAU);g.fill();txt(label,W/2+10,86,{s:11,f:FD,w:600,a:'center',c,ls:1.5});}
 function drawToast(col){const t=performance.now()/1000-toastT;if(t>2.4||!toastMsg)return;const a=t<.2?t/.2:t>2?(2.4-t)/.4:1;const w=Math.max(260,toastMsg.length*8.6+60);g.globalAlpha=a;panel(W/2-w/2,108,w,40,col,null,{cut:10,fill:'rgba(4,10,14,.92)'});txt(toastMsg,W/2,133,{s:13,f:FD,w:600,a:'center',c:col,ls:1.5});g.globalAlpha=1;}
 const CY='#59e1ff',ICE='#bff4ff',SIL='#c9d6e2',STL='#5f7389',CR='#e0254b',VIO='#6b5cff',FG='#e3edf6';
 const PF='rgba(4,10,26,.8)';
@@ -146,7 +147,7 @@ let send=()=>{};
 const DRAG={kind:'',el:null,ox:0,oy:0,sx:0,sy:0,cx:0,cy:0,hot:null,moved:false,px:0,py:0,keys:null,l0:'',t0:''};
 const CAM={on:false,img:null},CAM_OK=!location.protocol.startsWith('http');
 let lastToast='',lastScroll='',docKey='',panelsDirty=true;
-const PANEL_KEYS=new Set(['sensors','log','errors','devices','models','tasks','plugins','name','mark','menu','menu_app','inbox','views','holo_desk','dock']);
+const PANEL_KEYS=new Set(['sensors','log','errors','devices','models','tasks','plugins','name','mark','menu','menu_app','inbox','views','holo_desk','dock','helper']);
 const GREEN='#46f08c',AMBER='#ffb020',VPOS={},VD={k:'',ox:0,oy:0,sel:'',selT:0};
 function viewRects(){const v=(S.views||[]).slice(-3),n=v.length,out={};if(!n)return out;const holo=!!S.holo_desk;const w=n===1?680:n===2?520:420,h=holo?(n===1?560:520):(n===1?640:600),gap=24,L=24,Rr=W-48,x0=L+((Rr-L)-(n*w+(n-1)*gap))/2;
  v.forEach((k,i)=>{let x=Math.round(x0+i*(w+gap)),y=84;if(holo&&VD.k===k){x=P.x-VD.ox;y=P.y-VD.oy;}else if(holo&&VPOS[k]){x=VPOS[k][0];y=VPOS[k][1];}out[k]=[Math.round(clamp(x,-w+80,W-80)),Math.round(clamp(y,56,H-120)),w,h];});return out;}
@@ -357,6 +358,7 @@ const R={
   else{const wy=862;txt(cap,cx,842,{s:12,f:FB,w:500,a:'center',c:rgba(FG,.88)});
   g.beginPath();for(let i=0;i<96;i++){const x=cx-330+i*7,amp=(Math.sin(i*.31+t*7)*.5+.5)*Math.sin(i/95*Math.PI)*(.08+.92*speak)*18+1.5;g.rect(x,wy-amp/2+6,3,amp);}g.fillStyle=rgba(CY,.85);g.fill();}
   if(this.menu)RADIAL.draw(t,RADIAL.pick());
+  drawWatch();
   drawToast(CY);
   const h=S.hands||{};reticle(this.menu?CR:holo?GREEN:CY,P.src==='hand'?`${MODE[h.mode]||''}`:'');
  }
