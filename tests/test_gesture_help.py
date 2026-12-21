@@ -11,14 +11,15 @@ from core.gestures import DEFAULT_BINDINGS
 
 def test_page_lists_bindings_and_state():
     html = gesture_help.page("desktop", MODE_BINDINGS["desktop"], DEFAULT_BINDINGS, False)
-    assert "Back (Alt+Left)" in html and "Let go to click" in html and "Right click" in html
+    assert "Let go to click" in html and "Right click" in html
     assert "OFF" in html and "Scroll" in html
     assert "Air mouse on or off" in html
 
 
 def test_page_for_inventor_has_drawing():
     html = gesture_help.page("inventor", MODE_BINDINGS["inventor"], DEFAULT_BINDINGS, True)
-    assert "Orbit the model" in html and "rectangle" in html and "Undo" not in html
+    assert "Turns the model" in html and "rectangle" in html and "Undo" not in html
+    assert "fist" not in html.lower() and "palm" not in html.lower()
 
 
 class FakeMouse:

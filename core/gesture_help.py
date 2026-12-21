@@ -36,6 +36,8 @@ ACTION = {
     "expand": "Open or enlarge the panel",
     "dismiss": "Close the panel",
     "send_to_tv": "Send to the TV",
+    "window_big": "Full screen",
+    "window_small": "Back to the window",
     "desk_back": "Back (Alt+Left)",
     "desk_forward": "Forward (Alt+Right)",
     "desk_switch": "Switch window (Alt+Tab)",
@@ -66,12 +68,16 @@ CONTINUOUS = {
     ],
     "hud": [
         ("☝️", "Move your index finger", "The reticle follows it."),
-        ("🤏", "Pinch and keep the fingers together", "The menu opens at your fingers. Move to an item."),
-        ("🖐️", "Let the fingers go", "The highlighted item is chosen. Letting go outside the menu closes it."),
+        ("🤏", "Pinch and move", "The round menu opens around your two pinched fingers and stays there. Move the pinched hand onto an item."),
+        ("🤏", "Let the fingers go", "The highlighted item is chosen. Letting go anywhere else keeps the menu open; pinch in its centre to close it."),
+        ("🤏", "Pinch on the hologram and move", "Turns the part."),
+        ("☝️", "Point at the hologram and push the hand in", "Cuts into the part; the deeper the hand, the deeper the cut."),
+        ("💨", "Quick sideways stroke", "Flips the part half a turn."),
+        ("🙌", "Both hands by your face, then pull them apart", "Full screen. Bring them together to go back."),
     ],
     "inventor": [
-        ("✊", "Closed fist and move", "Orbit the model."),
-        ("🤏", "Pinch and move", "Pan."),
+        ("🤏", "Pinch and move", "Turns the model."),
+        ("💨", "Quick sideways stroke", "Flips the model half a turn."),
         ("🙌", "Both hands apart or together", "Zoom."),
         ("☝️", "One finger draws a shape", "Jarvis recognises the line, circle or rectangle."),
         ("🤏🤏", "Both hands pinching, then spread", "Draws a rectangle."),
@@ -83,7 +89,7 @@ TITLE = {"desktop": "Air mouse (desktop)", "hud": "Jarvis screen", "inventor": "
 
 SR_GESTURE = {
     "open_palm": "Otvoren dlan", "closed_fist": "Stisnuta šaka", "grab": "Hvatanje (otvori pa stisni šaku)",
-    "repulsor": "Gurni dlan prema ekranu", "spread": "Dve šake se razdvajaju", "collapse": "Dve šake se spajaju",
+    "repulsor": "Gurni dlan prema ekranu", "spread": "Obe ruke kod lica se razdvajaju", "collapse": "Obe ruke kod lica se spajaju",
     "thumb_up": "Palac gore", "thumb_down": "Palac dole", "victory": "Znak pobede", "pointing_up": "Kažiprst gore",
     "i_love_you": "Rok znak", "swipe_left": "Otvorena šaka ulevo", "swipe_right": "Otvorena šaka udesno",
     "swipe_up": "Otvorena šaka nagore", "swipe_down": "Otvorena šaka nadole", "pinch": "Štipanje",
@@ -101,6 +107,7 @@ SR_ACTION = {
     "desk_copy": "Kopiraj", "desk_paste": "Nalepi", "inventor_undo": "Poništi", "inventor_redo": "Ponovi",
     "inventor_fit": "Prilagodi model prozoru", "inventor_iso": "Izometrijski pogled", "inventor_front": "Pogled spreda",
     "inventor_top": "Pogled odozgo", "inventor_right": "Pogled sdesna",
+    "window_big": "Ceo ekran", "window_small": "Vrati prozor",
 }
 
 SR_CONTINUOUS = {
@@ -112,13 +119,17 @@ SR_CONTINUOUS = {
     ],
     "hud": [
         ("☝️", "Pomeraj kažiprst", "Nišan ga prati."),
-        ("🤏", "Spoji prste i drži ih zajedno", "Meni se otvara kod tvojih prstiju. Pomeri se do stavke."),
-        ("🖐️", "Pusti prste", "Biraš označenu stavku. Ako pustiš van menija, meni se zatvara."),
+        ("🤏", "Spoji prste i pomeraj", "Kružni meni se otvara oko tvoja dva spojena prsta i ostaje tu. Spojenim prstima pređi na stavku."),
+        ("🤏", "Pusti prste", "Biraš označenu stavku. Ako pustiš bilo gde drugde, meni ostaje otvoren; spoji prste u njegovom centru da ga zatvoriš."),
+        ("🤏", "Spoji prste na hologramu i pomeraj", "Okreće deo."),
+        ("☝️", "Upri kažiprst u hologram i primakni ruku", "Ulaziš u deo (presek); što bliže, to dublje."),
+        ("💨", "Brz potez rukom u stranu", "Obrće deo za pola kruga."),
+        ("🙌", "Obe ruke kod lica, pa ih razdvoji", "Ceo ekran. Spoji ih da se vratiš."),
     ],
     "inventor": [
-        ("✊", "Stisnuta šaka i pomeranje", "Orbitiranje modela."),
-        ("🤏", "Spoji prste i pomeraj", "Pomeranje prikaza."),
-        ("🙌", "Obe šake se razdvajaju ili spajaju", "Zumiranje."),
+        ("🤏", "Spoji prste i pomeraj", "Okreće model."),
+        ("💨", "Brz potez rukom u stranu", "Obrće model za pola kruga."),
+        ("🙌", "Obe ruke se razdvajaju ili spajaju", "Zumiranje."),
         ("☝️", "Jedan prst crta oblik", "Jarvis prepoznaje liniju, krug ili pravougaonik."),
         ("🤏🤏", "Obe šake štipaju, pa se razdvoje", "Crta pravougaonik."),
         ("☝️☝️", "Oba kažiprsta, pa se razdvoje", "Crta krug."),
