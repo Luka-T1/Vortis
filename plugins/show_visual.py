@@ -19,7 +19,8 @@ PLUGIN = {
         "set where to browser to open an image search in the browser, or paint to open the picture "
         "in Paint. Say one short sentence about what is on screen; no long text unless asked. "
         "For data that keeps changing use live_plot instead. Not for a single plain fact (a capital city, "
-        "a name, a date, how long something takes): answer that in words only."),
+        "a name, a date, how long something takes) and not for a short explanation of what a term or thing is "
+        "(what RAM is, what an API is) unless the user asks to see it: answer those in words only."),
     "parameters": {
         "type": "OBJECT",
         "properties": {
