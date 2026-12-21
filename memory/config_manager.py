@@ -243,6 +243,57 @@ def save_hud_style(style: str) -> None:
     _save_flag("hud_style", s if s in HUD_STYLES else "face")
 
 
+UI_LOOK_CHOICES = {"motion": ("full", "calm", "off"), "backdrop": ("grid", "plain")}
+UI_LOOK_DEFAULTS = {"motion": "full", "backdrop": "grid", "glow": True,
+                    "scanlines": False, "boot_animation": True}
+
+
+def system_reduces_animations() -> bool:
+    """True when Windows has "Show animations" switched off. Any failure -> False."""
+    try:
+        import ctypes
+        on = ctypes.c_int(1)
+        ok = ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0)  # SPI_GETCLIENTAREAANIMATION
+        return bool(ok) and not on.value
+    except Exception:
+        return False
+
+
+def sanitize_ui_look(raw, motion_default: str = "full") -> dict:
+    """Coerce anything into a valid ui_look dict; bad values fall back to defaults."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = dict(UI_LOOK_DEFAULTS, motion=motion_default)
+    for k, choices in UI_LOOK_CHOICES.items():
+        v = str(raw.get(k, "")).strip().lower()
+        if v in choices:
+            out[k] = v
+    for k in ("glow", "scanlines", "boot_animation"):
+        if isinstance(raw.get(k), bool):
+            out[k] = raw[k]
+    return out
+
+
+def get_ui_look() -> dict:
+    """Appearance options for the web HUD: motion, backdrop, glow, scanlines, boot animation.
+
+    Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
+    Unlike MARK, when no motion choice is saved it follows the Windows
+    "reduce animations" setting ("calm" when on, "full" otherwise).
+    """
+    raw = load_api_keys().get("ui_look")
+    saved = isinstance(raw, dict) and raw.get("motion") in UI_LOOK_CHOICES["motion"]
+    base = "full" if saved else ("calm" if system_reduces_animations() else "full")
+    return sanitize_ui_look(raw, base)
+
+
+def save_ui_look(look: dict) -> dict:
+    """Validate and persist the ui_look options; returns what was stored."""
+    cur = get_ui_look()
+    merged = sanitize_ui_look({**cur, **(look if isinstance(look, dict) else {})}, cur["motion"])
+    _save_flag("ui_look", merged)
+    return merged
+
+
 def get_ui_scale() -> float:
     """How much larger than designed the whole interface is drawn, or 0 for
     'work it out from the screen'.
