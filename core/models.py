@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 
+from core.strong_work import is_strong
 from providers.base import FunctionCall
 
 EASY, NORMAL, HARD = "easy", "normal", "hard"
@@ -404,6 +405,17 @@ class Cascade:
         rungs = [r for r in ladder(level if level in GRADES else NORMAL, cfg) if r not in skip]
         if cheap_only:
             rungs = [r for r in rungs if r != "claude"]
+        asked = next((t.get("text") for t in reversed(turns or []) if t.get("role") == "user" and t.get("text")), "")
+        strong = is_strong(asked)
+        if strong:
+            # Code, repairs and writing go to Claude alone, also on the cheap_only paths.
+            mode = str(cfg.get("claude") or "hard").lower()
+            rungs = ["claude"] if mode != "never" and "claude" not in skip and not cooling("claude") \
+                and configured("claude", cfg) else []
+            if not rungs:
+                raise NoModel("code and writing need Claude, which is not available; send it to Duet (to-duet)")
+        elif level != EASY:
+            rungs = [r for r in rungs if r != "ollama"]      # the small local model only answers short things
         if not rungs:
             if any(cooling(r) for r in CHEAP if r not in skip):
                 raise NoModel("every cheap model is resting after errors")

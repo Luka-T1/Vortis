@@ -49,12 +49,12 @@ def test_falls_through_and_rests_a_failing_rung(cascade, monkeypatch):
                "ollama": {"text": "local answer", "calls": []}}
     monkeypatch.setattr(models.Cascade, "_ask", fake_ask(replies, seen))
     c = models.Cascade(log=lambda *_: None)
-    assert c.turn("", [{"role": "user", "text": "hi"}])["rung"] == "ollama"
+    assert c.turn("", [{"role": "user", "text": "hi"}], level=models.EASY)["rung"] == "ollama"
     assert seen == ["gemini", "deepseek", "ollama"]
     assert models.cooling("deepseek")
     assert not models.cooling("gemini")
     seen.clear()
-    c.turn("", [{"role": "user", "text": "hi"}])
+    c.turn("", [{"role": "user", "text": "hi"}], level=models.EASY)
     assert seen == ["gemini", "ollama"]
 
 
@@ -65,7 +65,7 @@ def test_bad_answers_escalate_without_resting(cascade, monkeypatch):
                "ollama": {"text": "", "calls": [{"id": "2", "name": "open_app", "args": {"name": "x"}, "sig": ""}]}}
     monkeypatch.setattr(models.Cascade, "_ask", fake_ask(replies, seen))
     c = models.Cascade(log=lambda *_: None)
-    reply = c.turn("", [{"role": "user", "text": "open x"}], [{"name": "open_app"}])
+    reply = c.turn("", [{"role": "user", "text": "open x"}], [{"name": "open_app"}], level=models.EASY)
     assert reply["rung"] == "ollama"
     assert reply["calls"][0]["name"] == "open_app"
     assert not models.cooling("gemini") and not models.cooling("deepseek")
