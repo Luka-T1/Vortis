@@ -47,6 +47,17 @@ def _prewarm() -> None:
         threading.Thread(target=load, args=(name,), daemon=True).start()
 
 
+def _keep_listener() -> None:
+    try:
+        from core import listener_keeper
+
+        state = listener_keeper.ensure(ROOT)
+        if state == "started":
+            print("[Listener] wake-phrase listener was not running; started it again", flush=True)
+    except Exception as e:
+        print(f"[Listener] could not check the wake-phrase listener: {e}", flush=True)
+
+
 def run() -> None:
     if any(a.lower().lstrip("-/") == "duet-ping" for a in sys.argv[1:]):
         _log_to_file()
@@ -70,6 +81,7 @@ def run() -> None:
     from core import errlog
 
     errlog.install()
+    _keep_listener()
     _prewarm()
     os.environ["VORTIS_START"] = "background" if background else "show"
     if os.environ.get("VORTIS_PROFILE"):
