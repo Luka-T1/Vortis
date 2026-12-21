@@ -128,19 +128,23 @@ def _get_ddgs():
         return DDGS
 
 
-def _ddg_search(query: str, max_results: int = 6) -> list[dict]:
+def _ddg_search(query: str, max_results: int = 6, tries: int = 2, pause: float = 1.5) -> list[dict]:
     DDGS = _get_ddgs()
     results = []
-    try:
-        with DDGS() as ddgs:
-            for r in ddgs.text(query, max_results=max_results):
-                results.append({
-                    "title":   r.get("title",  ""),
-                    "snippet": r.get("body",   ""),
-                    "url":     r.get("href",   ""),
-                })
-    except Exception as e:
-        print(f"[WebSearch] ⚠️ DDG text() failed: {e}")
+    for attempt in range(tries):
+        try:
+            with DDGS() as ddgs:
+                for r in ddgs.text(query, max_results=max_results):
+                    results.append({
+                        "title":   r.get("title",  ""),
+                        "snippet": r.get("body",   ""),
+                        "url":     r.get("href",   ""),
+                    })
+        except Exception as e:
+            print(f"[WebSearch] ⚠️ DDG text() failed: {e}")
+        if results or attempt + 1 == tries:
+            break
+        time.sleep(pause)
     return results
 
 
