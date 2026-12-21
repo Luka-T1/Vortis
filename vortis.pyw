@@ -15,6 +15,10 @@ def _args() -> tuple[str, bool]:
         return "testiraj-osnovno", False
     if "restart" in flags:
         return "restart", False
+    if "sleep" in flags:
+        return "sleep", False
+    if "wake" in flags:
+        return "wake", False
     if {"background", "b", "autostart"} & flags:
         return "background", True
     if "toggle" in flags:

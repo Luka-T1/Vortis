@@ -320,13 +320,15 @@ def _gh(*args: str) -> list:
 
 
 def github() -> dict | None:
+    from core.attention import MAX_AGE
+
     try:
         rows = _gh("api", "notifications")
         pulls = _gh("search", "prs", "--review-requested=@me", "--state=open", "--json", "repository,title,updatedAt")
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         return None
     seen, reviews, recent = set(), 0, 0
-    edge = datetime.now(timezone.utc) - timedelta(hours=24)
+    edge = datetime.now(timezone.utc) - MAX_AGE
     items = [((r.get("repository") or {}).get("full_name"), (r.get("subject") or {}).get("title"),
               r.get("updated_at"), r.get("reason")) for r in rows]
     items += [((p.get("repository") or {}).get("nameWithOwner"), p.get("title"), p.get("updatedAt"), "review_requested")

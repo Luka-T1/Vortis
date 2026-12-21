@@ -147,3 +147,17 @@ def test_when_the_machine_is_idle_any_running_process_is_an_honest_top_cpu_answe
     monkeypatch.setattr(truth, "processes", lambda: busy)
     assert not _asked("top_cpu", "Najviše opterećuje svchost.", (0, 0), (0, 0), monkeypatch, rows=busy)
     assert _asked("top_cpu", "Najviše opterećuje ffmpeg.", (0, 0), (0, 0), monkeypatch, rows=busy)
+
+
+def test_github_waiting_uses_the_same_window_as_the_spoken_answer(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    def ago(hours):
+        return (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat().replace("+00:00", "Z")
+
+    rows = [{"repository": {"full_name": "Luka-T1/Dummy"}, "subject": {"title": "comment"},
+             "updated_at": ago(54), "reason": "comment"},
+            {"repository": {"full_name": "Luka-T1/Old"}, "subject": {"title": "stale"},
+             "updated_at": ago(80), "reason": "comment"}]
+    monkeypatch.setattr(truth, "_gh", lambda *a: rows if a[0] == "api" else [])
+    assert truth.github()["recent"] == 1
