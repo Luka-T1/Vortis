@@ -999,6 +999,12 @@ class MainWindow(QMainWindow):
     def _on_gesture_action(self, action: str) -> None:
         if action == "fullscreen":
             self._toggle_fullscreen()
+        elif action == "window_big":
+            if not self.isFullScreen():
+                self.showFullScreen()
+        elif action == "window_small":
+            if self.isFullScreen():
+                self.showNormal()
         elif action == "dismiss":
             from gui.web_hud import close_doc
 

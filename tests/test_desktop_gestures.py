@@ -66,5 +66,5 @@ def test_desktop_action_sends_keys_only_in_desktop_mode():
     assert not r.desktop_action("desk_back")
 
 
-def test_bindings_accept_desktop_actions():
-    assert gm.MODE_BINDINGS["desktop"]["swipe_up"] in gm.DESKTOP_ACTIONS
+def test_desktop_strokes_and_fist_run_nothing_by_default():
+    assert {gm.MODE_BINDINGS["desktop"][g] for g in ("swipe_up", "swipe_left", "grab")} == {"none"}

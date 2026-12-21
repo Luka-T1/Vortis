@@ -364,23 +364,30 @@ def test_spoken_skidpad_reaches_the_hud(monkeypatch):
     lab.close()
 
 
-def test_fist_turns_the_formula_view_only_while_it_is_open(monkeypatch):
+def test_a_pinched_hand_turns_the_formula_view_only_while_it_is_open(monkeypatch):
     from core import gesture_modes, lab
+    from tests.pinch_sim import feed_run
+    from tests.test_gesture_modes import hand
 
     monkeypatch.setattr(lab, "_endpoint", lambda: {"port": 0, "key": ""})
     r = gesture_modes.Router(model=lab.hand, model_open=lab.viewing, mode="hud", sticky=True)
 
     def fist(x):
-        return [([(x, 0.5, 0.0)] * 21, "Closed_Fist", 0.9, "Right")]
+        return [(hand(cx=x), "Closed_Fist", 0.9, "Right")]
 
     sid = lab.open_lab("formula", {})["id"]
     assert not r.holds_model()
     lab.state(sid)
     for i in range(30):
         r.feed(fist(0.3 + i * 0.01), i / 15)
+    assert lab.state(sid)["view"][0] == 0
+    t = feed_run(r, [hand(cx=0.3)] * 3, 2.0)
+    t = feed_run(r, [hand(cx=0.3, pinch=True)] * 4, t)
+    for i in range(30):
+        r.feed([(hand(cx=0.3 + i * 0.01, pinch=True), "None", 0.0, "Right")], t + i / 15)
     assert lab.state(sid)["view"][0] > 0.15
     for i in range(10):
-        r.feed([fist(0.4 - i * 0.01)[0], fist(0.6 + i * 0.01)[0]], 3 + i / 15)
+        r.feed([fist(0.4 - i * 0.01)[0], fist(0.6 + i * 0.01)[0]], 6 + i / 15)
     assert lab.state(sid)["view"][2] > 0.3
     lab.close()
     assert not r.holds_model()

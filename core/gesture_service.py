@@ -205,8 +205,6 @@ class GestureService:
             self.router.feed(hands)
         except Exception as e:
             self.log(f"SYS: hand control failed: {e}")
-        if self.router.mode == "hud" and not self.router.holds_model():
-            self._drag(hands)
         if not hands:
             interpreter.push(Frame(ts, "None", 0.0, []))
             return
@@ -218,11 +216,7 @@ class GestureService:
         action = self.router.binding(event.gesture, self.bindings.get(event.gesture, "none"))
         if action == "toggle_pointer":
             self.router.air_mouse = not self.router.air_mouse
-        if action.startswith("inventor_") and event.gesture.startswith("swipe") and label != "Open_Palm":
-            return
         if action.startswith("desk_"):
-            if event.gesture.startswith("swipe") and label != "Open_Palm":
-                return
             if self.router.desktop_action(action):
                 self.log(f"SYS: desktop {action[5:]}")
             return
@@ -258,18 +252,3 @@ class GestureService:
             self.on_status(len(hands), "" if label == "None" else label, float(score), self._grip is not None)
         except Exception:
             pass
-
-    def _drag(self, hands: list) -> None:
-        if not self.on_drag or len(hands) != 1 or hands[0][1] != "Closed_Fist":
-            self._grip = None
-            return
-        palm = hands[0][0][9]
-        if self._grip is not None:
-            dx, dy = palm[0] - self._grip[0], palm[1] - self._grip[1]
-            if abs(dx) + abs(dy) <= 0.004:
-                return
-            try:
-                self.on_drag(dx * 1.4, dy * 1.4)
-            except Exception:
-                pass
-        self._grip = (palm[0], palm[1])

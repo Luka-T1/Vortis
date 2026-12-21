@@ -231,11 +231,11 @@ const R={
   if(S.holo_desk){const d=dockAt(P.x,P.y);if(d){if(P.src==='hand')this.arm={k:'dock',label:d.label};else send({type:'dock',label:d.label});return;}
    const k=viewAt(P.x,P.y);if(k){const r=viewRects()[k];VD.k=k;VD.ox=P.x-r[0];VD.oy=P.y-r[1];panelsDirty=true;return;}}
   RADIAL.open(P.x,P.y);this.menuFresh=true;},
- cancel(){this.arm=null;VD.k='';panelsDirty=true;this.menu=null;this.menuFresh=false;},
+ cancel(){this.arm=null;VD.k='';panelsDirty=true;if(this.menu&&P.src==='hand'){this.menuFresh=false;return;}this.menu=null;this.menuFresh=false;},
  up(){if(this.arm){const a=this.arm;this.arm=null;if(a.k==='sensors'){if(sensorAt(P.x,P.y)){send({type:'sensors_stop'});toast('STOPPING ALL');}}else{const d=dockAt(P.x,P.y);if(d&&d.label===a.label)send({type:'dock',label:a.label});}return;}
   if(VD.k){const r=viewRects()[VD.k];VPOS[VD.k]=[r[0],r[1]];VD.sel=VD.k;VD.selT=performance.now()/1000;VD.k='';panelsDirty=true;return;}
   if(this.menu){const it=RADIAL.pick();if(it){toast(RADIAL.name?RADIAL.name(it):it);send({type:'menu',item:it});this.menu=null;return;}
-  }
+   if(P.src==='hand'){this.menuFresh=false;return;}}
   this.menu=null;this.menuFresh=false;},
  mini(x,y,r,t,red){
   const rot=this.spin*.18+t*.03*this.pace;
@@ -352,7 +352,7 @@ const GATE=40;
 const RADIAL={extent:175,
  gated(){const m=R.menu;if(!m||!m.gate)return false;if(Math.hypot(P.x-m.px,P.y-m.py)>=GATE){m.gate=false;return false;}return true;},
  open(x,y){R.menu={x,y,t:performance.now()/1000,px:P.x,py:P.y,gate:P.src==='hand'};},
- pick(){const m=R.menu;if(!m||RADIAL.gated())return null;const n=S.menu.length;const dx=P.x-m.x,dy=P.y-m.y;const dd=Math.hypot(dx,dy);if(dd<46||dd>160)return null;const a=(Math.atan2(dy,dx)+Math.PI/2+TAU)%TAU;return S.menu[Math.floor(a/(TAU/n))%n];},
+ pick(){const m=R.menu;if(!m||RADIAL.gated())return null;const n=S.menu.length;const dx=P.x-m.x,dy=P.y-m.y;const dd=Math.hypot(dx,dy);if(dd<46||dd>(P.src==='hand'?240:160))return null;const a=(Math.atan2(dy,dx)+Math.PI/2+TAU)%TAU;return S.menu[Math.floor(a/(TAU/n))%n];},
  draw(t,sel){const m=R.menu,kk=clamp((t-m.t)/.18,0,1),n=S.menu.length;g.save();g.globalAlpha=kk;glow(m.x,m.y,150,CY,.18);S.menu.forEach((it,i)=>{const a0=i/n*TAU-Math.PI/2+.04,a1=(i+1)/n*TAU-Math.PI/2-.04;const on=it===sel;g.beginPath();g.arc(m.x,m.y,128*kk,a0,a1);g.arc(m.x,m.y,52,a1,a0,true);g.closePath();g.fillStyle=on?rgba(CR,.62):'rgba(4,10,26,.9)';g.fill();g.strokeStyle=rgba(on?'#ff8aa0':CY,on?1:.55);g.lineWidth=on?3.5:1;g.stroke();const am=(a0+a1)/2;txt(it,m.x+Math.cos(am)*92,m.y+Math.sin(am)*92+4,{s:on?11:9,w:700,f:FD,a:'center',c:on?'#ffffff':CY,ls:1});});arc(m.x,m.y,44,0,TAU,sel?2.4:1,sel?CR:CY,sel?1:.7);if(sel)txt(sel,m.x,m.y+4,{s:11,w:700,f:FD,a:'center',c:'#ffffff',ls:1});else txt(S.menu_app||'',m.x,m.y+3,{s:9,w:700,f:FD,a:'center',c:CY,ls:1});g.restore();}
 };
 window.VORTIS.radial=RADIAL;
@@ -732,7 +732,14 @@ function frame(){if(!HL.vis||!HL.ren||!HL.geo){if(ov.width)o.clearRect(0,0,ov.wi
  if(TL.plan)grid();if(TL.dims)dims();if(TL.stroke)stroke(TL.stroke,'#e0254b');else if(TL.last&&performance.now()-TL.lastT<2500)stroke(TL.last,'rgba(224,37,75,.45)');if(TL.measure)measure();}
 requestAnimationFrame(frame);
 const prev=apply;
-apply=function(s){prev(s);const t=s&&s.holo_tool;if(t&&t.n&&t.n!==TL.n){TL.n=t.n;tool(t);}};
+function poke(p){const d=p&&p.on&&typeof p.poke==='number'?p.poke:null;
+ if(d===null){TL.poking=false;return;}
+ if(!TL.poking){if(!H.overHolo())return;TL.poking=true;if(TL.section===null){TL.section=2;TL.secOff=0;HL.idle=false;HL.nopick=true;clip();}}
+ const b=box();const half=b?(b.max.getComponent(TL.section)-b.min.getComponent(TL.section))/2:50;
+ TL.secOff=half-2*half*Math.max(0,Math.min(1,d));label();plane();}
+function flip(p){if(!p||typeof p.flip!=='number')return;if(TL.flipN===undefined){TL.flipN=p.flip;return;}
+ if(p.flip===TL.flipN)return;TL.flipN=p.flip;if(!H.el.offsetWidth)return;HL.ry+=Math.PI*(p.flip_dir<0?-1:1);HL.idle=false;}
+apply=function(s){prev(s);const t=s&&s.holo_tool;if(t&&t.n&&t.n!==TL.n){TL.n=t.n;tool(t);}const p=s&&s.pointer;if(p){poke(p);flip(p);}};
 setChip('');
 })();
 (function(){
@@ -758,7 +765,8 @@ apply=function(s){prev(s);if(s&&'approval' in s)render(s.approval);};
 // Menu guard, installed last so it sits outside every other R.down/R.up wrapper.
 // A menu the user opened always closes by: a second press that is not on an
 // item (pinch or mouse), a mouse press anywhere (also while the hand drives the
-// pointer), the X button, Esc, a held open palm, or IDLE seconds without use.
+// pointer), the X button, Esc, or IDLE seconds without use. A hand that lets
+// go or loses the pinch without picking leaves the menu where it opened.
 const IDLE=10;
 const btn=document.createElement('button');btn.id='menuClose';btn.textContent='×';btn.setAttribute('aria-label','Close menu');
 Object.assign(btn.style,{position:'absolute',display:'none',width:'40px',height:'40px',marginLeft:'-20px',marginTop:'-20px',borderRadius:'50%',
@@ -797,8 +805,6 @@ setInterval(()=>{if(!R.menu){owned=false;place();return;}
  let sel=null;try{sel=RADIAL.pick();}catch(_){}const open=R.menu&&R.menu.open;if(!R.menu)return;const sig=sel+'|'+open;if(sig!==last){last=sig;act=now();}
  if(!act)act=now();
  if(!P.down&&now()-act>IDLE)closeMenu('timeout');else place();},250);
-const prev=apply;
-apply=function(s){prev(s);const p=s&&s.pointer;if(p&&p.on&&p.palm&&R.menu)closeMenu('palm');};
 window.VORTIS.apply=apply;
 window.VORTIS.closeMenu=closeMenu;
 window.VORTIS.menuState=()=>({open:!!R.menu,fresh:!!R.menuFresh,src:P.src,x:R.menu?R.menu.x:null,y:R.menu?R.menu.y:null,button:!!shown,picked,sel:(()=>{try{return RADIAL.pick();}catch(_){return null;}})(),W,H});
