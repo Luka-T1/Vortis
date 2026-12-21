@@ -74,3 +74,25 @@ def test_unreachable_origin_raises_clear_error(repos, tmp_path):
     run("remote", "set-url", "origin", str(tmp_path / "gone.git"), cwd=work)
     with pytest.raises(RuntimeError, match="cannot reach origin"):
         selfupdate.check(work)
+
+
+def test_updates_come_from_the_private_remote_when_origin_is_another_repo(repos, tmp_path):
+    work, other = repos[0], repos[1]
+    stale = tmp_path / "stale.git"
+    run("init", "-q", "--bare", "-b", "main", str(stale), cwd=tmp_path)
+    run("remote", "rename", "origin", "private", cwd=work)
+    run("remote", "add", "origin", str(stale), cwd=work)
+    run("config", "--unset", "branch.main.remote", cwd=work)
+    commit(other, "b.txt", "2", other)
+    run("push", "-q", "origin", "main", cwd=other)
+    info = selfupdate.check(work)
+    assert info["source"] == "private" and info["behind"] == 1
+
+
+def test_a_local_branch_says_how_far_it_is_behind_main(repos):
+    work, other = repos[0], repos[1]
+    commit(other, "b.txt", "2", other)
+    run("push", "-q", "origin", "main", cwd=other)
+    run("checkout", "-q", "-b", "work/local-only", cwd=work)
+    text = selfupdate.describe(selfupdate.check(work))
+    assert "1 commit(s) behind origin/main" in text
