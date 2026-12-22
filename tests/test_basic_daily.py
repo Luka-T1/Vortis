@@ -73,3 +73,14 @@ def test_a_right_answer_with_a_picture_is_counted_but_not_reported_as_a_bug():
     row["heavy"] = ["operate"]
     ok, _ = daily.run(report=lambda *a: sent.append(a), signal=lambda c: False, local=lambda: result)
     assert not ok and len(sent) == 1
+
+
+def test_the_report_names_the_outage_and_who_answered():
+    base = {"ok": False, "answer_right": False, "why": "privatno", "excerpt": "privatno"}
+    rows = [{**base, "key": "opšte-06", "verdict": "greška modela", "down": "model nije odgovorio na vreme", "source": "objašnjenje"},
+            {**base, "key": "opšte-02", "verdict": "pogrešno", "down": "", "source": "lokalni model"}]
+    sent = []
+    daily.run(report=lambda *a: sent.append(a), signal=lambda c: False, local=lambda: {"rows": rows, "sentence": "x"})
+    body = sent[0][2]
+    assert "- opšte-06: greška modela (model nije odgovorio na vreme; izvor: objašnjenje)" in body
+    assert "- opšte-02: pogrešno (izvor: lokalni model)" in body and "privatno" not in body

@@ -29,6 +29,14 @@ def live(signal=None, wait: float = WAIT_S, step: float = 2.0) -> tuple[bool, di
     return True, None
 
 
+def _line(row: dict) -> str:
+    # "why" and "excerpt" can hold private text, so only the fixed outage reason and the source leave the machine
+    notes = [row["down"]] if row.get("down") else []
+    if row.get("source"):
+        notes.append(f"izvor: {row['source']}")
+    return f"- {row['key']}: {row['verdict']}" + (f" ({'; '.join(notes)})" if notes else "")
+
+
 def run(report=None, signal=None, wait: float = WAIT_S, local=offline.run) -> tuple[bool, str]:
     running, result = live(signal, wait)
     if result is not None:
@@ -43,5 +51,5 @@ def run(report=None, signal=None, wait: float = WAIT_S, local=offline.run) -> tu
         if report is None:
             from core.duet_bridge import send_to_duet as report
         report("bug_report", "Pad testova: osnovna pitanja",
-               text + "\n\n" + "\n".join(f"- {r['key']}: {r['verdict']}" for r in bad[:30]), "high")
+               text + "\n\n" + "\n".join(_line(r) for r in bad[:30]), "high")
     return not bad, text

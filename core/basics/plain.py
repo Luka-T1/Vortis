@@ -22,6 +22,7 @@ REASONS = (
     (r"not found|no such file|winerror 2\b", "ono što je traženo nije pronađeno"),
 )
 DEFAULT = "nešto nije uspelo u pozadini"
+APOLOGY = re.compile(r"Ne mogu sada, ser, evo zašto: (.+?)\. Pokušajte ponovo")
 
 
 def reason(error) -> str:
@@ -31,6 +32,12 @@ def reason(error) -> str:
 
 def sorry(error="") -> str:
     return f"Ne mogu sada, ser, evo zašto: {reason(error)}. Pokušajte ponovo za nekoliko minuta."
+
+
+def sorry_reason(text) -> str:
+    """The reason inside a sorry() sentence, or "" when the text is a real answer."""
+    found = APOLOGY.search(str(text or ""))
+    return found.group(1) if found else ""
 
 
 def is_raw(text) -> bool:

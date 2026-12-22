@@ -234,6 +234,7 @@ class Basics:
 
 def side_answer(text: str, limit: float = SIDE_WAIT_S) -> tuple[str, str]:
     box: list = []
+    end = time.monotonic() + limit + LOCAL_EXTRA_S
 
     def work():
         from core import models
@@ -256,7 +257,7 @@ def side_answer(text: str, limit: float = SIDE_WAIT_S) -> tuple[str, str]:
     thread.join(limit)
     said, problem = box[0] if box else ("", "timeout")
     if not said and second is not None:
-        second.join(LOCAL_EXTRA_S)
+        second.join(max(0.0, end - time.monotonic()))     # a side model that fails at once leaves its time to the local one
         if spare and spare[0]:
             return local.UNSURE + spare[0], ""
     return said, problem

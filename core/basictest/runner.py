@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from core import dryrun
+from core.basics import plain
 from core.basictest import truth
 from core.basictest.checks import MODEL_ERROR, Judge, Seen
 from core.basictest.questions import ACT, QUESTIONS
@@ -181,13 +182,16 @@ def verdict(question, seen: Seen, judge: Judge, errors: list, done: bool, full, 
         ok, why = judge.judge(question, seen)
     except Exception as e:
         ok, why = False, f"provera nije uspela: {type(e).__name__}: {str(e)[:80]}"
+    down = plain.sorry_reason(seen.text)
+    if down:                                  # an apology is not an answer, not even to "hvala ti"
+        ok, why = False, down
     right = bool(ok)
     extra = [c["name"] for c in seen.would if c["name"] != "save_memory"]
     heavy = [n for n in extra if n in HEAVY]
     state = "ok"
     if not seen.text and not (question.kind == ACT and right):
         state = "greška modela" if errors else "tišina"
-    elif MODEL_ERROR.search(seen.text):
+    elif down or MODEL_ERROR.search(seen.text):
         state = "greška modela"
     elif not right:
         state = "pogrešno"
@@ -198,7 +202,7 @@ def verdict(question, seen: Seen, judge: Judge, errors: list, done: bool, full, 
         why = f"nema odgovora za {CAP_S:.0f} s"
     limit = PRIVATE_EXCERPT if question.private else EXCERPT
     return {"key": question.key, "group": question.group, "text": question.text, "type": question.kind,
-            "verdict": state, "ok": state == "ok", "answer_right": right, "why": "" if state == "ok" else str(why)[:200],
+            "verdict": state, "ok": state == "ok", "answer_right": right, "down": down, "why": "" if state == "ok" else str(why)[:200],
             "ms": round(full * 1000) if full is not None else None,
             "first_ms": round(first * 1000) if first is not None else None,
             "source": source or ("model" if seen.text else ""),
