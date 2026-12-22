@@ -24,25 +24,54 @@ def _local_only(name: str, note: str) -> dict:
     return {"branch": name, "behind": 0, "ahead": 0, "subjects": [], "files": [], "remote": False, "note": note}
 
 
+def source(name: str, root: Path | None = None) -> str:
+    """The remote this branch updates from: its own upstream remote, else 'private', else 'origin'."""
+    remotes = git("remote", root=root).split()
+    try:
+        own = git("config", "--get", f"branch.{name}.remote", root=root)
+    except RuntimeError:
+        own = ""
+    for candidate in (own, "private", "origin"):
+        if candidate in remotes:
+            return candidate
+    return "origin"
+
+
+def _main_gap(name: str, remote: str, root: Path | None) -> str:
+    try:
+        if not git("ls-remote", "--heads", remote, "main", timeout=90, root=root):
+            return ""
+        git("fetch", "--quiet", remote, "main", timeout=90, root=root)
+        behind = int(git("rev-list", "--count", f"HEAD..{remote}/main", root=root) or 0)
+    except (RuntimeError, ValueError):
+        return ""
+    if not behind:
+        return f" It already contains everything on {remote}/main."
+    return (f" It is {behind} commit(s) behind {remote}/main; bring those in by merging main into it "
+            "(this is not done automatically).")
+
+
 def check(root: Path | None = None) -> dict:
     name = branch(root)
     if name == "HEAD":
         return _local_only(name, "The repository is on a detached HEAD, so there is no branch to update from.")
-    if "origin" not in git("remote", root=root).split():
-        return _local_only(name, f"Branch {name} has no remote named origin, so there is nothing to update from.")
+    remote = source(name, root)
+    if remote not in git("remote", root=root).split():
+        return _local_only(name, f"Branch {name} has no remote named {remote}, so there is nothing to update from.")
     try:
-        listed = git("ls-remote", "--heads", "origin", name, timeout=90, root=root)
+        listed = git("ls-remote", "--heads", remote, name, timeout=90, root=root)
     except RuntimeError as e:
-        raise RuntimeError(f"cannot reach origin: {e}") from None
+        raise RuntimeError(f"cannot reach {remote}: {e}") from None
     if not listed:
-        return _local_only(name, f"Branch {name} exists only on this computer and has no counterpart on origin, "
-                                 "so there is nothing to update from.")
-    git("fetch", "--quiet", "origin", name, timeout=90, root=root)
-    behind = int(git("rev-list", "--count", f"HEAD..origin/{name}", root=root) or 0)
-    ahead = int(git("rev-list", "--count", f"origin/{name}..HEAD", root=root) or 0)
-    subjects = git("log", "--format=%s", f"HEAD..origin/{name}", root=root).splitlines() if behind else []
-    files = git("diff", "--name-only", f"HEAD...origin/{name}", root=root).splitlines() if behind else []
-    return {"branch": name, "behind": behind, "ahead": ahead, "subjects": subjects, "files": files, "remote": True}
+        return _local_only(name, f"Branch {name} exists only on this computer and has no counterpart on {remote}, "
+                                 "so there is nothing to update from." + _main_gap(name, remote, root))
+    git("fetch", "--quiet", remote, name, timeout=90, root=root)
+    behind = int(git("rev-list", "--count", f"HEAD..{remote}/{name}", root=root) or 0)
+    ahead = int(git("rev-list", "--count", f"{remote}/{name}..HEAD", root=root) or 0)
+    subjects = git("log", "--format=%s", f"HEAD..{remote}/{name}", root=root).splitlines() if behind else []
+    files = git("diff", "--name-only", f"HEAD...{remote}/{name}", root=root).splitlines() if behind else []
+    return {"branch": name, "behind": behind, "ahead": ahead, "subjects": subjects, "files": files, "remote": True,
+            "source": remote}
 
 
 def describe(info: dict) -> str:
@@ -61,7 +90,7 @@ def needs_packages(files: list[str]) -> bool:
 
 
 def apply(info: dict) -> str:
-    git("pull", "--ff-only", "origin", info["branch"], timeout=180)
+    git("pull", "--ff-only", info.get("source", "origin"), info["branch"], timeout=180)
     note = ""
     if needs_packages(info["files"]) and (ROOT / "requirements.txt").exists():
         py = ROOT / ".venv" / "Scripts" / "python.exe"

@@ -22,11 +22,24 @@ _PATTERN = re.compile(
 )
 
 
+EXIT_LIMIT = 5.0
+
+
 def exit_now(code: int = 0) -> None:
     import atexit
     import os
     import sys
+    import threading
 
+    # Same as the normal exit in main.py: PortAudio's own exit handler would terminate the audio
+    # library while the mic and speaker streams are still open in other threads, which crashes the
+    # process natively (0x80000003). The streams die with the process anyway.
+    sd = sys.modules.get("sounddevice")
+    if sd is not None and hasattr(sd, "_exit_handler"):
+        atexit.unregister(sd._exit_handler)
+    guard = threading.Timer(EXIT_LIMIT, os._exit, args=(code,))
+    guard.daemon = True
+    guard.start()
     try:
         atexit._run_exitfuncs()
     except Exception:

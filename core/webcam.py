@@ -13,7 +13,8 @@ FRESH = 0.5
 
 def _index() -> int:
     """The camera to open: the one the user chose by name (core/cameras),
-    else the saved camera_index, else the first."""
+    else the saved camera_index, else the first camera that
+    really films (cameras.auto_index)."""
     try:
         from core import cameras
 
@@ -25,7 +26,15 @@ def _index() -> int:
     try:
         from memory.config_manager import load_api_keys
 
-        return int(load_api_keys().get("camera_index", 0))
+        saved = load_api_keys().get("camera_index")
+        if saved is not None:
+            return int(saved)
+    except Exception:
+        pass
+    try:
+        from core import cameras
+
+        return cameras.auto_index()
     except Exception:
         return 0
 

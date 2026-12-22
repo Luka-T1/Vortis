@@ -4,7 +4,7 @@ PLUGIN = {
     "name": "summarize_quiz",
     "description": (
         "Summarise a YouTube video or a web page and quiz the user on it. Action 'summarize' takes "
-        "a url; without one it uses the link the user copied. It works in the background: tell the "
+        "a url; without one it uses the link the user copied, else the address open in the front browser window. It works in the background: tell the "
         "user in a few words that you are on it; the summary and quiz appear on screen and you will "
         "be asked to say the essence. Key facts become study cards. Action 'question' gives the next "
         "quiz question to read aloud; action 'answer' checks the user's choice (A, B, C or D); "
@@ -23,6 +23,22 @@ PLUGIN = {
 }
 
 _quiz = {"items": [], "pos": 0, "right": 0, "title": "", "busy": False}
+
+
+def _screen_url() -> str:
+    """The address open in the front browser window (core/openpages), only while typing in other
+    apps is allowed: it is copied with the browser's own Ctrl+L, Ctrl+C."""
+    from core import send_guard
+
+    if send_guard.hands_reason() or send_guard.under_test():
+        return ""
+    try:
+        from core import openpages
+
+        found = openpages.open_addresses(may_copy=True)
+        return found[0] if found else ""
+    except Exception:
+        return ""
 
 
 def _say(player, text: str) -> None:
@@ -113,9 +129,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     action = str(parameters.get("action") or "").strip().lower()
     if action == "summarize":
-        url = digest.find_url(str(parameters.get("url") or "")) or digest.clipboard_url()
+        url = digest.find_url(str(parameters.get("url") or "")) or digest.clipboard_url() or _screen_url()
         if not url:
-            return "I need the link. Ask the user to copy the address of the video or page, then try again."
+            return ("I need the link. Ask the user to copy the address of the video or page, then try again "
+                    "(reading it from the open browser is off while typing in other apps is switched off).")
         if _quiz["busy"]:
             return "A summary is already being made."
         _quiz["busy"] = True
