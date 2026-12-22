@@ -570,7 +570,13 @@ def computer_control(
     if action in HANDS:
         from core import send_guard
 
-        blocked = send_guard.hands_reason()
+        point = None
+        if params.get("x") is not None and params.get("y") is not None:
+            try:
+                point = (int(params["x"]), int(params["y"]))
+            except (TypeError, ValueError):
+                point = None
+        blocked = send_guard.hands_reason(point)
         if blocked:
             return blocked
 

@@ -1190,7 +1190,7 @@ def browser_control(
     if action in ("click", "type", "fill_form", "smart_click", "smart_type", "press"):
         from core import send_guard
 
-        blocked = send_guard.hands_reason()
+        blocked = send_guard.strict_hands_reason()
         if blocked:
             return blocked
 
