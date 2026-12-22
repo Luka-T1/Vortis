@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from core.copilot import copilot
-from core.inventor import axes, mesh, ops, plan, sizes
+from core.inventor import axes, kernel, mesh, ops, plan, sizes
 from core.inventor.com import ComWorker, InventorUnavailable
 
 from core.user_dirs import folder as _user_folder
@@ -145,6 +145,33 @@ class InventorService:
         note = f", {left} left out to stay clear of existing cuts" if left else ""
         return f"{done} in {layout['cols']} x {layout['rows']}{note}, about {share * 100:.0f}% of the top face"
 
+    def _threaded_hole(self, app, p: dict) -> str:
+        """A real tapped hole through the kernel, so the thread is checked against Inventor's own table."""
+        _, cd = ops.part(app)
+        if not ops.has_body(cd):
+            raise ops.ModelError("no body to cut")
+        at = [ops.cm(p.get("x") or 0) * 10, ops.cm(p.get("y") or 0) * 10, ops.bounds(cd)[1][2] * 10]
+        spec = {"size": p["thread"], "pitch": p.get("pitch") or "coarse", "depth": p.get("thread_depth") or "full"}
+        res = kernel.for_app(app).run("feature", {
+            "type": "hole", "face": {"side": "top", "at": at}, "positions": [{"at": at}],
+            "depth": p.get("depth") or "through", "thread": spec})
+        if not res["ok"]:
+            raise ops.ModelError(res["message"].removeprefix("Not done: ").rstrip("."))
+        t = res["data"]["thread"][0]
+        return f"threaded hole {t['ThreadDesignation']} {t['Class']} at {at[0]:g}, {at[1]:g} mm"
+
+    def _drawing(self, app, p: dict) -> str:
+        from core.inventor import drawing
+
+        k = kernel.for_app(app)
+        name = str(k.doc.DisplayName).rsplit(".", 1)[0]
+        path = p.get("path") or str(EXPORT_DIR / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.pdf")
+        done = drawing.make(k, path)
+        text = f"Drawing saved as {done['path']}, scale {done['scale']}, {done['dimensions']} dimensions"
+        if done["missing"]:
+            text += ". Not dimensioned: " + "; ".join(done["missing"][:5])
+        return text + ". Fillets, chamfers and pocket depths may need dimensions by hand; check it before making the part."
+
     def _model(self, app, action: str, p: dict) -> str:
         p = self._propose(app, action, p)
         if action == "mirror":
@@ -161,6 +188,8 @@ class InventorService:
             return ops.pull_face(app, p)
         if action == "resize":
             return ops.resize_axis(app, p)
+        if action == "hole" and p.get("thread"):
+            return self._threaded_hole(app, p)
         if action == "hole":
             q = dict(p, operation="cut", distance=p.get("depth") or "through")
             return ops.extrude(app, "circle", q)
@@ -281,6 +310,8 @@ class InventorService:
             return "; ".join(f"{n} = {e}" for n, e in rows[:20]) or "The part has no parameters."
         if action == "save":
             return ops.save(app, p.get("path") or "").capitalize() + "."
+        if action == "drawing":
+            return self._drawing(app, p)
         if action == "export":
             fmt = (p.get("format") or "stl").lower().lstrip(".")
             if fmt not in ("stl", "step", "stp", "pdf", "dwg", "obj"):
