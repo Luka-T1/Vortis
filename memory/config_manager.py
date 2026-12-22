@@ -243,7 +243,7 @@ def save_hud_style(style: str) -> None:
     _save_flag("hud_style", s if s in HUD_STYLES else "face")
 
 
-UI_LOOK_CHOICES = {"motion": ("full", "calm", "off"), "backdrop": ("grid", "plain")}
+UI_LOOK_CHOICES = {"motion": ("full", "calm", "off"), "backdrop": ("grid", "stars", "plain")}
 UI_LOOK_DEFAULTS = {"motion": "full", "backdrop": "grid", "glow": True,
                     "scanlines": False, "boot_animation": True}
 
