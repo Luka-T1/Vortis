@@ -21,9 +21,16 @@ META = {"type": "agenda", "date": "2026-12-14",
                         {"title": "Kupi baterije", "due": "2026-12-14", "overdue": False}]}
 
 
+class FrozenDate(date):
+    @classmethod
+    def today(cls):
+        return DAY
+
+
 @pytest.fixture(autouse=True)
 def store(tmp_path, monkeypatch):
     monkeypatch.setattr(agenda, "PATH", tmp_path / "agenda.json")
+    monkeypatch.setattr(agenda, "date", FrozenDate)
     said = []
     agenda.bind(lambda text, title: said.append((text, title)))
     yield said
