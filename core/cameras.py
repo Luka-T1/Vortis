@@ -340,3 +340,57 @@ def in_use_by() -> str:
     except Exception:
         found = []
     return found[0] if found else ""
+
+
+# ── Automatic choice: the first camera that really films ─────────────────────
+# Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0 (core/cameras.films and
+# actions/screen_processor._detect_camera_index). With no camera chosen, index 0 used to be
+# opened blindly; a virtual camera whose app is closed (NVIDIA Broadcast, DroidCam), an IR
+# emitter or a closed shutter sits there too and sends one flat or frozen picture.
+STILL_DIFF = 0.05
+_auto: list = [None]
+
+
+def films(cap, reads: int = 16, pause: float = 0.03) -> bool:
+    """Detail in the picture AND frames that keep changing (a real sensor always has noise)."""
+    import numpy as np
+
+    prev, moving = None, 0
+    for _ in range(reads):
+        ok, frame = cap.read()
+        if ok and frame is not None:
+            cur = np.asarray(frame, dtype=np.float32)
+            if (prev is not None and float(cur.std()) > 12.0 and prev.shape == cur.shape
+                    and float(np.abs(cur - prev).mean()) > STILL_DIFF):
+                moving += 1
+                if moving >= 4:
+                    return True
+            prev = cur
+        if pause:
+            time.sleep(pause)
+    return False
+
+
+def auto_index(cams: list[dict] | None = None, opener=None, refresh: bool = False) -> int:
+    """The first listed camera that films; 0 when none does. Found once per run."""
+    if _auto[0] is not None and not refresh:
+        return _auto[0]
+    found = 0
+    for c in (cams if cams is not None else list_cameras()):
+        cap = None
+        try:
+            cap = (opener or open_index)(int(c["index"]))
+            if cap is not None and cap.isOpened() and films(cap):
+                found = int(c["index"])
+                break
+        except Exception:
+            pass
+        finally:
+            try:
+                if cap is not None:
+                    cap.release()
+            except Exception:
+                pass
+    print(f"[Camera] automatic choice: camera {found}", flush=True)
+    _auto[0] = found
+    return found
