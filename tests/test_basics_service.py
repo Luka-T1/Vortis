@@ -171,6 +171,7 @@ def test_a_local_answer_is_marked_as_unchecked(monkeypatch):
 
 
 def test_a_slow_local_model_gets_the_time_a_failed_side_model_left(monkeypatch):
+    monkeypatch.undo()
     from core import models
 
     class Broken:
