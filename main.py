@@ -1294,6 +1294,8 @@ class JarvisLive:
                 import pyautogui
 
                 pyautogui.click()
+        elif action in ("window_big", "window_small"):
+            self.ui.gesture_action(action)
         elif action == "toggle_pointer":
             state = "on" if self._gestures and self._gestures.pointer else "off"
             self.ui.write_log(f"SYS: air mouse {state}.")

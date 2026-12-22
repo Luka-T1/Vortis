@@ -1,10 +1,16 @@
 """Continuous hand control in three modes.
 
-hud       the pinch point moves the HUD reticle, a pinch opens the radial
-          menu, moving while pinched steers and letting go over a sector picks it
+hud       the pinch point moves the HUD reticle; a pinch opens the radial
+          menu around the two pinched fingers and the menu stays there; the
+          pinched hand moves onto a sector and letting go picks it
 desktop   air mouse: the pinch point moves the cursor, letting go of a pinch
           clicks, and a pinch that moves first drags
-inventor  closed fist orbits the model, pinch pans, two hands zoom
+inventor  a pinched hand turns the model, two hands zoom
+
+In every mode a quick sideways stroke of an unpinched hand flips the model
+half a turn, and in the HUD a pointing index finger pushed toward the camera
+cuts into the hologram (the section follows how far the hand comes in).
+An open palm or a closed fist does nothing.
 
 The mode follows the window in front (Inventor -> inventor, Vortis -> hud,
 anything else -> desktop) until a voice command or the HUD menu pins one.
@@ -29,8 +35,8 @@ MODE_BINDINGS = {
         "swipe_left": "none",
         "swipe_right": "none",
         "open_palm": "none",
-        "victory": "inventor_iso",
-        "thumb_up": "inventor_fit",
+        "victory": "none",
+        "thumb_up": "none",
         "thumb_down": "none",
         "grab": "none",
         "closed_fist": "none",
@@ -38,14 +44,15 @@ MODE_BINDINGS = {
         "spread": "none",
         "collapse": "none",
     },
-    "hud": {"pinch": "none", "grab": "none", "closed_fist": "none"},
+    "hud": {"pinch": "none", "grab": "none", "closed_fist": "none",
+            "swipe_left": "none", "swipe_right": "none", "swipe_up": "none", "swipe_down": "none"},
     "desktop": {
         "pinch": "none",
-        "swipe_left": "desk_back",
-        "swipe_right": "desk_forward",
-        "swipe_up": "desk_taskview",
-        "swipe_down": "desk_desktop",
-        "grab": "desk_switch",
+        "swipe_left": "none",
+        "swipe_right": "none",
+        "swipe_up": "none",
+        "swipe_down": "none",
+        "grab": "none",
         "i_love_you": "none",
         "thumb_down": "desk_close_tab",
         "thumb_up": "desk_close_yes",
@@ -358,8 +365,15 @@ class Router:
     _pair: Optional[tuple] = None
     _rclick: bool = False
     _fg_t: float = 0.0
-    palm_hold: float = 0.45
-    _palm_t: Optional[float] = None
+    flip_window: float = 0.25
+    flip_distance: float = 0.22
+    flip_cooldown: float = 0.9
+    flip_turn: float = 0.625
+    _swing: list = field(default_factory=list)
+    _flip_t: float = -1e9
+    _flips: int = 0
+    _flip_dir: int = 0
+    _poke0: Optional[float] = None
     bindings: dict = field(default_factory=lambda: {m: dict(b) for m, b in MODE_BINDINGS.items()})
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -403,7 +417,7 @@ class Router:
             if not hands:
                 out = self._pm.lost(now)
                 if out.event == "hold":
-                    self._send(out, None, 0.0, False, self.mode == "hud")
+                    self._send(out, None, 0.0, None, self.mode == "hud")
                 else:
                     self._lost(out)
                 return
@@ -413,8 +427,11 @@ class Router:
                                   hand[2] if len(hand) > 2 else 0.0, now,
                                   hand[3] if len(hand) > 3 else "", len(hands))
             self._pinched = out.down
-            palm = self._palm(hand, now)
-            self._send(out, points, pinch_amount(points), palm, self.mode == "hud" and len(hands) == 1)
+            flip = self._flip(points, now) if len(hands) == 1 else 0
+            poke = self._poke(points) if self.mode == "hud" and len(hands) == 1 else None
+            self._send(out, points, pinch_amount(points), poke, self.mode == "hud" and len(hands) == 1)
+            if flip:
+                self._turn(flip)
             if self.mode == "desktop":
                 self._desktop(out, points)
             elif self.mode == "inventor":
@@ -423,7 +440,7 @@ class Router:
             elif self.holds_model():
                 self._move(hands, now, self.model)
 
-    def _send(self, out, points, pinch: float, palm: bool, on: bool) -> None:
+    def _send(self, out, points, pinch: float, poke: Optional[float], on: bool) -> None:
         if out.event == "press":
             self._end = ""
         elif out.event in ("release", "cancel"):
@@ -434,19 +451,46 @@ class Router:
                   "pinch": round(pinch, 2), "mode": self.mode,
                   "pointer": {"x": round(out.x, 4), "y": round(out.y, 4), "down": out.down,
                               "end": self._end, "cancel": out.event == "cancel",
-                              "palm": palm, "on": on}})
+                              "poke": poke, "flip": self._flips, "flip_dir": self._flip_dir,
+                              "on": on}})
 
-    def _palm(self, hand, now: float) -> bool:
-        """An open palm held still for `palm_hold` seconds: the HUD closes an
-        open menu on it. Never while pinched."""
-        label = hand[1] if len(hand) > 1 else ""
-        score = hand[2] if len(hand) > 2 else 1.0
-        if label != "Open_Palm" or score < 0.6 or self._pinched:
-            self._palm_t = None
-            return False
-        if self._palm_t is None:
-            self._palm_t = now
-        return now - self._palm_t >= self.palm_hold
+    def _flip(self, points, now: float) -> int:
+        """A quick sideways stroke of an unpinched hand: +1 right, -1 left."""
+        if self._pinched or len(points) < 21:
+            self._swing.clear()
+            return 0
+        c = points[9]
+        self._swing.append((now, c[0], c[1]))
+        while self._swing and now - self._swing[0][0] > self.flip_window:
+            self._swing.pop(0)
+        if now - self._flip_t < self.flip_cooldown or len(self._swing) < 3:
+            return 0
+        _, x0, y0 = self._swing[0]
+        dx, dy = c[0] - x0, c[1] - y0
+        if abs(dx) < self.flip_distance or abs(dx) < 2 * abs(dy):
+            return 0
+        self._swing.clear()
+        self._flip_t = now
+        self._flips += 1
+        self._flip_dir = 1 if dx > 0 else -1
+        return self._flip_dir
+
+    def _turn(self, direction: int) -> None:
+        if self.mode == "inventor" and self.inventor:
+            self.inventor("orbit", direction * self.flip_turn, 0.0)
+
+    def _poke(self, points) -> Optional[float]:
+        """Index finger pointing, the other fingers folded: how far the hand
+        came toward the camera since the finger went out, 0 to 1."""
+        if (self._pinched or len(points) < 21 or not _extended(points, 8, 6)
+                or not (_folded(points, 12, 10) and _folded(points, 16, 14) and _folded(points, 20, 18))):
+            self._poke0 = None
+            return None
+        size = _dist(points[0], points[9]) or 1e-6
+        if self._poke0 is None:
+            self._poke0 = size
+            return 0.0
+        return round(min(1.0, max(0.0, (size / self._poke0 - 1.0) / 0.5)), 3)
 
     def lost(self) -> None:
         """The camera stopped or stalled: let go of everything the hand held."""
@@ -454,7 +498,8 @@ class Router:
             self._lost(self._pm.lost(time.monotonic(), hard=True))
 
     def _lost(self, out) -> None:
-        self._palm_t = None
+        self._swing.clear()
+        self._poke0 = None
         self._end_stroke()
         self._end_pair()
         self._pinched = False
@@ -467,7 +512,8 @@ class Router:
         if self.hud:
             self.hud({"points": None, "pinch": 0.0, "mode": self.mode,
                       "pointer": {"x": 0.5, "y": 0.5, "down": False, "end": self._end,
-                                  "cancel": out.event == "cancel", "palm": False, "on": False}})
+                                  "cancel": out.event == "cancel", "poke": None,
+                                  "flip": self._flips, "flip_dir": self._flip_dir, "on": False}})
 
     def _end_press(self) -> None:
         if self.mouse and self.mouse.down:
@@ -619,9 +665,9 @@ class Router:
                 self._spread = d
             return
         self._spread = None
-        points, label = hands[0][0], hands[0][1]
+        points = hands[0][0]
         palm = points[9]
-        op = "orbit" if label == "Closed_Fist" else "pan" if self._pinched else None
+        op = "orbit" if self._pinched else None
         if op is None:
             if self._grip is not None and self._miss < 2:
                 self._miss += 1

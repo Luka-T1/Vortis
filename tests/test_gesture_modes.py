@@ -58,16 +58,16 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(r.mouse.presses, [True, False])
         self.assertGreaterEqual(len(r.mouse.moves), 2)
 
-    def test_inventor_orbit_pan_zoom(self):
+    def test_inventor_pinch_turns_fist_does_nothing_two_hands_zoom(self):
         r, _, ops = self.make("inventor")
         r.feed([(hand(cx=0.4), "Closed_Fist", 0.9, "Right")], 0.0)
-        r.feed([(hand(cx=0.45), "Closed_Fist", 0.9, "Right")], 0.05)
-        self.assertEqual(ops[-1][0], "orbit")
-        self.assertGreater(ops[-1][1], 0)
+        r.feed([(hand(cx=0.42), "Closed_Fist", 0.9, "Right")], 0.05)
+        self.assertEqual(ops, [])
         t = feed_run(r, [hand(cx=0.45)] * 3, 0.1)
         t = feed_run(r, [hand(cx=0.45, pinch=True)] * 4, t)
-        feed_run(r, [hand(cx=0.45, cy=0.55, pinch=True)] * 3, t)
-        self.assertEqual(ops[-1][0], "pan")
+        feed_run(r, [hand(cx=0.5, pinch=True)] * 3, t)
+        self.assertEqual(ops[-1][0], "orbit")
+        self.assertGreater(ops[-1][1], 0)
         r.feed([(hand(cx=0.3), "Open_Palm", 0.9, "Left"), (hand(cx=0.6), "Open_Palm", 0.9, "Right")], 0.2)
         r.feed([(hand(cx=0.25), "Open_Palm", 0.9, "Left"), (hand(cx=0.7), "Open_Palm", 0.9, "Right")], 0.25)
         self.assertEqual(ops[-1][0], "zoom")
@@ -76,9 +76,10 @@ class RouterTest(unittest.TestCase):
     def test_mode_bindings(self):
         r, _, _ = self.make("inventor")
         self.assertEqual(r.binding("swipe_left", "dismiss"), "none")
-        self.assertEqual(r.binding("thumb_up", "dismiss"), "inventor_fit")
+        self.assertEqual(r.binding("thumb_up", "dismiss"), "none")
         r.set_mode("desktop")
-        self.assertEqual(r.binding("swipe_left", "dismiss"), "desk_back")
+        self.assertEqual(r.binding("swipe_left", "dismiss"), "none")
+        self.assertEqual(r.binding("grab", "dismiss"), "none")
 
     def test_saved_mode_bindings_keep_navigation_only(self):
         tmp = Path(__file__).with_name("_mode_bindings.json")
@@ -90,7 +91,7 @@ class RouterTest(unittest.TestCase):
             tmp.unlink()
         self.assertEqual(b["inventor"]["swipe_left"], "none")
         self.assertEqual(b["inventor"]["victory"], "inventor_top")
-        self.assertEqual(b["desktop"]["grab"], "desk_switch")
+        self.assertEqual(b["desktop"]["grab"], "none")
         self.assertEqual(b["desktop"]["swipe_up"], "desk_taskview")
 
     def test_switch_releases_mouse(self):

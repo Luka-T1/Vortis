@@ -1,13 +1,16 @@
-"""A menu the user opens on the HUD must always close.
+"""A menu the user opens on the HUD stays where the pinch opened it and
+always closes on purpose.
 
 Python side: the hand pointer the HUD follows is let go when the camera stops
 or stalls (a pointer stuck "on" keeps the HUD in hand mode, where the mouse is
-ignored), and a held open palm is reported so the HUD can close the menu.
+ignored). An open palm is never reported; a pointing finger reports how far
+the hand came in, and a quick stroke counts a flip.
 
-Browser side: hud.html is driven in Chromium. A pinch opens the menu and it is
-open while the fingers stay together; letting go runs the highlighted item or
-closes the menu without running anything. Cancel and a lost hand never run it.
-A mouse press, the X button, Esc and a held open palm also close a menu.
+Browser side: hud.html is driven in Chromium. A pinch opens the menu around
+the pinched fingers; letting go on an item runs it, letting go anywhere else
+(or a pinch that flickers while moving) leaves the menu where it opened.
+Cancel and a lost hand never run anything. A second pinch on the hub, a mouse
+press, the X button, Esc and the idle timeout close it. An open palm does not.
 """
 import sys
 import threading
@@ -42,28 +45,46 @@ def hud_router():
 
 # ── Python state ────────────────────────────────────────────────────────────
 
-def test_open_palm_is_reported_only_when_held():
+def test_an_open_palm_is_not_reported_at_all():
     r, frames = hud_router()
-    r.feed([(hand(), "Open_Palm", 0.9, "Right")], 0.0)
-    assert frames[-1]["pointer"]["palm"] is False
-    r.feed([(hand(), "Open_Palm", 0.9, "Right")], 0.3)
-    assert frames[-1]["pointer"]["palm"] is False
-    r.feed([(hand(), "Open_Palm", 0.9, "Right")], 0.5)
-    assert frames[-1]["pointer"]["palm"] is True
-    r.feed([(hand(), "None", 0.0, "Right")], 0.55)
-    assert frames[-1]["pointer"]["palm"] is False
+    for t in (0.0, 0.3, 0.6, 1.0):
+        r.feed([(hand(), "Open_Palm", 0.9, "Right")], t)
+    assert all("palm" not in f["pointer"] for f in frames)
+    assert frames[-1]["pointer"]["poke"] is None
 
 
-def test_palm_never_while_pinched_or_unsure():
+def pointing(cx=0.5, cy=0.5, scale=0.1):
+    pts = [(cx, cy + scale, 0.0)] * 21
+    pts = list(pts)
+    for i in (5, 9, 13, 17):
+        pts[i] = (cx, cy - scale, 0.0)
+    for tip, pip in ((12, 10), (16, 14), (20, 18)):
+        pts[pip] = (cx, cy - 0.8 * scale, 0.0)
+        pts[tip] = (cx, cy - 0.2 * scale, 0.0)
+    pts[6] = (cx, cy - 1.4 * scale, 0.0)
+    pts[8] = (cx, cy - 2.4 * scale, 0.0)
+    pts[4] = (cx + 0.9 * scale, cy, 0.0)
+    return pts
+
+
+def test_a_pointing_finger_reports_how_far_the_hand_came_in():
     r, frames = hud_router()
-    t0 = pinched(r)
-    for t in (t0, t0 + 0.05, t0 + 0.1):
-        r.feed([(hand(pinch=True), "Open_Palm", 0.9, "Right")], t)
-        assert frames[-1]["pointer"]["down"] and frames[-1]["pointer"]["palm"] is False
-    r2, frames2 = hud_router()
-    for t in (0.0, 0.5, 1.0):
-        r2.feed([(hand(), "Open_Palm", 0.3, "Right")], t)
-    assert frames2[-1]["pointer"]["palm"] is False
+    r.feed([(pointing(scale=0.1), "Pointing_Up", 0.9, "Right")], 0.0)
+    assert frames[-1]["pointer"]["poke"] == 0.0
+    r.feed([(pointing(scale=0.125), "Pointing_Up", 0.9, "Right")], 0.1)
+    assert abs(frames[-1]["pointer"]["poke"] - 0.5) < 0.01
+    r.feed([(pointing(scale=0.2), "Pointing_Up", 0.9, "Right")], 0.2)
+    assert frames[-1]["pointer"]["poke"] == 1.0
+    r.feed([(hand(), "None", 0.0, "Right")], 0.3)
+    assert frames[-1]["pointer"]["poke"] is None
+
+
+def test_a_quick_stroke_counts_one_flip():
+    r, frames = hud_router()
+    for i in range(6):
+        r.feed([(hand(cx=0.7 - 0.06 * i), "None", 0.0, "Right")], i * 0.04)
+    p = frames[-1]["pointer"]
+    assert p["flip"] == 1 and p["flip_dir"] == -1
 
 
 def test_lost_lets_go_of_the_pointer():
@@ -72,7 +93,7 @@ def test_lost_lets_go_of_the_pointer():
     assert frames[-1]["pointer"] == {**frames[-1]["pointer"], "on": True, "down": True}
     r.lost()
     p = frames[-1]["pointer"]
-    assert p["on"] is False and p["down"] is False and p["palm"] is False
+    assert p["on"] is False and p["down"] is False and p["poke"] is None
 
 
 class _Rec:
@@ -145,9 +166,9 @@ def page():
     pw.stop()
 
 
-def _hand(pg, x, y, down, palm=False, on=True, end="", cancel=False):
-    pg.evaluate("a => window.VORTIS.apply({pointer:{x:a[0],y:a[1],down:a[2],palm:a[3],on:a[4],end:a[5],cancel:a[6]}})",
-                [x, y, down, palm, on, end, cancel])
+def _hand(pg, x, y, down, on=True, end="", cancel=False):
+    pg.evaluate("a => window.VORTIS.apply({pointer:{x:a[0],y:a[1],down:a[2],on:a[3],end:a[4],cancel:a[5]}})",
+                [x, y, down, on, end, cancel])
 
 
 def _state(pg):
@@ -203,14 +224,38 @@ def test_release_on_an_item_runs_exactly_that_item(page, i):
     _reset(page)
 
 
-def test_release_on_the_hub_or_outside_closes_without_running_anything(page):
-    _hold(page)
+def test_letting_go_without_an_item_keeps_the_menu_where_it_opened(page):
+    s = _hold(page)
     _hand(page, 0.5, 0.5, False)
-    assert not _state(page)["open"] and _sent(page) == []
-    _hold(page)
+    assert _state(page)["open"] and _sent(page) == []
+    s = _hold(page)
     _hand(page, 0.95, 0.1, True)
     _hand(page, 0.95, 0.1, False)
+    st = _state(page)
+    assert st["open"] and (st["x"], st["y"]) == (s["x"], s["y"]) and _sent(page) == []
+    _reset(page)
+
+
+def test_a_second_pinch_on_the_hub_closes_without_running_anything(page):
+    _hold(page)
+    _hand(page, 0.5, 0.5, False)
+    _hand(page, 0.5, 0.5, True)
+    _hand(page, 0.5, 0.5, False)
     assert not _state(page)["open"] and _sent(page) == []
+    _reset(page)
+
+
+def test_a_pinch_that_flickers_while_moving_does_not_move_the_menu(page):
+    s = _hold(page)
+    _hand(page, 0.5 + 30 / 1600, 0.5, True)
+    _hand(page, 0.5 + 30 / 1600, 0.5, False)
+    _hand(page, 0.5 + 35 / 1600, 0.5, True)
+    st = _state(page)
+    assert st["open"] and (st["x"], st["y"]) == (s["x"], s["y"])
+    x, y = _item_xy(s, 3)
+    _hand(page, x, y, True)
+    _hand(page, x, y, False)
+    assert [m["item"] for m in _sent(page) if m.get("type") == "menu"] == [MENU[3]]
     _reset(page)
 
 
@@ -220,12 +265,13 @@ def test_cancel_and_a_lost_hand_run_nothing_even_over_an_item(page):
     _hand(page, x, y, True)
     assert _state(page)["sel"] == "VIEW"
     _hand(page, x, y, False, end="cancel", cancel=True)
-    assert not _state(page)["open"] and _sent(page) == []
+    st = _state(page)
+    assert st["open"] and (st["x"], st["y"]) == (s["x"], s["y"]) and _sent(page) == []
     s = _hold(page)
     x, y = _item_xy(s, 5)
     _hand(page, x, y, True)
     _hand(page, x, y, False, on=False)
-    assert not _state(page)["open"] and _sent(page) == []
+    assert _sent(page) == []
     _reset(page)
 
 
@@ -234,7 +280,7 @@ def test_a_clamped_menu_selects_nothing_until_the_pointer_has_moved_away(page):
     assert s["y"] > 100
     assert _state(page)["sel"] is None
     _hand(page, 0.5, 0.02, False)
-    assert _sent(page) == [] and not _state(page)["open"]
+    assert _sent(page) == [] and _state(page)["open"]
     s = _hold(page, 0.5, 0.02)
     _hand(page, 0.5, 0.02 + 70 / 900, True)
     assert _state(page)["sel"] == "CAMERA"
@@ -268,10 +314,10 @@ def test_the_menu_closes_on_the_x_button_and_on_escape(page):
     _reset(page)
 
 
-def test_the_menu_closes_on_an_open_palm(page):
+def test_an_open_palm_does_not_close_the_menu(page):
     _hold(page)
-    _hand(page, 0.5, 0.5, True, palm=True)
-    assert not _state(page)["open"]
+    page.evaluate("window.VORTIS.apply({pointer:{x:.5,y:.5,down:true,palm:true,on:true,end:'',cancel:false}})")
+    assert _state(page)["open"]
     _reset(page)
 
 

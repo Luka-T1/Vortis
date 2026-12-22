@@ -30,10 +30,27 @@ class GestureTest(unittest.TestCase):
         frames = [Frame(t, "None", 0.2, hand(cx=0.2 + t / 1000)) for t in range(0, 400, 50)]
         self.assertEqual(self.run_frames(frames), ["swipe_right"])
 
-    def test_open_then_fist_is_grab(self):
-        frames = [Frame(t, "Open_Palm", 0.9, hand()) for t in range(0, 200, 50)]
-        frames += [Frame(t, "Closed_Fist", 0.9, hand()) for t in range(200, 400, 50)]
-        self.assertEqual(self.run_frames(frames), ["grab"])
+    def test_open_palm_and_fist_are_no_gestures(self):
+        frames = [Frame(t, "Open_Palm", 0.9, hand()) for t in range(0, 600, 50)]
+        frames += [Frame(t, "Closed_Fist", 0.9, hand()) for t in range(600, 1400, 50)]
+        self.assertEqual(self.run_frames(frames), [])
+
+    def test_spread_counts_only_from_hands_together_by_the_face(self):
+        far = [Frame(t, "None", 0.9, hand(cx=0.3 - t / 2000), second=hand(cx=0.7 + t / 2000))
+               for t in range(0, 400, 50)]
+        self.assertEqual(self.run_frames(far), [])
+        low = [Frame(t, "None", 0.9, hand(cx=0.45 - t / 2000, cy=0.8), second=hand(cx=0.55 + t / 2000, cy=0.8))
+               for t in range(0, 400, 50)]
+        self.assertEqual(self.run_frames(low), [])
+
+    def test_hands_brought_together_by_the_face_collapse(self):
+        frames = [Frame(t, "None", 0.9, hand(cx=0.25 + t / 2000, cy=0.4), second=hand(cx=0.75 - t / 2000, cy=0.4))
+                  for t in range(0, 500, 50)]
+        self.assertEqual(self.run_frames(frames), ["collapse"])
+
+    def test_spread_and_collapse_resize_the_window(self):
+        self.assertEqual(DEFAULT_BINDINGS["spread"], "window_big")
+        self.assertEqual(DEFAULT_BINDINGS["collapse"], "window_small")
 
     def test_two_hands_spread(self):
         frames = [Frame(t, "Open_Palm", 0.9, hand(cx=0.45 - t / 2000), second=hand(cx=0.55 + t / 2000))
@@ -65,7 +82,8 @@ class GestureTest(unittest.TestCase):
             b = load_bindings(tmp)
         finally:
             tmp.unlink()
-        self.assertEqual({b["open_palm"], b["swipe_up"], b["pinch"], b["collapse"]}, {"none"})
+        self.assertEqual({b["open_palm"], b["swipe_up"], b["pinch"]}, {"none"})
+        self.assertEqual(b["collapse"], DEFAULT_BINDINGS["collapse"])
 
 
 if __name__ == "__main__":
