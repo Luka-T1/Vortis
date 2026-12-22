@@ -7,6 +7,8 @@ The engine then moved it to the next day, so it never ran at all.
 """
 from datetime import datetime
 
+import pytest
+
 from core.routines.engine import RoutineEngine
 
 
@@ -30,6 +32,9 @@ class Host:
 
     def builtin(self, name, options):
         self.ran.append(("builtin", name))
+
+    def start_task(self, text, agent, minutes, deliver):
+        self.ran.append(("task", text))
 
     def log(self, text):
         self.lines.append(text)
@@ -144,3 +149,76 @@ def test_startup_briefing_waits_past_the_window_while_locked(tmp_path):
     host.ok = True
     eng.tick()
     assert host.ran == [("builtin", "briefing")]
+
+
+def at_seven(eng, name, kind="prompt", text="", rule=None, **extra):
+    return eng.add(name=name, kind=kind, text=text or name, **extra,
+                   trigger={"type": "time", "rule": rule or {"type": "weekly", "time": "07:00", "days": ALL}})
+
+
+@pytest.mark.parametrize("name, kind, text", [
+    ("Jutarnje vesti", "prompt", "Reci mi najvažnije vesti."),
+    ("Hackathon radar", "prompt", "Pronađi nove hakatone u Srbiji."),
+    ("Tržište", "task", "Istraži šta se desilo na berzi."),
+])
+def test_news_radar_and_task_missed_at_seven_run_later_that_day(tmp_path, name, kind, text):
+    eng, clock, host, logs = engine(tmp_path, datetime(2026, 12, 8, 22, 0))
+    r = at_seven(eng, name, kind, text)
+    clock.at(datetime(2026, 12, 9, 16, 5))
+    eng.tick()
+    eng.tick()
+    assert [k for k, _ in host.ran] == [kind]
+    assert text in host.ran[0][1]
+    assert datetime.fromtimestamp(eng.get(r["id"])["next_ts"]) == datetime(2026, 12, 10, 7, 0)
+
+
+def test_several_missed_routines_speak_one_at_a_time(tmp_path):
+    eng, clock, host, logs = engine(tmp_path, datetime(2026, 12, 8, 22, 0))
+    mono = {"t": 0.0}
+    eng._mono = lambda: mono["t"]
+    at_seven(eng, "Jutarnje vesti")
+    at_seven(eng, "Hackathon radar")
+    at_seven(eng, "Istraži berzu", "task")
+    clock.at(datetime(2026, 12, 9, 13, 38))
+    eng.tick()
+    assert [k for k, _ in host.ran] == ["prompt", "task"]
+    mono["t"] = 30.0
+    eng.tick()
+    assert len(host.ran) == 2
+    mono["t"] = 61.0
+    eng.tick()
+    eng.tick()
+    assert len(host.ran) == 3 and "Hackathon radar" in host.ran[2][1]
+
+
+def test_one_off_task_missed_in_the_morning_runs_once_and_is_gone(tmp_path):
+    eng, clock, host, logs = engine(tmp_path, datetime(2026, 12, 8, 22, 0))
+    at_seven(eng, "Istraži berzu", "task",
+             rule={"type": "once", "at_ts": datetime(2026, 12, 9, 7, 0).timestamp()})
+    clock.at(datetime(2026, 12, 9, 18, 0))
+    eng.tick()
+    eng.tick()
+    assert host.ran == [("task", "Istraži berzu")]
+    assert eng.list() == []
+
+
+def test_a_host_with_its_own_grace_keeps_its_rules(tmp_path):
+    eng, clock, host, logs = engine(tmp_path, datetime(2026, 12, 8, 22, 0))
+    eng._grace_fn = lambda r: 7200
+    at_seven(eng, "Jutarnje vesti")
+    clock.at(datetime(2026, 12, 9, 13, 38))
+    eng.tick()
+    assert host.ran == []
+
+
+def test_the_routines_tool_sets_catch_up(tmp_path, monkeypatch):
+    from actions.routines import routines
+    from core.routines import desktop
+
+    eng, clock, host, logs = engine(tmp_path, datetime(2026, 12, 8, 22, 0))
+    monkeypatch.setattr(desktop, "_engine", eng)
+    routines({"action": "add", "kind": "prompt", "text": "Upali svetla", "time": "07:00", "catch_up": True})
+    r = eng.list()[0]
+    assert eng.catches_up(r)
+    routines({"action": "update", "id": r["id"], "catch_up": False})
+    assert not eng.catches_up(eng.get(r["id"]))
