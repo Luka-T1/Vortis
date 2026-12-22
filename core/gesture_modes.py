@@ -47,8 +47,13 @@ MODE_BINDINGS = {
         "swipe_down": "desk_desktop",
         "grab": "desk_switch",
         "i_love_you": "none",
+        "thumb_down": "desk_close_tab",
+        "thumb_up": "desk_close_yes",
     },
 }
+
+CLOSE_TAB_KEYS = (0x11, 0x57)
+CONFIRM_MIN, CONFIRM_MAX = 0.6, 5.0
 
 DESKTOP_KEYS = {
     "desk_back": (0x12, 0x25),
@@ -307,6 +312,20 @@ class Mouse:
             (pyautogui.mouseDown if down else pyautogui.mouseUp)(_pause=False)
 
 
+def front_window() -> Optional[tuple]:
+    """(handle, process, title) of the window in front, or None."""
+    from core import screenview
+
+    exe, title, _pid, handle = screenview._foreground()
+    return (handle, exe, title) if handle else None
+
+
+def _say_on_hud(text: str) -> None:
+    from core.hud_state import STATE
+
+    STATE.toast(text)
+
+
 @dataclass
 class Router:
     hud: Optional[Callable[[dict], None]] = None
@@ -318,6 +337,8 @@ class Router:
     mode: str = "hud"
     sticky: bool = False
     air_mouse: bool = False
+    front: Callable[[], Optional[tuple]] = staticmethod(front_window)
+    _closing: Optional[tuple] = None
     pinch_on: float = 0.62
     _pinched: bool = False
     _end: str = ""
@@ -495,10 +516,38 @@ class Router:
         self._rclick = side
 
     def desktop_action(self, name: str) -> bool:
+        if name in ("desk_close_tab", "desk_close_yes"):
+            return self._close_tab(name == "desk_close_yes")
+        self._closing = None
         codes = DESKTOP_KEYS.get(name)
         if not codes or not self.mouse or self.mode != "desktop":
             return False
         self.mouse.keys(codes)
+        return True
+
+    def _close_tab(self, confirmed: bool, now: Optional[float] = None) -> bool:
+        """Ctrl+W in two steps: thumb down asks, thumb up confirms. Only with the
+        air mouse on, and only if the same window is still in front."""
+        now = time.monotonic() if now is None else now
+        pending, self._closing = self._closing, None
+        if not self.mouse or self.mode != "desktop" or not self.air_mouse:
+            return False
+        window = self.front()
+        if not window:
+            return False
+        if send_guard.messaging_reason(window[1], window[2]):
+            _say_on_hud("Ne zatvaram karticu u aplikaciji za poruke")
+            return False
+        if not confirmed:
+            self._closing = (window, now)
+            _say_on_hud("Zatvoriti karticu? Palac gore za potvrdu")
+            return False
+        if not pending or pending[0] != window:
+            return False
+        if not CONFIRM_MIN <= now - pending[1] <= CONFIRM_MAX:
+            return False
+        self.mouse.keys(CLOSE_TAB_KEYS)
+        _say_on_hud("Kartica zatvorena")
         return True
 
     def _end_stroke(self) -> None:
