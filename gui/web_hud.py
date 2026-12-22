@@ -340,6 +340,19 @@ class Cover(QObject):
 INTRO_MS = 3500
 
 
+def _current_look() -> dict:
+    from memory.config_manager import get_ui_look
+    return get_ui_look()
+
+
+def set_ui_look(**opts) -> dict:
+    """Validate, save and push appearance options to the HUD, live (no restart)."""
+    from memory.config_manager import save_ui_look
+    look = save_ui_look(opts)
+    STATE.update(ui_look=look)
+    return look
+
+
 def enter_home() -> None:
     STATE.update(camera_backdrop=True)
 
@@ -633,7 +646,7 @@ def attach(win) -> bool:
         footer.hide()
 
     STATE.update(name=win._assistant_name.upper(), menu=main_menu(),
-                 hint="")
+                 hint="", ui_look=_current_look())
     win._log_sig.connect(STATE.log)
     win._state_sig.connect(lambda s: STATE.update(status=str(s)))
     win._hands_sig.connect(lambda n, g, sc, lk: STATE.merge("hands", count=n, gesture=g, score=round(sc, 2)))

@@ -176,7 +176,7 @@ def _user_profile() -> dict:
     return {}
 
 HANDS = {"type", "smart_type", "paste", "hotkey", "press", "clear_field", "click", "left_click", "double_click",
-         "right_click", "drag", "screen_click"}
+         "right_click", "drag", "screen_click", "set_value", "back"}
 
 
 def _type(text: str, interval: float = 0.03) -> str:
@@ -554,6 +554,8 @@ def computer_control(
       wait          — sleep N seconds
       clear_field   — select-all + delete
       focus_window  — bring window to foreground
+      set_value     — set a slider by 'target' name and numeric 'value' (clamped, read back)
+      back          — return to the window the user was in before
       screen_find   — AI element finder (returns x,y)
       screen_click  — AI element finder + click
       random_data   — generate fake form data
@@ -657,6 +659,20 @@ def computer_control(
         if action == "focus_window":
             return _focus_window(params.get("title", ""))
 
+        if action == "set_value":
+            from core import screenact
+            try:
+                number = float(params.get("value"))
+            except (TypeError, ValueError):
+                return "set_value needs a numeric 'value' and the slider's name in 'target'."
+            return str(screenact.set_value_by_name(
+                params.get("target") or params.get("name") or params.get("text") or "", number))
+
+        if action == "back":
+            from core import screenact
+            return ("Returned to the previous window." if screenact.step_aside()
+                    else "No previous window to return to.")
+
         if action in ("close_app", "close_application", "quit_app"):
             return _close_app(
                 params.get("app_name") or params.get("text") or "",
@@ -715,7 +731,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data"
+                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | set_value | back | random_data | user_data"
             },
             "app_name": {
                 "type": "STRING",

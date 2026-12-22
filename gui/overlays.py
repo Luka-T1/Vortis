@@ -27,7 +27,7 @@ from PyQt6.QtGui import (
     QPen, QPixmap, QRadialGradient, QShortcut,
 )
 from PyQt6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QPushButton, QScrollArea, QSizePolicy, QSplitter,
     QGraphicsScene, QGraphicsView, QGraphicsPixmapItem,
     QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QProgressBar, QSlider,
@@ -286,7 +286,7 @@ class CustomizeOverlay(QWidget):
     """Floating overlay — change assistant name, user name, UI colour and voice."""
 
     saved = pyqtSignal(str, str, str, str)   # assistant_name, user_name, ui_color, voice
-    _OW, _OH = 400, 588
+    _OW, _OH = 400, 730
 
     def __init__(self, assistant_name="JARVIS", user_name="",
                  ui_color=DEFAULT_UI_COLOR, voice="", parent=None):
@@ -401,6 +401,8 @@ class CustomizeOverlay(QWidget):
         self._hex_input.textEdited.connect(self._on_hex_edited)
         lay.addWidget(self._hex_input)
 
+        self._build_look_rows(lay, _lbl)
+
         lay.addSpacing(6)
         btn_row = QHBoxLayout(); btn_row.setSpacing(8)
 
@@ -432,6 +434,49 @@ class CustomizeOverlay(QWidget):
         cancel_btn.clicked.connect(self._cancel)
         btn_row.addWidget(cancel_btn)
         lay.addLayout(btn_row)
+
+    # ── HUD look (motion / backdrop / glow / scanlines / boot) — live ─────────
+    def _build_look_rows(self, lay, _lbl):
+        # Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
+        from memory.config_manager import get_ui_look, UI_LOOK_CHOICES
+        look = get_ui_look()
+        lay.addSpacing(4)
+        lay.addWidget(_lbl("HUD LOOK  —  applies instantly", 8, color=C.TEXT_DIM,
+                           align=Qt.AlignmentFlag.AlignLeft))
+        css = (f"QComboBox {{ background: #000d12; color: {C.TEXT}; border: 1px solid {C.BORDER}; "
+               f"border-radius: 3px; padding: 2px 6px; }}"
+               f"QCheckBox {{ color: {C.TEXT_MED}; background: transparent; }}")
+        self._look_ctl: dict = {}
+        row = QHBoxLayout(); row.setSpacing(6)
+        for key in ("motion", "backdrop"):
+            box = QComboBox(); box.setFont(hud_font(9)); box.setStyleSheet(css)
+            box.addItems([f"{key}: {c}" for c in UI_LOOK_CHOICES[key]])
+            box.setCurrentIndex(UI_LOOK_CHOICES[key].index(look[key]))
+            box.currentIndexChanged.connect(self._look_changed)
+            self._look_ctl[key] = box
+            row.addWidget(box)
+        lay.addLayout(row)
+        row2 = QHBoxLayout(); row2.setSpacing(6)
+        for key, text in (("glow", "Glow"), ("scanlines", "Scanlines"), ("boot_animation", "Boot animation")):
+            cb = QCheckBox(text); cb.setFont(hud_font(9)); cb.setStyleSheet(css)
+            cb.setChecked(bool(look[key]))
+            cb.toggled.connect(self._look_changed)
+            self._look_ctl[key] = cb
+            row2.addWidget(cb)
+        lay.addLayout(row2)
+
+    def look_values(self) -> dict:
+        out = {}
+        for k, w in self._look_ctl.items():
+            out[k] = w.isChecked() if isinstance(w, QCheckBox) else w.currentText().split(": ", 1)[1]
+        return out
+
+    def _look_changed(self, *_):
+        try:
+            from gui.web_hud import set_ui_look
+            set_ui_look(**self.look_values())
+        except Exception:
+            pass
 
     # ── voice selection ──────────────────────────────────────────────────────
     def _on_voice_pick(self, name: str):

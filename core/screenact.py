@@ -1059,6 +1059,282 @@ def focus_app(name: str) -> Act:
 
 
 # ---------------------------------------------------------------------------
+# Helpers adapted from MARK 58: set a slider by value, give focus back to the
+# window the user was in, maximize a small front window, focus a window by pid.
+#
+# Every one of them changes another program, so every one asks the hands guard
+# first and never acts under tests unless a fake object was handed in.
+# ---------------------------------------------------------------------------
+def _hands_block(injected: bool = False) -> str:
+    """Why we must not touch another app right now, or "" when we may."""
+    from core import send_guard
+    reason = send_guard.hands_reason()
+    if reason:
+        return reason
+    if send_guard.under_test() and not injected:
+        return "real windows are never touched while tests run, nothing was changed"
+    return ""
+
+
+def set_value_by_name(name: str, value: float) -> Act:
+    """Find the slider/spinner called `name` on the screen and set it to `value`."""
+    blocked = _hands_block()
+    if blocked:
+        return _fail("set_value", blocked, target=name)
+    try:
+        from core import screenview
+        want = (name or "").strip().lower()
+        for el in screenview.look(allow_ocr=False).elements:
+            if el.role == screenview.ROLE_SLIDER and want and want in (el.name or "").lower():
+                return set_value(el, value)
+    except Exception as e:
+        return _fail("set_value", f"the screen could not be read: {e}", target=name)
+    return _fail("set_value", f"no slider called {name!r} on the screen", target=name)
+
+
+def set_value(target: Target, value: float, *, ranged: Any = None, press_fn: Any = None) -> Act:
+    """Set a slider's (or any ranged control's) number through UI Automation
+    RangeValue, clamped to the control's own minimum and maximum, and report the
+    value the control really holds afterwards.
+
+    Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
+    Better than the original: a value outside the range is clamped (and said
+    so) instead of refused, and the answer carries the value read back.
+    `ranged` and `press_fn` let tests pass fakes; without them nothing real is
+    touched under tests.
+    """
+    blocked = _hands_block(injected=ranged is not None)
+    if blocked:
+        return _fail("set_value", blocked)
+    label = getattr(target, "label", "") or getattr(target, "name", "") or ""
+    element = None
+    if ranged is None:
+        ok, why = available()
+        if not ok:
+            return _fail("set_value", why)
+        if _OS != "windows":
+            return _fail("set_value", "not available on this system: click the control, then "
+                         "use the arrow keys", target=label)
+        point, refusal = _resolve(target, "set_value")
+        if refusal is not None:
+            return refusal
+        assert point is not None
+        label = point.label or label
+        try:
+            from ctypes import wintypes
+            from pywinauto.uia_defines import IUIA
+            import comtypes.gen.UIAutomationClient as UIA
+            element = IUIA().iuia.ElementFromPoint(wintypes.POINT(int(point.x), int(point.y)))
+            raw = element.GetCurrentPattern(UIA.UIA_RangeValuePatternId) if element else None
+            if not raw:
+                return _fail("set_value", "that control has no number to set; use the keyboard "
+                             "or the mouse", target=label)
+            ranged = raw.QueryInterface(UIA.IUIAutomationRangeValuePattern)
+        except Exception as e:
+            return _fail("set_value", f"the value could not be set: {e}", target=label)
+    try:
+        low, high = float(ranged.CurrentMinimum), float(ranged.CurrentMaximum)
+        if ranged.CurrentIsReadOnly:
+            return _fail("set_value", "this control is read-only", target=label)
+        wanted = min(max(float(value), low), high)
+        note = f", clamped from {float(value):g}" if wanted != float(value) else ""
+        framework = str(getattr(element, "CurrentFrameworkId", "") or "").lower()
+        if element is not None and framework in ("win32", "winform"):
+            # A classic slider takes the value through accessibility but does
+            # not tell its dialog; the keyboard does (MARK 58, measured there).
+            step = float(ranged.CurrentSmallChange or 1) or 1.0
+            presses = int(round((wanted - low) / step))
+            if presses > 400:
+                return _fail("set_value", "too many steps for this slider; use its arrow keys",
+                             target=label)
+            element.SetFocus()
+            time.sleep(0.1)
+            keys = press_fn or press
+            keys("home")
+            for _ in range(presses):
+                keys("right")
+        else:
+            ranged.SetValue(wanted)
+        if element is not None:
+            time.sleep(0.3)
+        now = float(ranged.CurrentValue)
+        if abs(now - wanted) > max(1e-6, (high - low) * 0.001):
+            return _fail("set_value", f"asked for {wanted:g}, the control now says {now:g}",
+                         target=label, detail=f"read back {now:g}")
+        return Act(ok=True, action="set_value", target=label, origin="element",
+                   detail=f"set to {now:g} (range {low:g}-{high:g}{note}), read back")
+    except Exception as e:
+        return _fail("set_value", f"the value could not be set: {e}", target=label)
+
+
+def _front_windows(limit: int = 30) -> list[tuple[int, str, str]]:
+    """Other programs' ordinary windows, front to back, as (pid, process, title).
+    The assistant's own windows are left out. Windows only; [] elsewhere."""
+    if _OS != "windows":
+        return []
+    out: list[tuple[int, str, str]] = []
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.WinDLL("user32")
+        user32.GetWindow.restype = wintypes.HWND
+        order: list[int] = []
+        callback = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+        user32.EnumWindows(callback(lambda h, _p: order.append(h) or True), 0)
+        for hwnd in order:
+            if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd) or \
+                    user32.GetWindow(hwnd, 4) or user32.GetWindowLongW(hwnd, -20) & 0x80:
+                continue
+            length = user32.GetWindowTextLengthW(hwnd)
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            pid = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value and buf.value.strip():
+                name = ""
+                try:
+                    import psutil
+                    name = psutil.Process(int(pid.value)).name()
+                except Exception:
+                    pass
+                out.append((int(pid.value), name, buf.value))
+            if len(out) >= limit:
+                break
+    except Exception:
+        return []
+    return out
+
+
+def step_aside(*, windows: Any = None, is_own: Any = None, focus: Any = None,
+               previous: Optional[tuple] = None) -> bool:
+    """Give focus back to the window the user was in before the assistant's
+    own window came to the front. True when another window came forward.
+
+    Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
+    Better than the original: an explicit `previous` (pid, process, title) is
+    only used while that window still exists; when it is gone nothing is
+    touched. `windows`, `is_own` and `focus` let tests pass fakes.
+    """
+    injected = windows is not None and focus is not None
+    if _hands_block(injected=injected):
+        return False
+    try:
+        if is_own is None:
+            from core import screenview
+            is_own = screenview.is_own_pid
+        stack = windows() if windows is not None else _front_windows()
+        if not stack:
+            return False
+        if previous is not None:
+            alive = [w for w in stack if int(w[0]) == int(previous[0]) and not is_own(int(w[0]))]
+            if not alive:
+                return False                  # that window is gone: do nothing
+            pid, exe, title = alive[0]
+        else:
+            if not is_own(int(stack[0][0])):
+                return False                  # the user is already where they were
+            rest = [w for w in stack[1:] if w[0] and not is_own(int(w[0])) and w[2]]
+            if not rest:
+                return False
+            pid, exe, title = rest[0]
+        result = (focus or focus_window)(int(pid), exe, title)
+        return bool(getattr(result, "ok", result))
+    except Exception:
+        return False
+
+
+SMALL_SHARE = 0.5     # a window under half the screen's width or height is "small"
+
+
+def maximize_front_if_small(*, probe: Any = None) -> bool:
+    """Maximize the front window when it is small and has a maximize button.
+    True when it was maximized. Windows only.
+
+    Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
+    `probe` is a fake for tests: an object with is_own, can_maximize,
+    size_share() -> (w_share, h_share) and maximize() -> bool.
+    """
+    if _hands_block(injected=probe is not None):
+        return False
+    if probe is not None:
+        try:
+            if probe.is_own or not probe.can_maximize:
+                return False
+            w, h = probe.size_share()
+            if w >= SMALL_SHARE and h >= SMALL_SHARE:
+                return False
+            return bool(probe.maximize())
+        except Exception:
+            return False
+    if _OS != "windows":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        from core import screenview
+        user32 = ctypes.WinDLL("user32")
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd or user32.IsZoomed(hwnd) or user32.IsIconic(hwnd):
+            return False
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if screenview.is_own_pid(int(pid.value)):
+            return False
+        user32.GetWindowLongW.restype = ctypes.c_long
+        style = user32.GetWindowLongW(hwnd, -16)                         # GWL_STYLE
+        if not (style & 0x00010000) or not (style & 0x00040000):        # MAXIMIZEBOX, THICKFRAME
+            return False
+        rect = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        width, height = rect.right - rect.left, rect.bottom - rect.top
+        mons = screenview.monitors()
+        screens = mons[1:] or mons
+        cx, cy = (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2
+        mon = next((m for m in screens if m["left"] <= cx < m["left"] + m["width"]
+                    and m["top"] <= cy < m["top"] + m["height"]), screens[0] if screens else None)
+        if not mon or (width >= SMALL_SHARE * mon["width"] and height >= SMALL_SHARE * mon["height"]):
+            return False
+        user32.ShowWindow(hwnd, 3)                                       # SW_MAXIMIZE
+        time.sleep(0.3)
+        return bool(user32.IsZoomed(hwnd))
+    except Exception:
+        return False
+
+
+def focus_window(pid: int, name: str = "", title: str = "") -> Act:
+    """Bring one particular process's window to the front, by pid.
+
+    Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
+    Refuses the assistant's own windows.
+    """
+    blocked = _hands_block()
+    if blocked:
+        return _fail("focus_window", blocked, target=name or title)
+    ok, why = available()
+    if not ok:
+        return _fail("focus_window", why)
+    try:
+        from core import appidentity, screenview
+        if not pid or screenview.is_own_pid(int(pid)):
+            return _fail("focus_window", "that window belongs to the assistant",
+                         target=name or title)
+        match = appidentity.Match(pid=int(pid), name=name or "", score=0,
+                                  is_self=False, titles=[title] if title else [])
+        if not appidentity.focus(match):
+            return _fail("focus_window", "the system refused to raise the window",
+                         target=name or title)
+        time.sleep(0.35)
+        if int(screenview.foreground_pid() or 0) == int(pid):
+            return Act(ok=True, action="focus_window", target=name or title,
+                       detail="window raised and checked")
+        return _fail("focus_window", "the window was asked to come forward and did not",
+                     target=name or title)
+    except Exception as e:
+        return _fail("focus_window", f"the window could not be raised: {e}", target=name or title)
+
+
+# ---------------------------------------------------------------------------
 # Self test — `python -m core.screenact`
 #
 # It moves the mouse and it never presses anything. That is the only honest way

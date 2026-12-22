@@ -8,6 +8,7 @@ import time
 import urllib.request
 
 from core.basics.wording import words
+from core.strong_work import is_strong
 
 MODELS = ("qwen3.5:4b", "qwen3.5:2b")
 BASE = "http://127.0.0.1:11434"
@@ -32,7 +33,7 @@ def suits(text) -> bool:
     tokens = words(text)
     if not 2 <= len(tokens) <= 12 or len(str(text)) > 120 or str(text).lstrip().startswith("["):
         return False
-    return bool(ASKS.match(" ".join(tokens))) and not any(LIVE_WORDS.match(t) for t in tokens)
+    return bool(ASKS.match(" ".join(tokens))) and not is_strong(text) and not any(LIVE_WORDS.match(t) for t in tokens)
 
 
 def usable(answer: str) -> str:
