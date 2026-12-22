@@ -39,6 +39,8 @@ class InventorService:
         self._active = 0
         self._quiet_until = 0.0
         self.doc_steps = 0
+        self._f1 = None
+        self.worker.on_idle(self._watch_f1)
 
     def quiet(self) -> bool:
         return self._active > 0 or time.monotonic() < self._quiet_until
@@ -94,6 +96,43 @@ class InventorService:
         if orbit == (0.0, 0.0) and pan == (0.0, 0.0) and not zoom:
             return
         ops.move_camera(app, orbit, pan, zoom)
+
+    def f1(self):
+        if self._f1 is None:
+            from core.inventor.f1_watch import F1Watch
+
+            self._f1 = F1Watch()
+        return self._f1
+
+    def _watch_f1(self, app) -> None:
+        """Check an F1 part again when it was changed by hand in Inventor."""
+        if self.quiet():
+            return
+        try:
+            news = self.f1().poll(app)
+        except Exception:
+            return  # Inventor is busy with a dialog or a command; the next poll tries again
+        if not news:
+            return
+        text, aloud = news
+        try:
+            from core.hud_state import STATE
+
+            STATE.toast(text)
+        except Exception:
+            pass
+        speak = copilot().speaker
+        if aloud and speak:
+            try:
+                speak(text)
+            except Exception:
+                pass
+
+    def _step(self, app, action: str, params: dict) -> str:
+        if action == "f1_check":
+            return self.f1().command(app, params)
+        text = self._run(app, action, params)
+        return text + self.f1().after_step(app)
 
     def view_command(self, name: str) -> None:
         if self.quiet():
@@ -302,7 +341,7 @@ class InventorService:
         launch = action in ("new_part", "air_draw", "from_image")
         self._active += 1
         try:
-            text = self.worker.call(lambda app: self._run(app, action, params), launch=launch, timeout=RUN_TIMEOUT)
+            text = self.worker.call(lambda app: self._step(app, action, params), launch=launch, timeout=RUN_TIMEOUT)
             self.connected = True
         except InventorUnavailable as e:
             return f"{e}."

@@ -4,6 +4,9 @@ PLUGIN = {
         "Model a part in Autodesk Inventor by voice, without touching Inventor. Lengths are millimetres "
         "(or the name of a parameter). One call is one step and one undo step; it answers with a check "
         "read back from the model (size, volume, mass, feature count), so say that result to the user. "
+        "For an F1 part call f1_check with part (what the part is) once: it checks the part against the FIA technical "
+        "regulations now and after every later change, also one made by hand. Always say what it reports as not "
+        "checked, and never call the part legal. An upright also needs rim_offset. "
         "Actions: new_part; extrude (shape rectangle|circle|polygon|slot on plane xy|xz|yz or on the "
         "top/bottom of the body, operation join|cut|new_body, distance or 'through'); hole (diameter, "
         "x, y, depth or through, from the top); revolve (diameter, inner_diameter, height, angle); "
@@ -24,7 +27,7 @@ PLUGIN = {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING", "enum": [
-                "new_part", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
+                "new_part", "f1_check", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
                 "parameter", "parameters", "suggest", "accept", "skip", "resize", "undo", "redo", "view", "status",
                 "save", "export", "mirror", "lighten", "material", "mass", "image", "from_image"]},
             "material": {"type": "STRING", "enum": ["al7075", "ti64", "cfrp", "steel4340"]},
@@ -59,6 +62,11 @@ PLUGIN = {
             "view": {"type": "STRING", "enum": ["iso", "front", "back", "top", "bottom", "right", "left", "fit"]},
             "format": {"type": "STRING", "enum": ["stl", "step", "pdf"]},
             "path": {"type": "STRING"},
+            "part": {"type": "STRING", "description": "for f1_check; none stops the checks", "enum": [
+                "front_upright", "rear_upright", "front_brake_disc", "rear_brake_disc", "brake_caliper",
+                "front_suspension_fairing", "rear_suspension_fairing", "none"]},
+            "rim_offset": {"type": "STRING", "description": "for f1_check of an upright: mm from the wheel centre "
+                                                            "inboard to the inner plane of the wheel rim"},
         },
         "required": ["action"],
     },
