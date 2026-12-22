@@ -196,7 +196,7 @@ def _permitted() -> tuple[bool, str]:
     global _support
     from core import send_guard
 
-    blocked = send_guard.hands_reason()
+    blocked = send_guard.strict_hands_reason()
     if blocked:
         return False, blocked
     with _support_lock:
@@ -1068,7 +1068,7 @@ def focus_app(name: str) -> Act:
 def _hands_block(injected: bool = False) -> str:
     """Why we must not touch another app right now, or "" when we may."""
     from core import send_guard
-    reason = send_guard.hands_reason()
+    reason = send_guard.strict_hands_reason()
     if reason:
         return reason
     if send_guard.under_test() and not injected:

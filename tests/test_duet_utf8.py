@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -75,7 +75,8 @@ def test_results_listing_reads_serbian_titles(bridge):
 
 def test_agenda_round_trip_keeps_serbian_letters(tmp_path):
     entry = agenda.store({"date": "2026-12-14", "events": [{"title": TEXT, "start": "2026-12-14T09:00:00+01:00"}],
-                          "todoist_due": [{"title": TEXT, "due": "2026-12-14"}]})
+                          "todoist_due": [{"title": TEXT, "due": "2026-12-14"}]},
+                         today=date(2026, 12, 14))
     raw = agenda.PATH.read_bytes().decode("utf-8")
     assert TEXT[:20] in raw and "\\u" not in raw
     assert json.loads(raw)["days"]["2026-12-14"]["events"][0]["title"] == entry["events"][0]["title"]

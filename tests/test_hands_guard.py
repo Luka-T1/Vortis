@@ -45,3 +45,45 @@ def test_screen_hands_are_refused():
 def test_switch_on_lifts_the_block(monkeypatch):
     monkeypatch.setenv("VORTIS_SEND_ENABLED", "1")
     assert send_guard.hands_reason() == ""
+
+
+@pytest.mark.parametrize("process", ["Code.exe", "cursor.exe", "WindowsTerminal.exe", "powershell", "cmd.exe"])
+def test_editor_and_terminal_are_allowed(process):
+    assert send_guard.hands_window_allowed(process, "main.py")
+    assert send_guard.hands_reason(windows=[(process.lower(), "main.py")]) == ""
+
+
+@pytest.mark.parametrize("process,title", [("whatsapp.exe", "WhatsApp"), ("chrome.exe", "Inbox"),
+                                           ("code.exe", "WhatsApp Web"), ("explorer.exe", ""),
+                                           ("", ""), ("python.exe", "Vortis")])
+def test_messaging_and_other_apps_stay_blocked(process, title):
+    assert not send_guard.hands_window_allowed(process, title)
+    assert send_guard.hands_reason(windows=[(process, title)]).startswith("Blokirano")
+
+
+def test_click_into_a_chat_behind_the_editor_is_blocked():
+    assert send_guard.hands_reason(windows=[("code.exe", "x"), ("whatsapp.exe", "whatsapp")]).startswith("Blokirano")
+
+
+def test_unreadable_window_is_blocked():
+    assert send_guard.hands_reason(windows=[]).startswith("Blokirano")
+
+
+def test_live_editor_check_uses_click_point(monkeypatch):
+    seen = {}
+
+    def fake(point=None):
+        seen["point"] = point
+        return [("code.exe", "a.py"), ("code.exe", "a.py")]
+
+    monkeypatch.setattr(send_guard, "under_test", lambda: False)
+    monkeypatch.setattr(send_guard, "windows_touched", fake)
+    assert send_guard.hands_reason((5, 6)) == ""
+    assert seen["point"] == (5, 6)
+
+
+def test_browser_and_screen_stay_blocked_even_over_an_editor(monkeypatch):
+    monkeypatch.setattr(send_guard, "under_test", lambda: False)
+    monkeypatch.setattr(send_guard, "windows_touched", lambda point=None: [("code.exe", "a.py")])
+    assert browser_control.browser_control({"action": "type", "text": "x"}).startswith("Blokirano")
+    assert screenact._permitted()[1].startswith("Blokirano")

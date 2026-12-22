@@ -12,12 +12,12 @@ def test_screen_address_is_never_read_while_typing_in_other_apps_is_off(monkeypa
     called = []
     monkeypatch.setattr(openpages, "open_addresses", lambda **k: called.append(1) or ["https://x.io"])
     monkeypatch.setattr(send_guard, "under_test", lambda: False)
-    monkeypatch.setattr(send_guard, "hands_reason", lambda: "Blokirano")
+    monkeypatch.setattr(send_guard, "hands_reason", lambda *a, **k: "Blokirano")
     assert sq._screen_url() == "" and called == []
 
 
 def test_screen_address_is_used_when_allowed(monkeypatch):
     monkeypatch.setattr(openpages, "open_addresses", lambda **k: ["https://youtu.be/abc"] if k.get("may_copy") else [])
     monkeypatch.setattr(send_guard, "under_test", lambda: False)
-    monkeypatch.setattr(send_guard, "hands_reason", lambda: "")
+    monkeypatch.setattr(send_guard, "hands_reason", lambda *a, **k: "")
     assert sq._screen_url() == "https://youtu.be/abc"
