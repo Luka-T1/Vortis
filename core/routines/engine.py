@@ -19,6 +19,12 @@ DELIVERY, AND WHAT HAPPENS WHEN IT CANNOT HAPPEN NOW
 
     A background task needs nobody listening, so it never waits for that.
 
+    Some routines are worth having later the same day however late it is: the
+    briefings, the news, a scheduled report ("the hackathon radar at 07:00")
+    and a background task. When the app was off at their time they run once it
+    is back, today's run only, one at a time. An instruction to do something at
+    a time ("lights on at 07:00") is not one of them: hours later it is wrong.
+
 QUIET HOURS
     One window for the whole app, off by default. Routines marked `quiet` —
     the unprompted ones, like the idle check-in — are held back inside it. A
@@ -44,6 +50,7 @@ TWO OPTIONAL HOOKS, for a host whose clock is not this machine's
 """
 from __future__ import annotations
 
+import re
 import secrets
 import threading
 import time
@@ -60,8 +67,13 @@ GRACE = {"say": 2 * 3600, "prompt": 45 * 60, "builtin": 45 * 60, "task": 6 * 360
 STARTUP_WINDOW = 3 * 60     # a startup routine that could not speak by then is skipped
 # Built-ins that are still worth running later the same day when their time was
 # missed (the app was off at 07:00, or the screen was locked): the day's
-# briefings. A routine's own "catch_up" field overrides this.
-CATCH_UP = ("briefing", "morning_brief")
+# briefings and the news. A routine's own "catch_up" field overrides this.
+CATCH_UP = ("briefing", "morning_brief", "news_watch")
+# A spoken instruction that only reports something, told by its name or text.
+REPORT = re.compile(r"\b(vest(i|ima)?\b|vijest|novosti|news|headline|naslov|hakaton|hackathon|hakathon"
+                    r"|radar|konkurs|pregled|brifing|brief|digest|summary|izve[sš]taj|report)",
+                    re.IGNORECASE)
+CATCH_UP_GAP = 60           # seconds between late routines that speak, so they do not pile up
 CALM_SECONDS = 10           # a timed routine does not cut into what the user is saying
 
 
@@ -87,6 +99,7 @@ class RoutineEngine:
         self._startup_awake = False
         self._startup_done: set[str] = set()
         self._idle_last: dict[str, float] = {}
+        self._spoke_at: float | None = None
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = None
@@ -114,7 +127,16 @@ class RoutineEngine:
         """Does a missed run of r still happen later the same day?"""
         if "catch_up" in r:
             return bool(r["catch_up"])
-        return r.get("kind") == "builtin" and r.get("builtin") in CATCH_UP
+        if r.get("kind") == "builtin":
+            return r.get("builtin") in CATCH_UP
+        # A host with its own lateness rules (the cloud) keeps them, and a
+        # repeating interval comes round again by itself.
+        rule = r["trigger"].get("rule")
+        if self._grace_fn is not None or not rule or rule.get("type") == "interval":
+            return False
+        if r.get("kind") == "task":
+            return True
+        return r.get("kind") == "prompt" and bool(REPORT.search(f"{r.get('name', '')}\n{r.get('text', '')}"))
 
     def _missed_today(self, r: dict, nxt: float, dt: datetime) -> float | None:
         """The latest planned run of r at or before now, if it falls on today.
@@ -405,6 +427,9 @@ class RoutineEngine:
             return
         if r["kind"] != "task" and not ready:
             return                                   # wait for the assistant, within grace
+        if (r["kind"] != "task" and late > CATCH_UP_GAP and self.catches_up(r)
+                and self._spoke_at is not None and self._mono() - self._spoke_at < CATCH_UP_GAP):
+            return                                   # several missed at once: one after another
         self._fire(r)
         self._advance(r["id"], dt)
 
@@ -437,6 +462,8 @@ class RoutineEngine:
                     self._save()
             return result
         self._firing.routine = r
+        if kind != "task":
+            self._spoke_at = self._mono()
         try:
             # Called directly rather than through _host: a failure here is the
             # routine's result, and run_now has to be able to say so.

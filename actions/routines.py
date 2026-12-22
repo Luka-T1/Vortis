@@ -66,6 +66,8 @@ def routines(parameters: dict, player=None) -> str:
                         trigger=trigger, deliver=a.get("deliver") or "voice",
                         agent=a.get("agent") or "general", minutes=a.get("minutes") or 10,
                         quiet=a.get("quiet"))
+            if a.get("catch_up") is not None:
+                r = eng.update(r["id"], catch_up=bool(a["catch_up"]))
             return outcome.done("routines", id=r["id"], name=r["name"], when=eng.describe(r),
                                 next=datetime.fromtimestamp(r["next_ts"]).strftime("%Y-%m-%d %H:%M")
                                 if r.get("next_ts") else None)
@@ -82,7 +84,8 @@ def routines(parameters: dict, player=None) -> str:
             return outcome.failed("routines", "which routine? give its id (list shows them) or builtin")
 
         if action == "update":
-            fields = {k: a[k] for k in ("name", "text", "deliver", "agent", "minutes", "quiet", "enabled")
+            fields = {k: a[k] for k in ("name", "text", "deliver", "agent", "minutes", "quiet", "enabled",
+                                       "catch_up")
                       if a.get(k) is not None}
             trigger = _trigger(a)
             if trigger:
@@ -134,7 +137,8 @@ TOOL = {
         "'news_watch' (the watched topics' headlines). list = all routines with ids; update = change "
         "one by id or builtin (enabled, when, text, and the options above); remove = delete by id; "
         "run_now = do it now; quiet_hours = 'HH:MM-HH:MM' when unprompted routines stay silent "
-        "(empty turns it off). For a one-off reminder at a date and time, the reminder tool also "
+        "(empty turns it off). catch_up true/false = whether a run missed while the app was off still "
+        "happens later the same day (by default news, reports and tasks do). For a one-off reminder at a date and time, the reminder tool also "
         "shows a system notification."),
     "brief": "Scheduled and automatic routines: add, list, update, remove, run_now, quiet_hours.",
     "tier": "core",
@@ -159,6 +163,7 @@ TOOL = {
             "cooldown_minutes": {"type": "INTEGER"},
             "enabled": {"type": "BOOLEAN"},
             "quiet": {"type": "BOOLEAN"},
+            "catch_up": {"type": "BOOLEAN"},
             "deliver": {"type": "STRING", "enum": ["voice", "panel", "silent"]},
             "agent": {"type": "STRING"},
             "minutes": {"type": "INTEGER"},
