@@ -151,6 +151,27 @@ def protect_stored_secrets() -> bool:
 def get_gemini_key() -> str | None:
     return load_api_keys().get("gemini_api_key")
 
+@_locked
+def save_model_key(rung: str, key: str, nested: bool = False) -> None:
+    """Store a cascade model's API key (core/models). `nested`: the model lives under
+    cascade.extra. A custom model order that leaves the model out gets it added,
+    before the local model, because a key for a model that is never asked is no use."""
+    data = _read_for_write()
+    cascade = data.get("cascade")
+    cascade = data["cascade"] = dict(cascade) if isinstance(cascade, dict) else {}
+    home = cascade
+    if nested:
+        extra = cascade.get("extra")
+        home = cascade["extra"] = dict(extra) if isinstance(extra, dict) else {}
+    old = home.get(rung)
+    home[rung] = {**(old if isinstance(old, dict) else {}), "api_key": key.strip()}
+    order = cascade.get("order")
+    if isinstance(order, list) and order and rung not in order:
+        at = order.index("ollama") if "ollama" in order else len(order)
+        cascade["order"] = order[:at] + [rung] + order[at:]
+    _write_config(data)
+
+
 def is_configured() -> bool:
     key = get_gemini_key()
     return bool(key and len(key) > 15)
