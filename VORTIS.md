@@ -84,7 +84,7 @@ Keys go in `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` and `MANUS_API_KEY
 }
 ```
 
-`claude` can be `hard` (default), `always` (Claude rescues easy tasks too when all the cheap models fail) or `never`. For hard steps DeepSeek uses `strong_model`.
+`claude` can be `hard` (default), `always` (Claude rescues easy tasks too when all the cheap models fail) or `never`. With `hard`, normal analyses (with their charts) and specialists still reach Claude when every cheaper model fails, for example on a Gemini 503; the daily Claude budget still applies. For hard steps DeepSeek uses `strong_model`.
 
 ## Team
 
