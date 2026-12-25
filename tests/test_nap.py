@@ -76,7 +76,7 @@ def test_auto_sleep_waits_while_speaking(monkeypatch):
     j._last_user_speech = time.monotonic() - 900
     assert j._idle_for() < 1
     j._is_speaking = False
-    j._idle_floor = 0
+    j._idle_floor = float("-inf")  # 0 would cap the idle time at the machine's uptime
     assert j._idle_for() > 800
 
 

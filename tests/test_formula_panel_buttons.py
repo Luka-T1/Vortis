@@ -14,8 +14,13 @@ def page():
     sync_api = pytest.importorskip("playwright.sync_api")
     try:
         pw = sync_api.sync_playwright().start()
+    except Exception as e:
+        pytest.skip(f"playwright unavailable: {e}")
+    try:
         browser = pw.chromium.launch()
     except Exception as e:
+        pw.stop()  # otherwise its event loop stays running and every later asyncio.run() fails
+        pytest.skip(f"chromium unavailable: {e}")
         pytest.skip(f"chromium unavailable: {e}")
     pg = browser.new_page(viewport={"width": 1600, "height": 900})
     pg.goto(HUD.as_uri())

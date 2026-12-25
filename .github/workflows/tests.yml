@@ -1,0 +1,38 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VORTIS_SEND_ENABLED: "0"
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # test_pinch_replay reads an old commit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Time zone
+        run: tzutil /s "Central European Standard Time"
+      - name: Install
+        run: python -m pip install -r requirements.txt pytest pytest-timeout
+      - name: Browser for the HUD tests
+        run: python -m playwright install chromium
+      - name: Tests
+        run: python -m pytest -q --timeout=120 -rfE
