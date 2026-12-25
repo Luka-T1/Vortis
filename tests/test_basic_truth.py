@@ -161,3 +161,22 @@ def test_github_waiting_uses_the_same_window_as_the_spoken_answer(monkeypatch):
              "updated_at": ago(80), "reason": "comment"}]
     monkeypatch.setattr(truth, "_gh", lambda *a: rows if a[0] == "api" else [])
     assert truth.github()["recent"] == 1
+
+
+def test_an_apology_is_a_model_outage_not_a_wrong_answer():
+    from core.basics import plain
+
+    now = datetime.now()
+    seen = checks.Seen(plain.sorry("429 RESOURCE_EXHAUSTED"), [], [], now, now)
+    for key in ("opšte-02", "opšte-04", "opšte-06", "opšte-07"):
+        q = next(q for q in questions.QUESTIONS if q.key == key)
+        row = runner.verdict(q, seen, checks.Judge(), [], True, 1.0, 0.5, "objašnjenje")
+        assert not row["ok"] and not row["answer_right"] and row["verdict"] == "greška modela"
+        assert row["down"] == row["why"] == "besplatna kvota modela je za sada potrošena"
+
+
+def test_a_wrong_answer_is_still_called_wrong():
+    q = next(q for q in questions.QUESTIONS if q.key == "opšte-02")
+    now = datetime.now()
+    row = runner.verdict(q, checks.Seen("Lion, ser.", [], [], now, now), checks.Judge(), [], True, 1.0, 0.5, "lokalni model")
+    assert row["verdict"] == "pogrešno" and row["down"] == ""

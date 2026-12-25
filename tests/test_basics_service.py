@@ -170,6 +170,24 @@ def test_a_local_answer_is_marked_as_unchecked(monkeypatch):
     assert said == "" and "429" in problem
 
 
+def test_a_slow_local_model_gets_the_time_a_failed_side_model_left(monkeypatch):
+    monkeypatch.undo()
+    from core import models
+
+    class Broken:
+        def __init__(self, **k):
+            pass
+
+        def text(self, *a, **k):
+            raise models.NoModel("429 RESOURCE_EXHAUSTED")
+
+    monkeypatch.setattr(models, "Cascade", Broken)
+    monkeypatch.setattr(service, "LOCAL_EXTRA_S", 0.1)
+    monkeypatch.setattr(local, "ask", lambda *a, **k: time.sleep(0.4) or "Pariz.")
+    said, _ = service.side_answer("koji je glavni grad Francuske", 1.0)
+    assert said == local.UNSURE + "Pariz."
+
+
 @pytest.mark.parametrize("raw", ["<think>hm</think>", "DALJE", "Это ответ", "x" * 500, ""])
 def test_unusable_local_answers_are_refused(raw):
     assert local.usable(raw) == ""
