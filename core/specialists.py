@@ -296,7 +296,7 @@ class Desk:
 def _claude():
     from core.router import Router
 
-    return Router("specialist")
+    return Router("specialist", rescue=True)
 
 
 def _offline(system: str, question: str) -> str:

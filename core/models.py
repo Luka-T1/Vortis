@@ -338,13 +338,13 @@ def model_of(rung: str, level: str, cfg: dict) -> str:
     return ""
 
 
-def ladder(level: str, cfg: dict | None = None) -> list[str]:
+def ladder(level: str, cfg: dict | None = None, rescue: bool = False) -> list[str]:
     cfg = cfg or settings()
     names = known(cfg)
     order = [r for r in (cfg.get("order") or []) if r in names] or list(DEFAULT_ORDER)
     rungs = [r for r in dict.fromkeys(order) if not cooling(r) and configured(r, cfg)]
     mode = str(cfg.get("claude") or "hard").lower()
-    if (mode == "always" or (mode != "never" and level == HARD)) and configured("claude", cfg):
+    if (mode == "always" or (mode != "never" and (level == HARD or rescue))) and configured("claude", cfg):
         rungs.append("claude")
     return rungs
 
@@ -363,7 +363,9 @@ def _compat(conf: dict):
 
 class Cascade:
     def __init__(self, claude: Callable[[], object] | None = None, log: Callable[[str], None] = print,
-                 label: str = "side"):
+                 label: str = "side", rescue: bool = False):
+        # rescue: Claude answers this caller's normal jobs too, after every cheaper model failed.
+        self.rescue = rescue
         self._claude_factory = claude
         self._claude = None
         self.label = label
@@ -402,7 +404,8 @@ class Cascade:
              cheap_only: bool = False, claude: Callable[[], tuple] | None = None,
              skip: tuple[str, ...] = (), budget: float | None = None) -> dict:
         cfg = settings()
-        rungs = [r for r in ladder(level if level in GRADES else NORMAL, cfg) if r not in skip]
+        extra = {"rescue": True} if self.rescue else {}
+        rungs = [r for r in ladder(level if level in GRADES else NORMAL, cfg, **extra) if r not in skip]
         if cheap_only:
             rungs = [r for r in rungs if r != "claude"]
         asked = next((t.get("text") for t in reversed(turns or []) if t.get("role") == "user" and t.get("text")), "")

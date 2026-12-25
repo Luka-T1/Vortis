@@ -95,7 +95,7 @@ def _work(question: str, language: str, depth: str, player) -> None:
         else:
             from core.router import Router
 
-            text = Router("think").think(_system(), f"Language: {lang}.\n\n{question}")
+            text = Router("think", rescue=True).think(_system(), f"Language: {lang}.\n\n{question}")
     except Exception as e:
         if player:
             player.write_log(f"SYS: deep_think failed: {e}")

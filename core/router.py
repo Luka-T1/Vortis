@@ -130,12 +130,12 @@ def turns_from(messages: list[dict]) -> tuple[str, list[dict]]:
 
 class Router:
     def __init__(self, label: str = "side", claude: Callable[[], object] | None = None,
-                 log: Callable[[str], None] = print):
+                 log: Callable[[str], None] = print, rescue: bool = False):
         from core.models import Cascade
 
         self.label = label
         self.log = log
-        self.cascade = Cascade(claude=claude, log=log, label=label)
+        self.cascade = Cascade(claude=claude, log=log, label=label, rescue=rescue)
 
     def claude(self):
         return self.cascade.claude()
@@ -159,6 +159,8 @@ class Router:
                                      level=level, skip=skip, model=model, effort=effort, session=session)
 
     def cheap(self, messages: list[dict], tools: list[dict] | None = None):
+        if self.cascade.rescue:
+            return self.cascade.complete(messages, tools, job=self.label, model="sonnet", effort="medium")
         return self.cascade.complete(messages, tools, job=self.label, cheap_only=True)
 
     def think(self, system: str, question: str, rounds: int = 6) -> str:
