@@ -228,7 +228,13 @@ def test_unapproved_action_file_changes_nothing(duet_dir, tmp_path, monkeypatch)
     assert not target.exists()
 
 
-def test_inbox_poll_stores_a_multi_day_agenda_file(duet_dir):
+def test_inbox_poll_stores_a_multi_day_agenda_file(duet_dir, monkeypatch):
+    class Then(date):  # the agenda drops days older than a week, counted from today
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 15)
+
+    monkeypatch.setattr(agenda, "date", Then)
     doc = ("---\nid: 20261215-0700_agenda\nfrom: duet\ntype: agenda\ndate: 2026-12-17\ncreated: 2026-12-15T07:00:00+01:00\n---\n\n"
            "```yaml\ndays:\n  - date: 2026-12-17\n    events:\n      - {title: \"Kolokvijum: Prevodioci\", start: \"2026-12-17T19:15:00+01:00\"}\n"
            "  - date: 2026-12-18\n    events:\n      - {title: \"Kolokvijum: Baze podataka\", start: \"2026-12-18T07:00:00+01:00\"}\n```\n")
