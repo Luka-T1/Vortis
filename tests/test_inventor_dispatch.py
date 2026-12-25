@@ -27,6 +27,21 @@ def test_real_com_object_is_described_once_and_usable():
         pythoncom.CoUninitialize()
 
 
+def test_enum_value_is_read_from_the_type_library():
+    from win32com.client import dynamic
+
+    from core.inventor import dispatch
+
+    pythoncom.CoInitialize()
+    try:
+        d = dynamic.Dispatch("Scripting.Dictionary")
+        assert dispatch.enum_value(d, "CompareMethod", "TextCompare") == 1
+        with pytest.raises(LookupError):
+            dispatch.enum_value(d, "CompareMethod", "NoSuchMember")
+    finally:
+        pythoncom.CoUninitialize()
+
+
 def test_unused_parameter_is_refused_with_its_name():
     with pytest.raises(ModelError, match="radius_end"):
         strict({"type": "fillet", "radius": 2, "radius_end": 4}, "type", lambda q: q["radius"])

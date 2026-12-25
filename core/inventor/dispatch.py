@@ -114,3 +114,20 @@ def wrap(ob, name=None, declared=None):
     out = Remote(ob, item, name, lazydata=lazy)
     out.__dict__["_assumed_"] = plain is not None
     return out
+
+
+def enum_value(ob, enum: str, member: str) -> int:
+    """A constant read from the type library itself, for values the API help does not print."""
+    ob = getattr(ob, "_oleobj_", ob)
+    _describe(ob)
+    libs = [lib for lib in _LIBS.values() if lib is not None] or [ob.GetTypeInfo().GetContainingTypeLib()[0]]
+    for lib in libs:
+        for i in range(lib.GetTypeInfoCount()):
+            if lib.GetTypeInfoType(i) != pythoncom.TKIND_ENUM or lib.GetDocumentation(i)[0] != enum:
+                continue
+            ti = lib.GetTypeInfo(i)
+            for j in range(ti.GetTypeAttr()[7]):
+                var = ti.GetVarDesc(j)
+                if ti.GetNames(var[0])[0] == member:
+                    return int(var[1])
+    raise LookupError(f"{enum}.{member} is not in the type library")

@@ -60,7 +60,9 @@ Vortis proposes the sizes (`core/inventor/sizes.py`): holes at ISO clearance siz
 
 ## Inventor
 
-By voice, without touching Inventor (Inventor 2023, COM through pywin32). Examples: "new part", "box 60 by 40, height 20", "hole diameter 8 in the centre", "fillet the vertical edges 3 millimetres", "shell 2 millimetres open at the top", "circular pattern of 6", "parameter wall 4", "front view", "export STL", "mirror across YZ", "material titanium", "what is the mass", "lighten the part". Every command is one step and one undo; after each step Vortis reads the dimensions, volume, mass and feature count back from the model. Exports go to `Documents\Vortis\Inventor`.
+By voice, without touching Inventor (Inventor 2023, COM through pywin32). Examples: "new part", "box 60 by 40, height 20", "hole diameter 8 in the centre", "fillet the vertical edges 3 millimetres", "shell 2 millimetres open at the top", "circular pattern of 6", "parameter wall 4", "front view", "export STL", "mirror across YZ", "material titanium", "what is the mass", "lighten the part", "hole with M6 thread, 12 deep, at 10 and 15", "make a technical drawing". Every command is one step and one undo; after each step Vortis reads the dimensions, volume, mass and feature count back from the model. Exports go to `Documents\Vortis\Inventor`.
+
+The technical drawing (`core/inventor/drawing.py`) is an A3 PDF with three views and an isometric. It dimensions the overall size, holes, threads and the positions of straight edges; each value is checked against the model, and Vortis says what it could not dimension. Fillets, chamfers and pocket depths are not dimensioned. `python scripts/inventor_drawing.py` checks threads M4-M12 and the drawing in real Inventor.
 
 ## Specialists
 

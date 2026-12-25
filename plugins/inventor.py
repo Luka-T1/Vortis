@@ -6,7 +6,8 @@ PLUGIN = {
         "read back from the model (size, volume, mass, feature count), so say that result to the user. "
         "Actions: new_part; extrude (shape rectangle|circle|polygon|slot on plane xy|xz|yz or on the "
         "top/bottom of the body, operation join|cut|new_body, distance or 'through'); hole (diameter, "
-        "x, y, depth or through, from the top); revolve (diameter, inner_diameter, height, angle); "
+        "x, y, depth or through, from the top; for a threaded hole give thread M4, M5, M6, M8, M10 or M12 instead "
+        "of diameter, with optional pitch coarse|fine and thread_depth); revolve (diameter, inner_diameter, height, angle); "
         "fillet / chamfer (edges all|top|bottom|vertical|outer); shell (thickness, open top|bottom|none); "
         "pattern (kind circular|rectangular, count, spacing, axis); parameter (name, value); parameters; "
         "suggest (list design improvements the copilot found); accept (do the suggestion, id or number); "
@@ -17,7 +18,9 @@ PLUGIN = {
         "or the newest one, and length/width/height in mm when the user gives a real measurement, which "
         "rescales the rest; say the estimated sizes back and ask for one real measurement); image (path "
         "of a photo or sketch placed as a reference on the top plane, width mm); fillet, chamfer and shell propose their own size when none is given; undo; redo; view (iso|front|top|right|left|back|bottom|fit); status; save (path); export "
-        "(format stl|step|pdf). Example 'kutija 60 puta 40 visine 20' -> extrude shape rectangle width 60 "
+        "(format stl|step|pdf); drawing (2D technical drawing of the part on A3 with views and dimensions, "
+        "saved as PDF; use this for 'tehnički crtež' or 'crtež sa kotama', and read out what it says is not "
+        "dimensioned). Example 'rupa sa navojem M6 dubine 12' -> hole thread M6 depth 12. Example 'kutija 60 puta 40 visine 20' -> extrude shape rectangle width 60 "
         "depth 40 distance 20. Break a bigger request into several calls in order."
     ),
     "parameters": {
@@ -26,7 +29,8 @@ PLUGIN = {
             "action": {"type": "STRING", "enum": [
                 "new_part", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
                 "parameter", "parameters", "suggest", "accept", "skip", "resize", "undo", "redo", "view", "status",
-                "save", "export", "mirror", "lighten", "material", "mass", "image", "from_image"]},
+                "save", "export", "mirror", "lighten", "material", "mass", "image", "from_image",
+                "drawing"]},
             "material": {"type": "STRING", "enum": ["al7075", "ti64", "cfrp", "steel4340"]},
             "id": {"type": "STRING", "description": "suggestion id or its number"},
             "shape": {"type": "STRING", "enum": ["rectangle", "circle", "polygon", "slot"]},
@@ -42,6 +46,9 @@ PLUGIN = {
             "inner_diameter": {"type": "STRING"},
             "height": {"type": "STRING"},
             "distance": {"type": "STRING", "description": "mm, a parameter name, or 'through'"},
+            "thread": {"type": "STRING", "description": "metric thread of a hole: M4, M5, M6, M8, M10, M12"},
+            "pitch": {"type": "STRING", "description": "coarse, fine or mm; coarse when not said"},
+            "thread_depth": {"type": "STRING", "description": "mm, when shorter than the hole"},
             "sides": {"type": "INTEGER"},
             "x": {"type": "STRING", "description": "centre x, mm"},
             "y": {"type": "STRING", "description": "centre y, mm"},
