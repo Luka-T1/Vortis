@@ -70,6 +70,19 @@ The technical drawing (`core/inventor/drawing.py`) is an A3 PDF with three views
 
 `specialists/agency/` holds 22 more specialists adapted from [agency-agents](https://github.com/msitarzewski/agency-agents) (MIT, licence in the same folder): multi-agent systems, AI engineer, software architect, code review, rapid prototype, prompts, RAG, training your own model, IoT, technical writing, DevOps, security, reality check, statistician, literature review, financial analyst, investment, civil engineering, business strategy, grants, MCP servers, project management.
 
+## F1 rules
+
+Open a part and say what it is, for example "this is a front brake disc, check the F1 rules". Vortis measures it, names the article for each limit, and lists what it could not check. It remembers the part and checks it again after every change, also one made by hand in Inventor (once Vortis has connected to Inventor in that session). It speaks up only when the list of broken rules changes; every result is shown on the HUD. "Stop checking the F1 rules for this part" turns it off.
+
+| Part | Measured | Needs |
+|---|---|---|
+| brake disc, front or rear | diameter, thickness, round cooling holes | |
+| upright, front or rear | material, joint positions, nothing inboard of the rim plane, wheel origin from the car centre | work points such as `front_wheel_center` and `front_lbj` in vehicle axes, and the distance from the wheel centre to the inner rim plane |
+| brake caliper | material | |
+| suspension fairing, front or rear | largest dimension, symmetry, aspect ratio, load line, in 25 sections | work points `load_line_in` and `load_line_out` |
+
+The limits come from the FIA 2027 F1 Regulations, Section C, Issue 05 of 10 December 2026, and sit at the top of `core/inventor/f1_rules.py`. A new issue has to be entered there by hand. This is a help while designing, not proof that a part is legal: FIA reference volumes, loads, tests and everything listed as not checked stay open.
+
 ## Models
 
 Every job goes first to the cheapest model that fits: Gemini, then DeepSeek, then local Ollama. Claude comes last and only for hard tasks (analysis, design, proofs, comparisons), or when you ask for "deep". An empty answer or a call to a tool that does not exist goes straight to the next model; a model that returns an error rests for 45 s, and after a rate limit (429, quota) for 10 min. On the HUD, the MODELS panel shows which model is working and on what, and the MIND satellite shows the same in brief.
