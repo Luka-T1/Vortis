@@ -72,7 +72,9 @@ By voice, without touching Inventor (Inventor 2023, COM through pywin32). Exampl
 
 Every job goes first to the cheapest model that fits: Gemini, then DeepSeek, then local Ollama. Claude comes last and only for hard tasks (analysis, design, proofs, comparisons), or when you ask for "deep". An empty answer or a call to a tool that does not exist goes straight to the next model; a model that returns an error rests for 45 s, and after a rate limit (429, quota) for 10 min. On the HUD, the MODELS panel shows which model is working and on what, and the MIND satellite shows the same in brief.
 
-Keys go in `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` and `MANUS_API_KEY=...`. Ollama uses the address and model from the existing settings (`llm_url`, `llm_model`). Everything else is optional, in `config/api_keys.json`:
+The easiest way to add a DeepSeek, Groq or OpenRouter key is the wizard: say "add an API key" or open SETUP, API KEYS. It opens the page where the key is made, checks the pasted key with the service itself and saves it, encrypted on Windows, in `config/api_keys.json`. The new model is used at once, without a restart. A key saved there wins over the file below.
+
+By hand, keys go in `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` and `MANUS_API_KEY=...`. Ollama uses the address and model from the existing settings (`llm_url`, `llm_model`). Everything else is optional, in `config/api_keys.json`:
 
 ```json
 "cascade": {

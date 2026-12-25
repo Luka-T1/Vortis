@@ -17,7 +17,7 @@ EASY, NORMAL, HARD = "easy", "normal", "hard"
 GRADES = (EASY, NORMAL, HARD)
 CHEAP = ("gemini", "deepseek", "ollama")
 EXTRA = {
-    "groq": {"base_url": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile",
+    "groq": {"base_url": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b",
              "strong_model": "", "key_env": "GROQ_API_KEY", "timeout": 60},
     "openrouter": {"base_url": "https://openrouter.ai/api/v1", "model": "openrouter/free",
                    "strong_model": "", "key_env": "OPENROUTER_API_KEY", "timeout": 120},
@@ -194,8 +194,11 @@ def cool(rung: str, error: str) -> None:
         _cool[rung] = time.monotonic() + seconds
 
 
-def reset_cooling() -> None:
+def reset_cooling(rung: str = "") -> None:
     with _cool_lock:
+        if rung:
+            _cool.pop(rung, None)
+            return
         _cool.clear()
     _alive.clear()
 

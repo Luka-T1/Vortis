@@ -122,6 +122,7 @@ class MainWindow(QMainWindow):
     _quiz_hide_sig  = pyqtSignal()
     _review_sig     = pyqtSignal(str, str, object, object)  # document review payload
     _web_action_sig = pyqtSignal(object)
+    _key_wizard_sig = pyqtSignal(str)        # open the API key wizard at this service
 
     def __init__(self, face_path: str):
         super().__init__()
@@ -436,6 +437,7 @@ class MainWindow(QMainWindow):
         self._video_seek_sig.connect(self._on_video_seek)
         self._video_pause_sig.connect(self._on_video_pause)
         self._clipboard_sig.connect(self._show_clipboard_panel)
+        self._key_wizard_sig.connect(self._open_key_wizard)
         self._wake_dl_sig.connect(self._on_wake_install_done)
         self._quiz_sig.connect(self._show_quiz)
         self._quiz_hide_sig.connect(self._hide_quiz)
@@ -1648,6 +1650,7 @@ class MainWindow(QMainWindow):
         # "&&": a single & in a button label is Qt's shortcut marker, and it
         # was being drawn as an underscore — "ENGINE _PROVIDERS".
         _btn("🔌  ENGINE && PROVIDERS", self._open_providers)
+        _btn("🔑  API KEYS", self._open_key_wizard)
 
         w.adjustSize()
         return w
@@ -2775,6 +2778,22 @@ class MainWindow(QMainWindow):
         if self.on_audio_device_change:
             self.on_audio_device_change()
 
+    # ── API key wizard ───────────────────────────────────────────────────────
+
+    def _open_key_wizard(self, start: str = ""):
+        from gui.key_wizard import KeyWizardOverlay
+
+        old = getattr(self, "_key_wizard_overlay", None)
+        if old is not None:
+            try:
+                old._dismiss()
+            except RuntimeError:
+                pass                        # already deleted by its own close button
+        ov = KeyWizardOverlay(start if isinstance(start, str) else "", parent=self.centralWidget())
+        ov.saved.connect(lambda title: self._log.append_log(f"SYS: {title} API key saved."))
+        self._centre_overlay(ov)
+        self._key_wizard_overlay = ov
+
     # ── Memory panel ─────────────────────────────────────────────────────────
 
     def _open_memory_panel(self):
@@ -2843,7 +2862,10 @@ class MainWindow(QMainWindow):
     def _on_clipboard_changed(self):
         try:
             text = QApplication.clipboard().text().strip()
-            if len(text) >= 10:
+            from core.key_wizard import looks_like_secret
+
+            # A copied API key is neither shown nor offered to the assistant.
+            if len(text) >= 10 and not looks_like_secret(text):
                 self._clipboard_sig.emit(text)
         except Exception:
             pass

@@ -17,7 +17,7 @@ def test_extra_provider_needs_a_key(monkeypatch):
     assert not models.configured("groq", cfg)
     monkeypatch.setattr(models, "secret", lambda name: "k" if name == "GROQ_API_KEY" else "")
     assert models.configured("groq", cfg)
-    assert models.model_of("groq", models.NORMAL, cfg) == "llama-3.3-70b-versatile"
+    assert models.model_of("groq", models.NORMAL, cfg) == "openai/gpt-oss-120b"
 
 
 def test_ollama_falls_back_to_an_installed_model(monkeypatch):
