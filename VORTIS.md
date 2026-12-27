@@ -103,6 +103,14 @@ By hand, keys go in `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` and `MANU
 
 `claude` can be `hard` (default), `always` (Claude rescues easy tasks too when all the cheap models fail) or `never`. With `hard`, normal analyses (with their charts) and specialists still reach Claude when every cheaper model fails, for example on a Gemini 503; the daily Claude budget still applies. For hard steps DeepSeek uses `strong_model`.
 
+## Claude
+
+"Pitaj Claude-a ..." or "ask Claude ..." continues one lasting conversation with Claude on your own subscription, without an API key. It survives a restart; "new conversation with Claude" starts over. Claude can look at files, run commands and use the calendar, Todoist and Drive through your claude.ai connectors. Every change waits for your CONFIRM. It counts towards `claude_daily_tokens`.
+
+Mail: Claude can list what arrived in the last 24 hours (sender, subject, time). It opens a mail only when you ask in your own words for that mail or for a number of days ("pročitaj mejl od profesora", "pročitaj mejlove iz poslednja 3 dana"). Each request opens mail once. The text appears on the screen only and is not saved or spoken.
+
+Jobs for the cloud (`delegate_to_duet`) can wake Duet at once instead of waiting for 7:00 or 21:00. Set it up once with `python scripts/duet_wake.py`. At most 10 wakes a day; the answer comes back through the duet folder.
+
 ## Team
 
 "Build a team for ..." or any goal that spans several fields: a lead splits the goal into at most six steps and gives each to the matching specialist. Steps that do not depend on each other run at the same time (up to three); dependent ones wait for the previous result. A reviewer checks the work; a weak step is sent back once, at a harder tier and on another model. In the end one merged answer is shown on screen and spoken. The lead rates each step as easy, medium or hard, so easy and medium steps stay on cheap models. "Stop team" cancels.

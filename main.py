@@ -1987,6 +1987,9 @@ class JarvisLive:
             self.ui.write_log("SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first.")
             return
         lifecycle.registry().user_turn(text)
+        from core.operate import mail_access
+
+        mail_access.heard(text)
         self._basics.submit(text)
 
     def _send_command(self, text: str) -> bool:
@@ -3036,6 +3039,9 @@ class JarvisLive:
                                 from core import last_utterance
 
                                 last_utterance.record(" ".join(in_buf))
+                                from core.operate import mail_access
+
+                                mail_access.heard(" ".join(in_buf))
                                 self._heard.add(txt)
                                 self._last_user_speech = time.monotonic()
                                 from core import killphrase

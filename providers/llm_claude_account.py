@@ -240,6 +240,8 @@ class ClaudeAccountLLM:
         self._named: dict[str, Runner] = {}
         self._epoch: dict[str, int] = {}
         self.label = "chat"
+        self.persist = False    # keep the conversation on disk, so it survives a restart
+        self.resume = ""        # id of the kept conversation
 
     def _note(self, ev: dict, session: str = "") -> None:
         try:
@@ -263,6 +265,8 @@ class ClaudeAccountLLM:
             "effort": effort,
             "web": self.web,
             "max_turns": self.max_turns,
+            "persist": self.persist,
+            "resume": self.resume,
         }
 
     async def warmup(self, system: str = "", tools: list[dict] | None = None) -> None:
@@ -302,14 +306,14 @@ class ClaudeAccountLLM:
         signature = json.dumps([system, [t.get("name") for t in tools or []]], ensure_ascii=False)
         model, effort = self.choose(latest)
 
-        if self._session and signature == self._signature and self._continues(users[:-1]):
+        if self._session and signature == self._signature and (self.persist or self._continues(users[:-1])):
             prompt = latest
         else:
             self._session_count += 1
             self._session = f"s{self._session_count}"
             self._signature = signature
             earlier = dialogue[:-1] if dialogue and dialogue[-1].get("role") == "user" else dialogue
-            history = transcript(earlier)
+            history = "" if self.resume else transcript(earlier)
             prompt = (f"Conversation so far:\n{history}\n\nCurrent request:\n{latest}"
                       if history else latest)
         self._users = users
@@ -359,7 +363,9 @@ class ClaudeAccountLLM:
                                                        args=ev.get("args") or {})]}
                     return
                 elif kind == "done":
-                    self._note(ev)
+                    self._note(ev, self.label if self.persist else "")
+                    if self.persist:
+                        self.resume = str(ev.get("session_id") or self.resume)
                     self._turn = ""
                     self._pending = {}
                     return
