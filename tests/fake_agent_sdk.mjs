@@ -12,6 +12,8 @@ async function rpc(server, body) {
 const sessions = [];
 
 export function query({ prompt, options }) {
+  if (options.resume === "gone") throw new Error("No conversation found with session ID: gone");
+  const session_id = options.resume || `kept-${sessions.length + 1}`;
   const record = { options: { ...options, mcpServers: Object.keys(options.mcpServers || {}) }, prompts: [], models: [], tools: [] };
   sessions.push(record);
   const save = () => {
@@ -39,12 +41,12 @@ export function query({ prompt, options }) {
         const got = call.result.content[0].text;
         yield start;
         yield delta(`Result: ${got}.`);
-        yield { type: "result", subtype: "success", is_error: false, result: "" };
+        yield { type: "result", subtype: "success", is_error: false, session_id, result: "" };
       } else {
         yield start;
         yield delta("Hello, ");
         yield delta("there.");
-        yield { type: "result", subtype: "success", is_error: false, result: "" };
+        yield { type: "result", subtype: "success", is_error: false, session_id, result: "" };
       }
     }
   }

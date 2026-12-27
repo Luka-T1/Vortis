@@ -134,11 +134,14 @@ function buildOptions(config) {
     allowedTools: web ? [`mcp__${SERVER}`, ...WEB_TOOLS] : [`mcp__${SERVER}`],
     permissionMode: "dontAsk",
     includePartialMessages: true,
+    persistSession: Boolean(config.persist),
+    strictMcpConfig: true,
     mcpServers: { [SERVER]: { type: "http", url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } },
   };
   if (config.model) options.model = config.model;
   if (config.effort) options.effort = config.effort;
   if (config.system_prompt) options.systemPrompt = config.system_prompt;
+  if (config.persist && config.resume) options.resume = config.resume;
   return options;
 }
 
@@ -221,6 +224,7 @@ async function runTurn(request) {
         usage: message.usage ?? null,
         turns: message.num_turns ?? 0,
         model: current.model || "",
+        session_id: message.session_id || "",
       });
       return;
     }

@@ -17,6 +17,8 @@ GUESS = {
     ("think", "opus"): 60000,
     ("operate", "sonnet"): 4000,
     ("operate", "opus"): 12000,
+    ("talk", "sonnet"): 6000,
+    ("talk", "opus"): 60000,
     ("specialist", "sonnet"): 1500,
     ("specialist", "opus"): 60000,
     ("side", "sonnet"): 1500,

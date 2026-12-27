@@ -28,6 +28,8 @@ LOG_DIR = "vortis-log"
 DONE = "done"
 
 POLL_SECONDS = 60
+FAST_POLL_SECONDS = 10
+FAST_FOR_SECONDS = 20 * 60
 SETTLE_SECONDS = 10
 CLOCK_SLACK = timedelta(minutes=5)
 MAX_FILE_BYTES = 400_000
@@ -71,6 +73,7 @@ _pending_log: deque = deque(maxlen=LOG_BUFFER)
 _warned: set = set()
 _bad_files: set = set()
 _gates: dict = {}
+_fast_until = 0.0
 
 
 class DuetUnavailable(Exception):
@@ -1034,6 +1037,12 @@ def poll_once(notify: Notify | None = None, now: float | None = None) -> int:
     return handled
 
 
+def expect_answer() -> None:
+    """Look at the inbox more often for a while: the cloud was just woken."""
+    global _fast_until
+    _fast_until = time.monotonic() + FAST_FOR_SECONDS
+
+
 class Poller:
     def __init__(self, notify: Notify | None = None, interval: float = POLL_SECONDS):
         self.notify = notify
@@ -1063,7 +1072,8 @@ class Poller:
                 duet_selftest.check()
             except Exception as e:
                 _log(f"self-test check failed: {e!r}")
-            self.stop_event.wait(self.interval)
+            fast = time.monotonic() < _fast_until
+            self.stop_event.wait(min(self.interval, FAST_POLL_SECONDS) if fast else self.interval)
 
 
 _poller: Poller | None = None
