@@ -254,3 +254,11 @@ def test_the_page_takes_the_document_down():
         page.evaluate(push, STATE.snapshot()[1])
         page.wait_for_function("getComputedStyle(document.getElementById('doc')).display === 'none'")
         browser.close()
+
+
+def test_a_close_in_the_same_clock_tick_counts(monkeypatch):
+    """Windows' monotonic clock moves in steps of about 16 ms."""
+    monkeypatch.setattr(hud_views.time, "monotonic", lambda: 306.765)
+    assert not hud_views.closed_since(306.765)
+    hud_views.note_closed()
+    assert hud_views.closed_since(306.765) and not hud_views.closed_since(306.781)

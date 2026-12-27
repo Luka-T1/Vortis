@@ -165,8 +165,9 @@ def wants_close(text: str) -> str:
 
 
 def closed_since(moment: float) -> bool:
-    """Whether something was closed by voice after `moment` (time.monotonic)."""
-    return _closed_at > moment
+    """Whether something was closed by voice at or after `moment` (time.monotonic).
+    The same reading counts: on Windows the clock moves in steps of about 16 ms."""
+    return _closed_at > 0 and _closed_at >= moment
 
 
 def note_closed() -> None:
