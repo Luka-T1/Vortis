@@ -707,7 +707,8 @@ def attach(win) -> bool:
 def kept_off_screen(job, status: str, note: str) -> None:
     from core import lifecycle
 
-    if status == lifecycle.COMPLETED and job.views and not lifecycle.registry().owns_screen(job):
+    if (status == lifecycle.COMPLETED and job.views and not job.shown
+            and not lifecycle.registry().owns_screen(job)):
         from core.inbox import INBOX
 
         INBOX.add("TASK", f"{job.title} is ready · say 'show it'", key=f"job-{id(job)}")

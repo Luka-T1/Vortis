@@ -104,11 +104,17 @@ def after_show(what: str, player=None, retry=None, delay: float = 1.5) -> None:
         finally:
             _busy.release()
 
+    from core import hud_views
+
+    shown_at = time.monotonic()
+
     def check():
         time.sleep(delay)
-        ok, problem = visible(what)
-        if ok is not False:
+        if hud_views.closed_since(shown_at):
             return
+        ok, problem = visible(what)
+        if ok is not False or hud_views.closed_since(shown_at):
+            return                              # seen, or the user has closed it since
         print(f"[Verify] not visible: {what[:60]} ({problem})")
         if retry:
             try:
@@ -117,7 +123,7 @@ def after_show(what: str, player=None, retry=None, delay: float = 1.5) -> None:
                 pass
             time.sleep(delay)
             ok, problem = visible(what)
-            if ok is not False:
+            if ok is not False or hud_views.closed_since(shown_at):
                 return
         say = getattr(player, "request_say", None) if player else None
         if callable(say):

@@ -1,13 +1,18 @@
 PLUGIN = {
     "name": "hud_panels",
     "description": (
-        "Show, hide and arrange what is on the Vortis HUD. Panels only appear and close by voice. "
+        "Show, close and arrange what is on the Vortis screen (the HUD with the user's camera and hands). "
+        "CLOSING: 'close the window', 'close the screen', 'close it', 'close what you just showed me', "
+        "'zatvori to', 'zatvori prozor' always mean the thing on the Vortis screen: action close with panel "
+        "empty. It closes whatever is on top: the morning brief, a document, picture, chart, video, quiz, "
+        "3D part, camera or panel. Never use a Windows or browser tool for that unless the user names "
+        "another program. "
         "Use action show for 'show the logger', 'show the devices', 'show the models', 'open the tasks', "
         "'show plugins' (panel: logger, devices, models, tasks, hands or plugins; errors and events mean "
         "logger; the plugins panel lists each plugin with what it does and whether it is on, and hides "
         "by itself after about 20 seconds). 'hide plugins' is action close with panel plugins. "
-        "Use action close for 'close', 'close the logger', 'close it', 'hide everything' (panel empty closes "
-        "everything; with nothing open it leaves the holo desk). Use holo_on for 'holo mode', "
+        "To close one by name give panel ('logger', 'brief', 'video', '3d part'); panel all closes everything "
+        "('close everything', 'zatvori sve'). Use holo_on for 'holo mode', "
         "'holo desk', 'turn on holo' and holo_off for 'leave holo mode'. The dock is the row of "
         "circles at the bottom of the holo desk (not the radial main menu, which is the main_menu tool): dock_add for 'put Google on the bar' or 'add Inventor "
         "to the dock' (give label plus url for a website or app for an allowed app or panel for a panel), "
@@ -20,7 +25,8 @@ PLUGIN = {
         "properties": {
             "action": {"type": "STRING", "enum": ["show", "close", "holo_on", "holo_off", "dock_add",
                                                   "dock_remove", "dock_open", "dock_list", "dock_reset"]},
-            "panel": {"type": "STRING", "description": "logger, devices, models, tasks, hands or plugins"},
+            "panel": {"type": "STRING", "description": "logger, devices, models, tasks, hands or plugins; for "
+                                                        "close also a name, all, or empty for the one on top"},
             "label": {"type": "STRING", "description": "Name on the dock circle, e.g. GOOGLE"},
             "url": {"type": "STRING", "description": "Web address for a website shortcut"},
             "app": {"type": "STRING", "description": "Allowed app name for an app shortcut"},
@@ -58,7 +64,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if action == "show":
         out = hud_views.show(panel or label)
     elif action == "close":
-        out = hud_views.close(panel)
+        out = hud_views.close_said(panel or label, player)
     elif action in ("holo_on", "holo_off"):
         out = hud_views.holo_desk(action == "holo_on")
     elif action == "dock_add":

@@ -81,7 +81,7 @@ def test_plugin_round_trip(tmp_path, monkeypatch):
     assert hud_panels.run({"action": "dock_add", "label": "Google", "url": "google.com"}) == "GOOGLE is on the dock."
     assert any(i["label"] == "GOOGLE" for i in STATE.get("dock"))
     assert "Google" in hud_panels.run({"action": "dock_list"})
-    assert hud_panels.run({"action": "close"}) == "Closed."
+    assert hud_panels.run({"action": "close"}) == "Logger closed."
     assert hud_panels.run({"action": "holo_on"}) == "Holo desk on."
 
 

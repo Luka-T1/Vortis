@@ -1,5 +1,5 @@
 """Morning brief: today's calendar, mail that needs an answer (drafts only),
-priorities and one thing worth knowing, shown on screen and read aloud."""
+priorities and one thing worth knowing, shown on screen. It is not read aloud."""
 from __future__ import annotations
 
 import re
@@ -20,8 +20,9 @@ PLUGIN = {
         "are saved in Gmail, never sent), the top priorities and one thing worth "
         "knowing today. Use it when the user asks for the brief, the plan for the "
         "day or what is on today. It works in the background: tell the user in a "
-        "few words that you are preparing it. The brief is shown on screen and "
-        "you will be asked to read it when it is ready."
+        "few words that you are preparing it. The brief appears on the screen by "
+        "itself when it is ready; never ask whether to show it and do not read it aloud. "
+        "Only when the user asks to hear it, use reports with action read."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -261,10 +262,15 @@ def split(text: str) -> tuple:
     return spoken.strip() or detail.strip()[:1500], detail.strip() or text
 
 
-def read_instruction(language: str, spoken: str) -> str:
-    return ("The morning brief is ready and is on the screen. Read it to the user now, in "
-            f"{language or 'English'}, word for word and all the way to the end. Do not shorten, "
-            "summarize, skip or add anything, and do not stop before the last sentence: " + spoken)
+def shown_instruction(language: str) -> str:
+    return (f"The morning brief is on the user's screen. Say only that, in {language or 'English'}, in a "
+            "few words. Do not read it, summarize it or ask anything.")
+
+
+def on_screen(text: str) -> str:
+    """The whole brief for the screen: the essence first, then the details."""
+    spoken, detail = split(text)
+    return detail if spoken in detail else f"{spoken}\n\n{detail}"
 
 
 def _say(player, instruction: str) -> None:
@@ -276,13 +282,12 @@ def _say(player, instruction: str) -> None:
 def _work(language: str, drafts: bool, day: date | None, player) -> None:
     lang = language or "English"
     text = build(lang, drafts) if day is None else build(lang, drafts, day=day)
-    spoken, detail = split(text)
     if player:
         try:
-            player.show_content("Morning brief", detail)
+            player.show_content("Morning brief", on_screen(text))
         except Exception:
             pass
-    _say(player, read_instruction(lang, spoken))
+    _say(player, shown_instruction(lang))
     if day is None or day == date.today():
         mark_read()
 
@@ -309,7 +314,7 @@ def schedule(target: datetime, language: str, drafts: bool, player) -> str:
         eng = None
     if eng is not None:
         text = (f"Call morning_brief now with language '{language}', drafts {str(drafts).lower()} and "
-                f"when '{day.isoformat()}', then read the brief to the user.")
+                f"when '{day.isoformat()}'. It appears on the screen by itself; do not read it aloud.")
         eng.add(name=f"Morning brief {target:%Y-%m-%d %H:%M}", kind="prompt", text=text,
                 trigger={"type": "time", "rule": {"type": "once", "at_ts": target.timestamp()}})
         return "routine"
@@ -338,5 +343,5 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             pass
     job = start(language, drafts, player, None if day == now.date() else day)
     return (f"Started as task {job.id}. The brief is being prepared in the background and will be "
-            "shown on screen and handed to you to read when it is ready. Tell the user in a few "
+            "shown on the screen by itself when it is ready. Tell the user in a few "
             "words that you are preparing it.")

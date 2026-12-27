@@ -438,6 +438,17 @@ class JarvisUI:
         """Thread-safe: move the reactor with a closed fist."""
         self._win._drag_sig.emit(float(dx), float(dy))
 
+    def close_overlay(self, everything: bool = False, small: bool = False) -> list:
+        """Close the video, quiz, camera view or dialog in front of the HUD (or
+        all of them) and return the names of what closed. Safe from any thread;
+        waits for the window, at most two seconds."""
+        if threading.current_thread() is threading.main_thread():
+            return self._win.close_overlays(bool(everything), bool(small))
+        box = {"everything": bool(everything), "small": bool(small), "gone": [], "done": threading.Event()}
+        self._win._overlay_close_sig.emit(box)
+        box["done"].wait(2.0)
+        return list(box["gone"])
+
     def start_camera_stream(self) -> None:
         """Thread-safe: start live camera feed in the full HUD area."""
         self._win.start_camera_stream()

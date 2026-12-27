@@ -62,7 +62,8 @@ def test_opening_brief_waits_for_the_face_lock(tmp_path, monkeypatch):
     assert len(timers) == 1
     timers.pop()()
     assert app.ui.shown and app.ui.shown[0][0] == "Morning brief"
-    assert app.said and "Good morning." in app.said[0]
+    assert "Good morning." in app.ui.shown[0][1]
+    assert app.said and "Good morning." not in app.said[0]
     app._on_input_lock(False)
     assert timers == []                          # only once
 
