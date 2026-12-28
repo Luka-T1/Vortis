@@ -85,6 +85,11 @@ def attach(host, log=print):
                         trigger={"type": "time", "rule": {"type": "weekly", "time": "08:45",
                                                           "days": [1, 2, 3, 4, 5, 6, 7]}},
                         system=True, quiet=True)
+            if eng.find_builtin("evening_report") is None:
+                eng.add(name="Evening report", kind="builtin", builtin="evening_report",
+                        trigger={"type": "time", "rule": {"type": "weekly", "time": "21:00",
+                                                          "days": [1, 2, 3, 4, 5, 6, 7]}},
+                        system=True, quiet=True)
             eng.start()
             _engine = eng
             try:

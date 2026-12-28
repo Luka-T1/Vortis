@@ -16,6 +16,7 @@ CAPABILITIES = [
     ("Developer", "Works on projects in the workplace folder: reads code, runs tests, proposes changes."),
     ("Routines", "Reminders and routines from one sentence and a morning brief."),
     ("Focus", "Pomodoro and focus blocks; reminders wait for the break."),
+    ("Modes", "Study, work and rest modes by voice, and an evening report of the day."),
     ("Away", "Locking the PC holds everything for a catch-up on return."),
     ("Screens", "Shows results on the HUD, the TV and the phone; hand gestures drive the desktop."),
 ]

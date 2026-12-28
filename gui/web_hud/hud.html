@@ -147,6 +147,7 @@ function reticle(col,label,locked=false){if(!P.inside)return;const x=P.x,y=P.y,t
 let toastMsg='',toastT=-9;
 function toast(m){toastMsg=m;toastT=performance.now()/1000;}
 function drawWatch(){const h=S.helper;if(!h||!h.on)return;const c=h.looking?'#ff4d4d':'#ffb020',label=h.looking?'GLEDA EKRAN':'POMOĆNIK PRATI',w=200;panel(W/2-w/2,66,w,30,c,null,{cut:8,fill:'rgba(4,10,14,.92)'});g.fillStyle=c;g.beginPath();g.arc(W/2-w/2+18,81,5,0,TAU);g.fill();txt(label,W/2+10,86,{s:11,f:FD,w:600,a:'center',c,ls:1.5});}
+function drawMode(col){if(!S.assistant_mode)return;const label='REŽIM: '+S.assistant_mode,w=170,h=S.helper,x=h&&h.on?W/2+112+w/2:W/2;panel(x-w/2,66,w,30,col,null,{cut:8,fill:'rgba(4,10,14,.92)'});txt(label,x,86,{s:11,f:FD,w:600,a:'center',c:col,ls:1.5});}
 function drawToast(col){const t=performance.now()/1000-toastT;if(t>2.4||!toastMsg)return;const a=t<.2?t/.2:t>2?(2.4-t)/.4:1;const w=Math.max(260,toastMsg.length*8.6+60);g.globalAlpha=a;panel(W/2-w/2,108,w,40,col,null,{cut:10,fill:'rgba(4,10,14,.92)'});txt(toastMsg,W/2,133,{s:13,f:FD,w:600,a:'center',c:col,ls:1.5});g.globalAlpha=1;}
 const CY='#59e1ff',ICE='#bff4ff',SIL='#c9d6e2',STL='#5f7389',CR='#e0254b',VIO='#6b5cff',FG='#e3edf6';
 const PF='rgba(4,10,26,.8)';
@@ -390,6 +391,7 @@ const R={
   g.beginPath();for(let i=0;i<96;i++){const x=cx-330+i*7,amp=(Math.sin(i*.31+t*7)*.5+.5)*Math.sin(i/95*Math.PI)*(.08+.92*speak)*18+1.5;g.rect(x,wy-amp/2+6,3,amp);}g.fillStyle=rgba(CY,.85);g.fill();}
   if(this.menu)RADIAL.draw(t,RADIAL.pick());
   drawWatch();
+  drawMode(CY);
   drawToast(CY);
   const h=S.hands||{};reticle(this.menu?CR:holo?GREEN:CY,P.src==='hand'?`${MODE[h.mode]||''}`:'');
  }
@@ -452,6 +454,7 @@ if(/[?&]dbg/.test(location.search)){const T0=performance.now();const L=m=>consol
  for(const c of document.querySelectorAll('canvas')){c.addEventListener('contextlost',()=>L('contextlost '+c.id));c.addEventListener('contextrestored',()=>L('contextrestored '+c.id));}
  (function w(n){const d=n-lf;lf=n;if(d>150)L('gap '+Math.round(d)+'ms');requestAnimationFrame(w);})(performance.now());
  new MutationObserver(m=>L('dom '+m.length)).observe(document.body,{childList:true});}
+PANEL_KEYS.add('assistant_mode');   // the mode chip lies outside the regions redrawn at rest
 R.init();resize();
 let prev=performance.now();const t0=prev;
 const IDLE_STATUS=new Set(['SLEEPING','OFFLINE','MUTED','IDLE','ONLINE','LISTENING','CONNECTING']);

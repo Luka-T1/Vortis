@@ -68,7 +68,7 @@ STARTUP_WINDOW = 3 * 60     # a startup routine that could not speak by then is 
 # Built-ins that are still worth running later the same day when their time was
 # missed (the app was off at 07:00, or the screen was locked): the day's
 # briefings and the news. A routine's own "catch_up" field overrides this.
-CATCH_UP = ("briefing", "morning_brief", "news_watch")
+CATCH_UP = ("briefing", "morning_brief", "news_watch", "evening_report")
 # A spoken instruction that only reports something, told by its name or text.
 REPORT = re.compile(r"\b(vest(i|ima)?\b|vijest|novosti|news|headline|naslov|hakaton|hackathon|hakathon"
                     r"|radar|konkurs|pregled|brifing|brief|digest|summary|izve[sš]taj|report)",

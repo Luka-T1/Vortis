@@ -32,6 +32,8 @@ READS = {
     "health_log": ("today", "goal"),
     "shopping_list": ("list", "spent"),
     "pomodoro": ("status",),
+    "work_mode": ("status",),
+    "evening_report": None,
     "reports": ("", "read", "list"),
     "away_mode": ("status",),
     "face_lock": ("status",),

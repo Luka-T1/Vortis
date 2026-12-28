@@ -26,6 +26,16 @@ def _private_home_menu(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _private_modes(tmp_path, monkeypatch):
+    from core import modes
+
+    monkeypatch.setattr(modes, "STATE", tmp_path / "mode.json")
+    monkeypatch.setattr(modes, "LOG", tmp_path / "mode_log.json")
+    monkeypatch.setattr(modes, "_state", None)
+    monkeypatch.setattr(modes, "_listeners", [])
+
+
+@pytest.fixture(autouse=True)
 def _routines_owned_here(tmp_path, monkeypatch):
     import json
 
