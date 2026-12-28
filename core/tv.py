@@ -167,6 +167,15 @@ def show_hud() -> str:
     return open_url(mirror().url())
 
 
+def show_code() -> tuple[bool, str]:
+    """(the TV opened the code page, what to say)."""
+    from core.hud_mirror import mirror
+
+    done = "The code page is on the TV."
+    said = open_url(mirror().code_url(), done)
+    return said == done, said
+
+
 def leave() -> str:
     """Back to the TV's own home screen."""
     host = target()
