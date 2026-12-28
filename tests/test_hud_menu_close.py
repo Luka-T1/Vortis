@@ -106,7 +106,7 @@ def _service(monkeypatch, frames_before_stop):
     pinched(r)
     svc = gs.GestureService(on_action=lambda *a: None, log=lambda *a: None)
     svc.router = r
-    monkeypatch.setattr(svc, "_recognizer", lambda: (None, _Rec()))
+    monkeypatch.setattr(svc, "_recognizer", lambda: _Rec())
     calls = {"n": 0}
 
     def latest(seq, timeout):

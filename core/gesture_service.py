@@ -14,15 +14,17 @@ from typing import Callable, Optional
 from core import webcam
 from core.gesture_modes import Router, router
 from core.gestures import Frame, Interpreter, load_bindings
+from core.hand_order import HandOrder, HandWatch
 
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/gesture_recognizer/"
              "gesture_recognizer/float16/1/gesture_recognizer.task")
 MODEL_PATH = Path.home() / ".vortis" / "models" / "gesture_recognizer.task"
-TARGET_FPS = 15
+TARGET_FPS = 20
 IDLE_FPS = 4
 IDLE_AFTER = 1.5
 REFRESH_IDLE = 2.0        # with no hand and a still picture, look again this often
 RETRY = 3.0
+SIDE_SCORE = 0.8          # below this "left or right" is a guess, and a guess must not end a pinch
 
 
 class LatencyMeter:
@@ -63,6 +65,52 @@ def available() -> bool:
     return find_spec("cv2") is not None and find_spec("mediapipe") is not None
 
 
+class Recogniser:
+    """One, two or an occasional look for a second hand, see hand_order.HandWatch."""
+
+    def __init__(self):
+        import mediapipe as mp
+        from mediapipe.tasks.python import BaseOptions, vision
+
+        model = ensure_model()
+
+        def make(hands: int, mode):
+            return vision.GestureRecognizer.create_from_options(vision.GestureRecognizerOptions(
+                base_options=BaseOptions(model_asset_path=str(model)),
+                running_mode=mode,
+                num_hands=hands,
+                min_hand_detection_confidence=0.6,
+                min_tracking_confidence=0.5,
+            ))
+
+        self._mp = mp
+        self._one = make(1, vision.RunningMode.VIDEO)
+        self._two = make(2, vision.RunningMode.VIDEO)
+        self._look = make(2, vision.RunningMode.IMAGE)
+        self.watch = HandWatch()
+
+    @staticmethod
+    def count(result, aspect: float) -> int:
+        return len(HandOrder.distinct([([(p.x, p.y) for p in lms],) for lms in result.hand_landmarks or []], aspect))
+
+    def read(self, rgb, ts: int):
+        image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
+        aspect = rgb.shape[1] / max(1, rgb.shape[0])
+        now = ts / 1000.0
+        if self.watch.two(now):
+            result = self._two.recognize_for_video(image, ts)
+        else:
+            result = self._look.recognize(image) if self.watch.look() else None
+            if result is None or self.count(result, aspect) < 2:
+                result = self._one.recognize_for_video(image, ts)
+        self.watch.saw(self.count(result, aspect), now)
+        return result
+
+    def close(self) -> None:
+        for r in (self._one, self._two, self._look):
+            r.close()
+
+
 class GestureService:
     def __init__(self, on_action: Callable[[str, str], None],
                  on_pointer: Optional[Callable[[float, float], None]] = None,
@@ -79,6 +127,7 @@ class GestureService:
         self.log = log
         self.bindings = load_bindings()
         self.router: Router = router()
+        self.order = HandOrder()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -96,24 +145,14 @@ class GestureService:
     def stop(self) -> None:
         self._stop.set()
 
-    def _recognizer(self):
-        import mediapipe as mp
-        from mediapipe.tasks.python import BaseOptions, vision
-
-        options = vision.GestureRecognizerOptions(
-            base_options=BaseOptions(model_asset_path=str(ensure_model())),
-            running_mode=vision.RunningMode.VIDEO,
-            num_hands=2,
-            min_hand_detection_confidence=0.6,
-            min_tracking_confidence=0.5,
-        )
-        return mp, vision.GestureRecognizer.create_from_options(options)
+    def _recognizer(self) -> Recogniser:
+        return Recogniser()
 
     def _run(self) -> None:
         import cv2
 
         try:
-            mp, recognizer = self._recognizer()
+            recogniser = self._recognizer()
         except Exception as e:
             self.log(f"SYS: hand gestures unavailable: {e}")
             return
@@ -154,8 +193,7 @@ class GestureService:
                 last_ts = ts
                 try:
                     began = time.perf_counter()
-                    result = recognizer.recognize_for_video(
-                        mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
+                    result = recogniser.read(rgb, ts)
                     avg = self.latency.add((time.perf_counter() - began) * 1000.0, time.monotonic())
                     if avg is not None:
                         self.log(f"SYS: gesture recognizer {avg:.1f} ms per frame")
@@ -163,6 +201,7 @@ class GestureService:
                     self.log(f"SYS: gesture frame failed: {e}")
                     time.sleep(1)
                     continue
+                self.router.aspect = frame.shape[1] / max(1, frame.shape[0])
                 self._handle(interpreter, result, ts)
                 now = time.monotonic()
                 if not lowered and now - start > 8:
@@ -177,7 +216,7 @@ class GestureService:
             self._drop_hand()
             webcam.drop("gestures")
             sensors.stop("gestures")
-            recognizer.close()
+            recogniser.close()
 
     def _drop_hand(self) -> None:
         try:
@@ -196,8 +235,10 @@ class GestureService:
         for i, lms in enumerate(result.hand_landmarks or []):
             points = [(1.0 - p.x, p.y, p.z) for p in lms]
             top = result.gestures[i][0] if result.gestures and result.gestures[i] else None
-            side = result.handedness[i][0].category_name if result.handedness and result.handedness[i] else ""
+            hand = result.handedness[i][0] if result.handedness and result.handedness[i] else None
+            side = hand.category_name if hand and hand.score >= SIDE_SCORE else ""
             hands.append((points, top.category_name if top else "None", top.score if top else 0.0, side))
+        hands = self.order.sort(hands, self.router.aspect)
         self._report(hands)
         if self.router.shape is None:
             self.router.shape = self._on_shape

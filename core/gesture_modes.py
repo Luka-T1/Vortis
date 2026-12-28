@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from core import send_guard
-from core.pinch import OneEuro, PinchMachine, load_config
+from core.pinch import OneEuro, PinchMachine, load_config, squared
 
 MODES = ("hud", "desktop", "inventor")
 _WIN = platform.system() == "Windows"
@@ -342,6 +342,7 @@ class Router:
     model_open: Optional[Callable[[], bool]] = None
     mouse: Optional[Mouse] = None
     mode: str = "hud"
+    aspect: float = 1.0          # picture width / height, set by the gesture service
     sticky: bool = False
     air_mouse: bool = False
     front: Callable[[], Optional[tuple]] = staticmethod(front_window)
@@ -425,15 +426,16 @@ class Router:
             points = hand[0]
             out = self._pm.update(points, hand[1] if len(hand) > 1 else "None",
                                   hand[2] if len(hand) > 2 else 0.0, now,
-                                  hand[3] if len(hand) > 3 else "", len(hands))
+                                  hand[3] if len(hand) > 3 else "", len(hands), self.aspect)
+            shape = squared(points, self.aspect)
             self._pinched = out.down
             flip = self._flip(points, now) if len(hands) == 1 else 0
-            poke = self._poke(points) if self.mode == "hud" and len(hands) == 1 else None
-            self._send(out, points, pinch_amount(points), poke, self.mode == "hud" and len(hands) == 1)
+            poke = self._poke(shape) if self.mode == "hud" and len(hands) == 1 else None
+            self._send(out, points, pinch_amount(shape), poke, self.mode == "hud" and len(hands) == 1)
             if flip:
                 self._turn(flip)
             if self.mode == "desktop":
-                self._desktop(out, points)
+                self._desktop(out, points, shape)
             elif self.mode == "inventor":
                 if self.inventor and not (self.shape and self._drawing(hands, now)):
                     self._move(hands, now, self.inventor)
@@ -448,7 +450,7 @@ class Router:
         if not self.hud:
             return
         self.hud({"points": None if points is None else [[round(p[0], 4), round(p[1], 4)] for p in points],
-                  "pinch": round(pinch, 2), "mode": self.mode,
+                  "pinch": round(pinch, 2), "mode": self.mode, "aspect": round(self.aspect, 4),
                   "pointer": {"x": round(out.x, 4), "y": round(out.y, 4), "down": out.down,
                               "end": self._end, "cancel": out.event == "cancel",
                               "poke": poke, "flip": self._flips, "flip_dir": self._flip_dir,
@@ -520,10 +522,11 @@ class Router:
             self.mouse.press(False)
         self._press_at, self._dragging = None, False
 
-    def _desktop(self, out, points: list) -> None:
+    def _desktop(self, out, points: list, shape: Optional[list] = None) -> None:
         if not self.mouse or not self.air_mouse:
             return
-        if scroll_pose(points):
+        shape = shape or points
+        if scroll_pose(shape):
             self._end_press()
             y = points[9][1]
             if self._scroll is not None and abs(y - self._scroll) > 0.004:
@@ -556,7 +559,7 @@ class Router:
             self._end_press()
         elif not out.down:
             m.move(out.x, out.y)
-        side = right_pinch(points)
+        side = right_pinch(shape)
         if side and not self._rclick:
             m.right_click()
         self._rclick = side
@@ -615,6 +618,7 @@ class Router:
                 self.shape(found)
 
     def _draw(self, hands: list, now: float) -> bool:
+        hands = [(squared(h[0], self.aspect), h[1]) for h in hands]
         if len(hands) >= 2:
             a, b = hands[0], hands[1]
             both_pinch = pinch_amount(a[0]) > self.pinch_on and pinch_amount(b[0]) > self.pinch_on
@@ -657,7 +661,7 @@ class Router:
         if len(hands) >= 2:
             self._grip = None
             self._reset_orbit()
-            d = _dist(hands[0][0][9], hands[1][0][9])
+            d = _dist(*(squared([h[0][9]], self.aspect)[0] for h in hands[:2]))
             if self._spread is None:
                 self._spread = d
             elif abs(d - self._spread) > 0.006:
