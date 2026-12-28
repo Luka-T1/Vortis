@@ -72,6 +72,12 @@ The technical drawing (`core/inventor/drawing.py`) is an A3 PDF with three views
 
 `specialists/agency/` holds 22 more specialists adapted from [agency-agents](https://github.com/msitarzewski/agency-agents) (MIT, licence in the same folder): multi-agent systems, AI engineer, software architect, code review, rapid prototype, prompts, RAG, training your own model, IoT, technical writing, DevOps, security, reality check, statistician, literature review, financial analyst, investment, civil engineering, business strategy, grants, MCP servers, project management.
 
+## TV by voice
+
+Once: turn on Network debugging on the TV (Developer options), run `winget install Google.PlatformTools` on the computer, make sure the TV has a web browser (for example TV Bro), then say "connect the TV" and choose "Always allow" on the TV. Vortis finds the TV on the home network and saves its address as `tv_adb`.
+
+After that: "put this on the TV", "take it off the TV", "is the TV connected?". Vortis says the HUD is on the TV only after the TV has loaded the page; otherwise it names what is missing. "Show the HUD on my phone" opens the phone link. Without any setup, `Win+K` mirrors the whole screen of the computer to the TV.
+
 ## F1 rules
 
 Open a part and say what it is, for example "this is a front brake disc, check the F1 rules". Vortis measures it, names the article for each limit, and lists what it could not check. It remembers the part and checks it again after every change, also one made by hand in Inventor (once Vortis has connected to Inventor in that session). It speaks up only when the list of broken rules changes; every result is shown on the HUD. "Stop checking the F1 rules for this part" turns it off.

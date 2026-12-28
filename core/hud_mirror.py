@@ -7,6 +7,7 @@ import mimetypes
 import secrets
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Optional
@@ -15,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 from core.hud_state import STATE, HudState
 
 PORT = 8766
+BEAT_S = 10.0               # a page that is gone is noticed within this long
 PAGE = Path(__file__).resolve().parent.parent / "gui" / "web_hud" / "hud.html"
 KEY_FILE = Path.home() / ".vortis" / "hud_key"
 IMAGES: dict = {}
@@ -54,7 +56,10 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _allowed(self) -> bool:
         q = parse_qs(urlparse(self.path).query)
-        return secrets.compare_digest((q.get("k") or [""])[0], self.key)
+        ok = secrets.compare_digest((q.get("k") or [""])[0].encode(), self.key.encode())
+        if ok:
+            self.server.seen[self.client_address[0]] = time.monotonic()
+        return ok
 
     def _send(self, code: int, body: bytes, ctype: str, cors: bool = False) -> None:
         self.send_response(code)
@@ -136,26 +141,35 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "keep-alive")
         self.end_headers()
-        self.server.viewers += 1
+        me = self.client_address[0]
+        with self.server.lock:
+            self.server.hosts.append(me)
         from core import sensors
 
         if _MIRROR is not None:
             # A TV or phone is showing the HUD (and the camera backdrop on it).
             sensors.start("hud mirror", "screen", stop=_MIRROR.stop)
         seen = -1
+        beat = time.monotonic()
         try:
             while not self.server.closing:
                 version, body = self.state.snapshot()
+                if version == seen and time.monotonic() - beat > BEAT_S:
+                    beat = time.monotonic()
+                    self.wfile.write(b": still here\n\n")
+                    self.wfile.flush()
                 if version != seen:
-                    seen = version
+                    seen, beat = version, time.monotonic()
                     self.wfile.write(b"data: " + body.encode("utf-8") + b"\n\n")
                     self.wfile.flush()
                 self.state.wait(seen, 0.25)
         except (BrokenPipeError, ConnectionError, OSError):
             pass
         finally:
-            self.server.viewers -= 1
-            if self.server.viewers <= 0:
+            with self.server.lock:
+                self.server.hosts.remove(me)
+                last = not self.server.hosts
+            if last:
                 sensors.stop("hud mirror")
 
 
@@ -168,7 +182,15 @@ class HudMirror:
 
     @property
     def viewers(self) -> int:
-        return self._server.viewers if self._server else 0
+        return len(self._server.hosts) if self._server else 0
+
+    def viewing(self, host: str) -> int:
+        """How many HUD pages this address has open right now."""
+        return self._server.hosts.count(host) if self._server else 0
+
+    def last_seen(self, host: str) -> float:
+        """time.monotonic() of the last request from this address, 0 for never."""
+        return self._server.seen.get(host, 0.0) if self._server else 0.0
 
     def url(self, host: str = "") -> str:
         return f"http://{host or local_ip()}:{self.port}/?k={self.key}"
@@ -190,7 +212,9 @@ class HudMirror:
             print(f"[HUD] mirror port {self.port}: {e}")
             return False
         server.daemon_threads = True
-        server.viewers = 0
+        server.hosts = []
+        server.seen = {}
+        server.lock = threading.Lock()
         server.closing = False
         self._server = server
         threading.Thread(target=server.serve_forever, daemon=True, name="hud-mirror").start()

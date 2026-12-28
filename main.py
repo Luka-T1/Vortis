@@ -136,6 +136,7 @@ CHANNELS            = 1
 SEND_SAMPLE_RATE    = 16000 
 RECEIVE_SAMPLE_RATE = 24000
 CHUNK_SIZE          = 1024
+MIC_RETRY_S         = 5.0     # between attempts while no microphone can be opened
 
 # RMS below which 16-bit PCM is treated as room silence; above _LEVEL_FULL it
 # reads as a full-height waveform. Tuned so ordinary speech lands mid-range and
@@ -1962,8 +1963,9 @@ class JarvisLive:
         # user asked for the phone dashboard, so a Windows admin prompt now has
         # an obvious reason. Once per run, and a no-op when nothing is blocked.
         try:
+            from core.hud_mirror import PORT as HUD_PORT
             from dashboard.server import PORT, SECURE_PORT, fix_network_access
-            threading.Thread(target=fix_network_access, args=(PORT, SECURE_PORT),
+            threading.Thread(target=fix_network_access, args=(PORT, SECURE_PORT, HUD_PORT),
                              daemon=True, name="dashboard-firewall").start()
         except Exception as e:
             print(f"[Dashboard] Firewall check skipped: {e}")
@@ -2868,7 +2870,7 @@ class JarvisLive:
                     pass
 
         try:
-            def _open_mic(dev):
+            async def _open_mic(dev):
                 last = None
                 for _try in range(4):
                     try:
@@ -2882,7 +2884,7 @@ class JarvisLive:
                         )
                     except Exception as e:
                         last = e
-                        time.sleep(0.5 * (_try + 1))
+                        await asyncio.sleep(0.5 * (_try + 1))
                 raise last
 
             fake = file_mic.folder()
@@ -2901,19 +2903,33 @@ class JarvisLive:
             if _mic_dev is not None:
                 print(f"[JARVIS] 🎤 Input device: {_mic_name}")
             try:
-                _mic_stream = _open_mic(_mic_dev)
+                _mic_stream = await _open_mic(_mic_dev)
             except Exception as _e:
                 # A device the picker listed but the driver will not open right
                 # now — exclusive mode, a webcam already in use, a virtual mic
                 # whose source went away. Chosen hardware failing must never
                 # mean the assistant cannot hear at all.
-                if _mic_dev is None:
-                    raise
-                print(f"[JARVIS] ⚠️  Mic '{_mic_name}' failed: {_e} — using default")
-                self.ui.write_log(
-                    f"SYS: Microphone '{_mic_name}' unavailable — using system default."
-                )
-                _mic_stream = _open_mic(None)
+                _mic_stream = None
+                if _mic_dev is not None:
+                    print(f"[JARVIS] ⚠️  Mic '{_mic_name}' failed: {_e} — using default")
+                    self.ui.write_log(
+                        f"SYS: Microphone '{_mic_name}' unavailable — using system default."
+                    )
+            # No microphone at all right now: typing, the phone and the answers
+            # still work, so the session stays up and the microphone is tried
+            # again. Raising here used to drop the connection every few seconds.
+            _said = False
+            while _mic_stream is None:
+                try:
+                    _mic_stream = await _open_mic(None)
+                except Exception as _e:
+                    if not _said:
+                        _said = True
+                        print(f"[JARVIS] ❌ Mic: {_e}")
+                        self.ui.write_log(
+                            "ERR: No microphone can be opened. You can type; I keep trying."
+                        )
+                    await asyncio.sleep(MIC_RETRY_S)
 
             with _mic_stream:
                 print("[JARVIS] 🎤 Mic stream open")

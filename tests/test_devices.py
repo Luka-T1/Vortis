@@ -5,7 +5,7 @@ from core import devices
 
 
 def base(**kw):
-    args = dict(tv_host="10.0.0.5:5555", tv_online=True, viewers=0, phone_token=True,
+    args = dict(tv_host="10.0.0.5:5555", tv_online=True, viewers=0, tv_viewing=False, phone_token=True,
                 phone_running=True, muted=False, mic_name="Headset", gestures_on=True,
                 hands_seen=False)
     args.update(kw)
@@ -21,7 +21,7 @@ def test_every_row_has_status_and_hint_when_missing():
 
 
 def test_connected_states():
-    r = base(viewers=2, hands_seen=True)
+    r = base(viewers=2, tv_viewing=True, hands_seen=True)
     assert r["TV"][1] == "SHOWING HUD" and r["TV"][2]
     assert r["PHONE"][1] == "2 VIEWING"
     assert r["CAMERA"][1] == "TRACKING"

@@ -35,7 +35,7 @@ class TvProbe:
         return self.online
 
 
-def rows(*, tv_host: str, tv_online: bool | None, viewers: int, phone_token: bool,
+def rows(*, tv_host: str, tv_online: bool | None, viewers: int, tv_viewing: bool, phone_token: bool,
          phone_running: bool, muted: bool, mic_name: str, gestures_on: bool,
          hands_seen: bool) -> list:
     out = [[f"PC · {platform.node().upper()[:16]}", "ONLINE", True, ""]]
@@ -48,14 +48,14 @@ def rows(*, tv_host: str, tv_online: bool | None, viewers: int, phone_token: boo
     else:
         out.append(["CAMERA · HANDS", "TRACKING" if hands_seen else "READY", True, ""])
     if not tv_host:
-        out.append(["TV · FOX ANDROID", "NOT SET", False, "Set the TV address (tv_adb) in settings"])
+        out.append(["TV · FOX ANDROID", "NOT SET", False, "Say 'connect the TV'"])
     elif tv_online is None:
         out.append(["TV · FOX ANDROID", "CHECKING", False, ""])
     elif not tv_online:
         out.append(["TV · FOX ANDROID", "OFFLINE", False, "Turn the TV on, same Wi-Fi, ADB on"])
     else:
-        out.append(["TV · FOX ANDROID", "SHOWING HUD" if viewers else "CONNECTED", True,
-                    "" if viewers else "Hold the HUD and pick TV"])
+        out.append(["TV · FOX ANDROID", "SHOWING HUD" if tv_viewing else "CONNECTED", True,
+                    "" if tv_viewing else "Say 'put this on the TV'"])
     if viewers:
         out.append(["PHONE", f"{viewers} VIEWING", True, ""])
     elif phone_token and phone_running:
