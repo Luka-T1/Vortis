@@ -1245,6 +1245,9 @@ class JarvisLive:
 
             self._gestures.router.model = lab.hand
             self._gestures.router.model_open = lab.viewing
+            from core import clay_hands
+
+            clay_hands.install(self._gestures.router)
             self._gestures.start()
         except Exception as e:
             print(f"[Gestures] unavailable: {e}")

@@ -35,6 +35,20 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 #holoDim .d{cursor:ew-resize;touch-action:none;user-select:none;padding:6px 12px;background:rgba(4,10,26,.82);border:1px solid rgba(89,225,255,.4);font:600 12px "JetBrains Mono",monospace;color:#e6f6ff;min-width:92px}
 #holoDim .d i{font-style:normal;color:#59e1ff;margin-right:6px}
 #holoDim .d small{display:block;font:500 9px "JetBrains Mono",monospace;color:rgba(89,225,255,.7);height:11px}
+#clay{position:absolute;left:11%;top:6%;width:78%;height:87%;display:none;flex-direction:column;pointer-events:auto;background:linear-gradient(180deg,rgba(4,12,30,.66),rgba(2,6,18,.74));border:1px solid rgba(89,225,255,.4);box-shadow:0 0 60px rgba(0,0,0,.6);user-select:none;z-index:20}
+#clay.on{display:flex}
+#clay header,#clay footer{display:flex;align-items:center;gap:8px;padding:8px 12px}
+#clay header{border-bottom:1px solid rgba(89,225,255,.18)}
+#clay footer{border-top:1px solid rgba(89,225,255,.18)}
+#clay header b{font:600 13px 'Chakra Petch',sans-serif;letter-spacing:.22em;color:#59e1ff;margin-right:10px}
+#clay i{flex:1;min-width:0;font:500 13px 'JetBrains Mono',monospace;font-style:normal;color:#e6f6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#clay .b{min-width:58px;padding:13px 12px;text-align:center;background:rgba(4,10,26,.82);border:1px solid rgba(89,225,255,.45);font:600 13px 'Chakra Petch',sans-serif;letter-spacing:.14em;color:#59e1ff}
+#clay .b.sel{background:rgba(89,225,255,.28);color:#fff}
+#clay .b.go{border-color:#e0254b;color:#fff;background:rgba(224,37,75,.4)}
+#clay .b.off{opacity:.35}
+#clay .b.hot{outline:2px solid #fff;outline-offset:-1px}
+#clay .v{position:relative;flex:1;min-height:0}
+#clay canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #approve{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);width:560px;display:none;pointer-events:auto;background:rgba(3,8,22,.95);border:1px solid rgba(89,225,255,.35);border-left:4px solid #e0254b;padding:18px 20px;z-index:30}
 #approve.on{display:block}
 #approve b{display:block;font:600 16px "Chakra Petch",sans-serif;letter-spacing:.08em;color:#e6f6ff}
@@ -93,7 +107,7 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 </style>
 </head>
 <body>
-<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div><div id="holoSend"><button data-t="stl">STL</button><button data-t="step">STEP</button><button data-t="tv">TV</button></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section><div id="dock"></div><div id="approve"></div></div></div>
+<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div><div id="holoSend"><button data-t="stl">STL</button><button data-t="step">STEP</button><button data-t="tv">TV</button></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section><section id="clay"><header><b>MODEL</b><div class="b" data-tool="pull">PULL</div><div class="b" data-tool="move">MOVE</div><div class="b" data-tool="lift">LIFT</div><div class="b" data-tool="turn">TURN</div><i></i><div class="b" data-add="box">+ BOX</div><div class="b" data-add="cylinder">+ CYL</div><div class="b" data-add="cone">+ CONE</div><div class="b" data-add="sphere">+ BALL</div></header><div class="v"><canvas id="clayCv"></canvas><canvas id="clayOv"></canvas></div><footer><div class="b" data-op="role" data-need="1">CUT</div><div class="b" data-op="copy" data-need="1">COPY</div><div class="b" data-op="delete" data-need="1">DELETE</div><div class="b" data-op="undo">UNDO</div><div class="b" data-op="redo">REDO</div><div class="b" data-view="1">VIEW</div><i id="clayInfo"></i><div class="b go" data-op="inventor" data-need="1">INVENTOR</div><div class="b" data-op="close">CLOSE</div></footer></section><div id="dock"></div><div id="approve"></div></div></div>
 <script>
 (()=>{
 const H=900,TAU=Math.PI*2;let W=1600;
@@ -612,7 +626,7 @@ el.addEventListener('pointerup',()=>{HL.drag=null;HL.shift=false;el.style.cursor
 el.addEventListener('wheel',e=>{e.preventDefault();HL.dist=Math.max(HL.r*1.2,Math.min(HL.r*8,HL.dist*(1+e.deltaY*.001)));},{passive:false});
 document.getElementById('holoSend').addEventListener('click',e=>{const t=e.target.dataset&&e.target.dataset.t;if(t){send({type:'holo_send',target:t});info.textContent='SENDING';}});
 document.getElementById('holoClose').addEventListener('click',()=>{show(false);send({type:'holo_close'});});
-window.VORTIS.holo={HL,el,cv,info,pointerNdc,overHolo};
+window.VORTIS.holo={HL,el,cv,info,pointerNdc,overHolo,loadThree};
 const prev=apply;
 apply=function(s){
  prev(s);
@@ -762,6 +776,211 @@ function flip(p){if(!p||typeof p.flip!=='number')return;if(TL.flipN===undefined)
  if(p.flip===TL.flipN)return;TL.flipN=p.flip;if(!H.el.offsetWidth)return;HL.ry+=Math.PI*(p.flip_dir<0?-1:1);HL.idle=false;}
 apply=function(s){prev(s);const t=s&&s.holo_tool;if(t&&t.n&&t.n!==TL.n){TL.n=t.n;tool(t);}const p=s&&s.pointer;if(p){poke(p);flip(p);}};
 setChip('');
+})();
+(function(){
+// The modelling desk (core/clay.py). Python owns the bodies; this draws them and
+// turns a pinch into a pull, a move or a turn, sent back when the hand lets go.
+const H=window.VORTIS.holo,el=$('clay'),cv=$('clayCv'),ov=$('clayOv'),info=$('clayInfo'),o=ov.getContext('2d');
+const btns=[...el.querySelectorAll('.b')];
+const C={on:false,v:0,parts:[],sel:'',tool:'pull',snap:1,busy:'',yaw:-.9,pitch:.5,dist:220,mid:[0,0,20],ready:false,dirty:true,
+ bodies:new Map(),drag:null,two:null,armed:null,pend:null,hover:null,tag:''};
+let T=null,ren,scene,cam,ray,grid,geos,raf=0;
+const snapTo=v=>Math.round(v/C.snap)*C.snap;
+const byId=id=>C.parts.find(p=>p.id===id);
+const round=k=>k!=='box';
+function setup(){
+ T=H.HL.three;ren=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});ren.setClearColor(0,0);
+ scene=new T.Scene();cam=new T.PerspectiveCamera(36,1,1,20000);cam.up.set(0,0,1);ray=new T.Raycaster();
+ scene.add(new T.AmbientLight(0xffffff,.55));const l=new T.DirectionalLight(0xffffff,.75);l.position.set(-.5,-1,1.6);scene.add(l);
+ const cy=new T.CylinderGeometry(.5,.5,1,48),co=new T.ConeGeometry(.5,1,48);cy.rotateX(Math.PI/2);co.rotateX(Math.PI/2);
+ const ring=[];for(const f of [(c,s)=>[c,s,0],(c,s)=>[c,0,s],(c,s)=>[0,c,s]])for(let i=0;i<48;i++)for(const j of [i,i+1])ring.push(...f(Math.cos(j/48*TAU)/2,Math.sin(j/48*TAU)/2));
+ const rings=new T.BufferGeometry();rings.setAttribute('position',new T.Float32BufferAttribute(ring,3));
+ const box=new T.BoxGeometry(1,1,1);
+ geos={box:[box,new T.EdgesGeometry(box)],cylinder:[cy,new T.EdgesGeometry(cy,30)],cone:[co,new T.EdgesGeometry(co,30)],sphere:[new T.SphereGeometry(.5,40,24),rings]};
+ C.ready=true;fit();sync();
+}
+function extent(){
+ if(!C.parts.length)return {c:[0,0,20],r:60};
+ const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
+ for(const p of C.parts){const r=p.kind==='sphere'?p.size[0]/2:Math.hypot(...p.size)/2;for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],p.pos[k]-r);hi[k]=Math.max(hi[k],p.pos[k]+r);}}
+ return {c:lo.map((v,k)=>(v+hi[k])/2),r:Math.max(20,Math.hypot(...lo.map((v,k)=>hi[k]-v))/2)};
+}
+function fit(){
+ const e=extent();C.mid=e.c;C.dist=e.r*3.4;C.fitR=e.r;
+ if(grid){scene.remove(grid);grid.geometry.dispose();grid.material.dispose();}
+ const step=e.r<30?5:e.r<150?10:e.r<800?50:200;C.gridStep=step;
+ grid=new T.GridHelper(step*40,40,0x59e1ff,0x1d4b5c);grid.rotation.x=Math.PI/2;grid.position.set(Math.round(e.c[0]/step)*step,Math.round(e.c[1]/step)*step,0);
+ grid.material.transparent=true;grid.material.opacity=.4;scene.add(grid);C.dirty=true;
+}
+function pose(p){const m=C.bodies.get(p.id);if(!m)return;m.position.set(...p.pos);m.quaternion.set(...p.quat);m.scale.set(...p.size);m.updateMatrixWorld(true);C.dirty=true;}
+function paint(p){
+ const m=C.bodies.get(p.id),cut=p.role==='cut',on=p.id===C.sel;if(!m)return;
+ m.material.color.set(cut?0xe0254b:on?0x4fc3e8:0x2f7f9e);m.material.transparent=cut;m.material.opacity=cut?.38:1;m.material.depthWrite=!cut;m.material.depthTest=!cut;m.renderOrder=cut?1:0;
+ const e=m.children[0];e.material.color.set(on?0xffffff:cut?0xff8aa0:0xbff4ff);e.material.depthTest=!cut;e.renderOrder=cut?2:0;C.dirty=true;
+}
+function sync(){
+ if(!C.ready)return;
+ for(const [id,m] of C.bodies){const p=byId(id);if(!p||p.kind!==m.userData.kind){scene.remove(m);m.material.dispose();m.children[0].material.dispose();C.bodies.delete(id);}}
+ for(const p of C.parts){
+  if(!C.bodies.has(p.id)){const [g,e]=geos[p.kind],m=new T.Mesh(g,new T.MeshLambertMaterial({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+   m.userData={id:p.id,kind:p.kind};m.add(new T.LineSegments(e,new T.LineBasicMaterial()));scene.add(m);C.bodies.set(p.id,m);}
+  pose(p);paint(p);}
+ const e=extent();if(e.r>C.fitR*1.25||e.r<C.fitR*.4||Math.hypot(...e.c.map((v,k)=>v-C.mid[k]))>C.fitR)fit();
+}
+function sizeText(p){const s=p.size;return p.kind==='sphere'?'Ø '+s[0]:p.kind==='box'?`X ${s[0]}  Y ${s[1]}  Z ${s[2]}`:`Ø ${s[0]}  Z ${s[2]}`;}
+function label(){
+ const p=byId(C.sel);info.textContent=C.busy||(p?`${p.name.toUpperCase()}${p.role==='cut'?' · CUT':''} · ${sizeText(p)} MM`:C.parts.length?'PINCH A BODY':'SAY "MAKE A CUBE" OR PINCH + BOX');
+ for(const b of btns){const d=b.dataset;if(d.tool)b.classList.toggle('sel',d.tool===C.tool);if(d.need)b.classList.toggle('off',!p||!!C.busy);if(d.op==='role')b.textContent=p&&p.role==='cut'?'SOLID':'CUT';}
+}
+function out(m){send(Object.assign({type:'clay',v:C.v},m));}
+// ── From the screen to the scene ──
+function local(x,y){const r=stg.getBoundingClientRect(),c=cv.getBoundingClientRect();return {x:x*view.c+view.ox+r.left-c.left,y:y*view.c+r.top-c.top,w:c.width,h:c.height};}
+function aimRay(q){ray.setFromCamera({x:q.x/q.w*2-1,y:1-q.y/q.h*2},cam);return ray;}
+function screen(v){const p=v.clone().project(cam);return {x:(p.x+1)/2*cv.clientWidth*view.c,y:(1-p.y)/2*cv.clientHeight*view.c};}
+function pick(q){
+ if(q.x<0||q.y<0||q.x>q.w||q.y>q.h)return null;
+ // A cutting body is drawn through the solid it sits in, so it is also the one under the hand.
+ const hs=aimRay(q).intersectObjects([...C.bodies.values()],false),h=hs.find(x=>(byId(x.object.userData.id)||{}).role==='cut')||hs[0];if(!h)return null;
+ const p=byId(h.object.userData.id);if(!p)return null;
+ const n=h.face.normal,a=[Math.abs(n.x),Math.abs(n.y),Math.abs(n.z)];let k,s;
+ if(p.kind==='box'){k=a.indexOf(Math.max(...a));s=[n.x,n.y,n.z][k]>0?1:-1;}
+ else if(p.kind!=='sphere'&&a[2]>.9){k=2;s=n.z>0?1:-1;}
+ else{k=-1;s=1;}
+ let dir;
+ if(k>=0)dir=new T.Vector3(k===0?s:0,k===1?s:0,k===2?s:0).applyQuaternion(h.object.quaternion);
+ else{dir=h.point.clone().sub(h.object.position);if(p.kind!=='sphere'){const ax=new T.Vector3(0,0,1).applyQuaternion(h.object.quaternion);dir.addScaledVector(ax,-dir.dot(ax));}dir.normalize();}
+ return {id:p.id,k,s,point:h.point.clone(),dir};
+}
+function near(vals,v,lim){let best=null;for(const c of vals)if(Math.abs(c-v)<=lim&&(best===null||Math.abs(c-v)<Math.abs(best-v)))best=c;return best;}
+function half(p){if(p.kind==='sphere')return p.size[0]/2;const q=new T.Quaternion(...p.quat);let h=0;for(let i=0;i<3;i++)h+=Math.abs(new T.Vector3(i===0?1:0,i===1?1:0,i===2?1:0).applyQuaternion(q).z)*p.size[i]/2;return h;}
+// ── One hand ──
+function grab(){
+ const q=local(P.x,P.y),h=pick(q);
+ C.drag={q0:q,x:P.x,y:P.y,hit:h,yaw:C.yaw,pitch:C.pitch,live:false};
+ if(!h)return;
+ const p=byId(h.id);C.drag.start=JSON.parse(JSON.stringify(p));
+ if(C.sel!==h.id){const was=byId(C.sel);C.sel=h.id;if(was)paint(was);paint(p);label();C.drag.fresh=true;}
+}
+function pull(d,p,q){
+ const h=d.hit,s0=d.start.size,a=screen(h.point),L=C.dist/10,b=screen(h.point.clone().addScaledVector(h.dir,L));
+ let ux=b.x-a.x,uy=b.y-a.y,len=Math.hypot(ux,uy);const flat=L*cv.clientHeight*view.c/(2*C.dist*Math.tan(cam.fov*Math.PI/360));
+ // A face that looks straight at the user has no direction on the screen: up means out.
+ if(len<flat*.25){ux=0;uy=-1;len=flat;}else{ux/=len;uy/=len;len=Math.max(len,flat*.5);}
+ let mm=((q.x-d.q0.x)*ux+(q.y-d.q0.y)*uy)*L/len,k=h.k;const size=s0.slice();
+ if(p.kind==='cone'&&k<0){if(!d.way)d.way=Math.abs(q.y-d.q0.y)>Math.abs(q.x-d.q0.x)?'z':'r';if(d.way==='z'){k=2;h.s=1;mm=(d.q0.y-q.y)*L/flat;}}
+ if(k<0||(k<2&&round(p.kind))){const D=Math.max(C.snap,snapTo(s0[0]+2*mm));size[0]=size[1]=D;if(p.kind==='sphere')size[2]=D;p.size=size;p.pos=d.start.pos.slice();C.tag='Ø '+D+' MM';return;}
+ size[k]=Math.max(C.snap,snapTo(s0[k]+mm));const g=(size[k]-s0[k])/2*h.s,ax=new T.Vector3(k===0?1:0,k===1?1:0,k===2?1:0).applyQuaternion(new T.Quaternion(...p.quat));
+ p.size=size;p.pos=[ax.x,ax.y,ax.z].map((u,i)=>+(d.start.pos[i]+u*g).toFixed(4));C.tag='XYZ'[k]+' '+size[k]+' MM';
+}
+function onPlane(q,n,at){return aimRay(q).ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(n,at),new T.Vector3());}
+function move(d,p,q){
+ const up=new T.Vector3(0,0,1),a=onPlane(d.q0,up,d.hit.point),b=onPlane(q,up,d.hit.point);if(!a||!b||b.distanceTo(d.hit.point)>C.dist*4)return;
+ const pos=d.start.pos.slice(),lim=Math.max(2,C.snap*1.5,C.dist*.012);
+ for(const i of [0,1]){const v=pos[i]+b.getComponent(i)-a.getComponent(i),m=near(C.parts.filter(r=>r!==p).map(r=>r.pos[i]),v,lim);pos[i]=m===null?snapTo(v):m;}
+ p.pos=pos;C.tag=`X ${+pos[0].toFixed(1)}  Y ${+pos[1].toFixed(1)}`;
+}
+function lift(d,p,q){
+ const mm=(d.q0.y-q.y)*2*C.dist*Math.tan(cam.fov*Math.PI/360)/(cv.clientHeight*view.c),h=half(p),z=d.start.pos[2]+mm,lim=Math.max(2,C.snap*1.5,C.dist*.012);
+ const stops=[0];for(const r of C.parts)if(r!==p){const g=half(r);stops.push(r.pos[2]+g,r.pos[2]-g);}
+ const lo=near(stops,z-h,lim),hi=near(stops,z+h,lim);
+ p.pos=[d.start.pos[0],d.start.pos[1],+(lo!==null?lo+h:hi!==null?hi-h:snapTo(z-h)+h).toFixed(4)];C.tag='BOTTOM '+(+(p.pos[2]-h).toFixed(1))+' MM';
+}
+function turn(d,p,q){
+ const dx=q.x-d.q0.x,dy=q.y-d.q0.y;if(!d.way){if(Math.hypot(dx,dy)<14)return;d.way=Math.abs(dx)>=Math.abs(dy)?'h':'v';}
+ const st=15,n=Math.round((d.way==='h'?dx:dy)/22)*st;let ax=new T.Vector3(0,0,1),nm='Z';
+ if(d.way==='v'){const r=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0);if(Math.abs(r.x)>=Math.abs(r.y)){ax.set(Math.sign(r.x),0,0);nm='X';}else{ax.set(0,Math.sign(r.y),0);nm='Y';}}
+ const t=new T.Quaternion().setFromAxisAngle(ax,n*Math.PI/180).multiply(new T.Quaternion(...d.start.quat));
+ p.quat=[t.x,t.y,t.z,t.w];C.tag=`${nm} ${n}°`;
+}
+function dragging(){
+ const d=C.drag,q=local(P.x,P.y);
+ if(!d.live){if(Math.hypot(q.x-d.q0.x,q.y-d.q0.y)<7)return;d.live=true;}
+ if(!d.hit){C.yaw=d.yaw-(q.x-d.q0.x)*.007;C.pitch=clamp(d.pitch+(q.y-d.q0.y)*.007,-.2,1.5);C.dirty=true;return;}
+ const p=byId(d.hit.id);if(!p){C.drag=null;return;}
+ ({pull,move,lift,turn})[C.tool](d,p,q);pose(p);label();
+}
+function same(a,b){return ['pos','size','quat'].every(k=>a[k].every((v,i)=>Math.abs(v-b[k][i])<1e-4));}
+function drop(p,start){
+ C.tag='';const late=C.pend;C.pend=null;C.dirty=true;
+ if(p&&start&&!same(p,start)){out({op:'shape',id:p.id,pos:p.pos,size:p.size,quat:p.quat});return true;}
+ if(late)take(late);return false;
+}
+function letGo(){
+ const d=C.drag;C.drag=null;if(!d)return;
+ const p=d.hit&&byId(d.hit.id),sent=drop(p,d.start);
+ if(!sent&&d.fresh&&p)out({op:'select',id:p.id});
+ else if(!sent&&!d.hit&&!d.live&&C.sel){const was=byId(C.sel);C.sel='';if(was)paint(was);label();out({op:'select',id:''});}
+}
+// ── Two hands: apart sideways stretches across, apart up and down stretches up, on a slant scales everything ──
+function pair(v){
+ if(!v){const t=C.two;C.two=null;if(t)drop(byId(t.id),t.start);return;}
+ const a=local(v[0]*W,v[1]*900),b=local(v[2]*W,v[3]*900),dx=b.x-a.x,dy=b.y-a.y,len=Math.max(30,Math.hypot(dx,dy));
+ if(!C.two){
+  const p=byId(C.sel)||(C.parts.length===1?C.parts[0]:null);if(!p||C.busy||!C.ready)return;
+  if(C.drag)letGo();
+  const an=Math.atan2(Math.abs(dy),Math.abs(dx))*180/Math.PI,q=new T.Quaternion(...p.quat),e=cam.matrixWorld;let k=-1;
+  if(an<30||an>60){const want=new T.Vector3().setFromMatrixColumn(e,an<30?0:1);let best=-1;for(let i=0;i<3;i++){const c=Math.abs(new T.Vector3(i===0?1:0,i===1?1:0,i===2?1:0).applyQuaternion(q).dot(want));if(c>best+1e-6){best=c;k=i;}}}
+  C.two={id:p.id,k,len,start:JSON.parse(JSON.stringify(p))};}
+ const t=C.two,p=byId(t.id);if(!p){C.two=null;return;}
+ const f=clamp(len/t.len,.1,10),s0=t.start.size,size=s0.slice(),S1=v=>Math.max(C.snap,snapTo(v*f));
+ if(t.k<0||p.kind==='sphere'){for(let i=0;i<3;i++)size[i]=S1(s0[i]);C.tag='× '+f.toFixed(2);}
+ else if(t.k<2&&round(p.kind)){size[0]=size[1]=S1(s0[0]);C.tag='Ø '+size[0]+' MM';}
+ else{size[t.k]=S1(s0[t.k]);C.tag='XYZ'[t.k]+' '+size[t.k]+' MM';}
+ p.size=size;t.a=a;t.b=b;pose(p);label();
+}
+// ── Buttons and the pointer ──
+function under(){const r=stg.getBoundingClientRect(),e=document.elementFromPoint(P.x*view.c+view.ox+r.left,P.y*view.c+r.top);return e&&e.closest?e.closest('#clay'):null;}
+function btnAt(){if(!P.inside)return null;const x=P.x*view.c+view.ox+stg.getBoundingClientRect().left,y=P.y*view.c+stg.getBoundingClientRect().top,m=P.src==='hand'?6:0;
+ for(const b of btns){const r=b.getBoundingClientRect();if(x>=r.left-m&&x<=r.right+m&&y>=r.top-m&&y<=r.bottom+m)return b;}return null;}
+function press(b){const d=b.dataset;
+ if(b.classList.contains('off'))return;
+ if(d.view){C.yaw=-.9;C.pitch=.5;if(C.ready)fit();}
+ else if(d.tool){C.tool=d.tool;label();out({op:'tool',tool:d.tool});}
+ else if(d.add)out({op:'add',kind:d.add});
+ else if(d.op)out({op:d.op});}
+const d0=R.down.bind(R),u0=R.up.bind(R),c0=R.cancel.bind(R);
+R.down=function(){if(C.on&&!R.menu&&under()){const b=btnAt();if(b){C.armed=b;return;}if(C.ready&&!C.busy&&!C.two)grab();return;}d0();};
+R.up=function(){if(C.armed){const b=C.armed;C.armed=null;if(btnAt()===b)press(b);return;}if(C.drag){letGo();return;}if(C.on&&!R.menu)return;u0();};
+// The camera lost the hand: keep the shape as it was last seen. Undo brings the old one back.
+R.cancel=function(){if(C.armed){C.armed=null;return;}if(C.drag){letGo();return;}c0();};
+el.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();C.dist=clamp(C.dist*(1+e.deltaY*.001),C.fitR*1.2,C.fitR*12);C.dirty=true;},{passive:false});
+function overlay(){
+ const d=Math.min(window.devicePixelRatio||1,1.5),r=cv.getBoundingClientRect(),w=r.width,h=r.height;
+ if(ov.width!==Math.round(w*d)||ov.height!==Math.round(h*d)){ov.width=Math.round(w*d);ov.height=Math.round(h*d);}
+ o.setTransform(d,0,0,d,0,0);o.clearRect(0,0,w,h);
+ const tag=(t,x,y)=>{o.font='700 20px "JetBrains Mono",monospace';const n=o.measureText(t).width+20;x=clamp(x,n/2+4,w-n/2-4);y=clamp(y,20,h-20);o.fillStyle='rgba(4,10,26,.9)';o.fillRect(x-n/2,y-17,n,34);o.strokeStyle='#e0254b';o.lineWidth=1.5;o.strokeRect(x-n/2,y-17,n,34);o.fillStyle='#fff';o.textAlign='center';o.textBaseline='middle';o.fillText(t,x,y+1);};
+ const dot=(x,y,on)=>{o.beginPath();o.arc(x,y,on?11:16,0,TAU);o.strokeStyle=on?'#e0254b':'#fff';o.lineWidth=2.5;o.stroke();o.beginPath();o.arc(x,y,2.5,0,TAU);o.fillStyle='#fff';o.fill();};
+ if(C.two&&C.two.a){const {a,b}=C.two;o.beginPath();o.moveTo(a.x,a.y);o.lineTo(b.x,b.y);o.strokeStyle='rgba(224,37,75,.8)';o.lineWidth=2;o.stroke();dot(a.x,a.y,true);dot(b.x,b.y,true);if(C.tag)tag(C.tag,(a.x+b.x)/2,(a.y+b.y)/2-30);return;}
+ if(!P.inside)return;const q=local(P.x,P.y),hv=C.drag?null:C.hover;
+ if(hv&&C.tool==='pull'){const a=screen(hv.point),b=screen(hv.point.clone().addScaledVector(hv.dir,C.dist*.09));if(Math.hypot(b.x-a.x,b.y-a.y)>6){const an=Math.atan2(b.y-a.y,b.x-a.x);o.beginPath();o.moveTo(a.x,a.y);o.lineTo(b.x,b.y);for(const s of [2.6,-2.6]){o.moveTo(b.x,b.y);o.lineTo(b.x+Math.cos(an+s)*13,b.y+Math.sin(an+s)*13);}o.strokeStyle='#ffd166';o.lineWidth=3;o.stroke();}}
+ dot(q.x,q.y,P.down);if(C.tag)tag(C.tag,q.x,q.y-44);
+}
+function loop(){
+ raf=0;if(!C.on)return;raf=requestAnimationFrame(loop);
+ const hot=C.armed||(C.drag||C.two?null:btnAt());for(const b of btns)b.classList.toggle('hot',b===hot);
+ if(!C.ready){const t=performance.now();if(!C.asked||t-C.asked>1000){C.asked=t;H.loadThree(()=>{if(!C.ready)setup();});}return;}
+ const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
+ const d=Math.min((window.devicePixelRatio||1)*view.c,1.5);
+ if(cv.width!==Math.floor(w*d)||cv.height!==Math.floor(h*d)){ren.setPixelRatio(d);ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();C.dirty=true;}
+ if(C.drag)dragging();
+ if(C.dirty){const c=Math.cos(C.pitch);cam.position.set(C.mid[0]+C.dist*c*Math.cos(C.yaw),C.mid[1]+C.dist*c*Math.sin(C.yaw),C.mid[2]+C.dist*Math.sin(C.pitch));cam.lookAt(...C.mid);cam.updateMatrixWorld(true);ren.render(scene,cam);C.dirty=false;C.px=NaN;}
+ if(!C.drag&&!C.two&&(P.x!==C.px||P.y!==C.py||P.inside!==C.pi)){C.px=P.x;C.py=P.y;C.pi=P.inside;C.hover=P.inside?pick(local(P.x,P.y)):null;}
+ overlay();
+}
+function take(c){C.parts=JSON.parse(JSON.stringify(c.parts||[]));C.sel=c.sel||'';sync();label();}
+const prev=apply;
+apply=function(s){
+ prev(s);if(!s)return;const c=s.clay;
+ if(c&&c.v!==C.v){
+  C.v=c.v;C.tool=c.tool||'pull';C.snap=c.snap||1;C.busy=c.busy||'';
+  if(!!c.open!==C.on){C.on=!!c.open;el.classList.toggle('on',C.on);C.drag=C.two=C.armed=C.pend=null;C.tag='';C.dirty=true;
+   if(C.on){if(R.menu)R.menu=null;if(!raf)raf=requestAnimationFrame(loop);}}
+  if(c.key&&!H.HL.key)H.HL.key=c.key;
+  if(C.drag||C.two){C.pend=c;label();}else take(c);}
+ if(C.on&&'clay_two' in s)pair(s.clay_two);
+};
+window.VORTIS.clay={C,screen:(x,y,z)=>{const r=cv.getBoundingClientRect(),s=stg.getBoundingClientRect(),p=screen(new T.Vector3(x,y,z));return [(p.x+r.left-s.left-view.ox)/view.c/W,(p.y+r.top-s.top)/view.c/H0];}};
+const H0=900;
 })();
 (function(){
 const box=document.getElementById('approve');let sig='';
