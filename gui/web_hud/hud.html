@@ -316,7 +316,7 @@ const R={
   panel(x,y,w,h,CY,T,{tag:MODE[(S.hands||{}).mode]||'',fill:pf()});
  },
  handPanel(t){
-  const vr=viewRects().hands;if(!vr)return;const h=S.hands||{};const pts=h.points;const x0=vr[0]+14,y0=vr[1]+46,w=vr[2]-28,hh=vr[3]-130;
+  const vr=viewRects().hands;if(!vr)return;const h=S.hands||{};const asp=+h.aspect||1;const pts=h.points&&h.points.map(p=>[p[0],p[1]/asp]);const x0=vr[0]+14,y0=vr[1]+46,w=vr[2]-28,hh=vr[3]-130;
   g.save();g.beginPath();g.rect(x0,y0,w,hh);g.clip();
   g.beginPath();for(let gx=x0;gx<x0+w;gx+=17){g.moveTo(gx,y0);g.lineTo(gx,y0+hh);}for(let gy=y0;gy<y0+hh;gy+=17){g.moveTo(x0,gy);g.lineTo(x0+w,gy);}g.strokeStyle=rgba(CY,.05);g.lineWidth=1;g.stroke();
   if(pts&&pts.length>=21){let mnx=1,mny=1,mxx=0,mxy=0;for(const p of pts){mnx=Math.min(mnx,p[0]);mny=Math.min(mny,p[1]);mxx=Math.max(mxx,p[0]);mxy=Math.max(mxy,p[1]);}

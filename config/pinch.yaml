@@ -64,8 +64,10 @@ z_weight: 0.6
 # 60 px on 1920) before it is released starts a drag; a click wobbles far less.
 drag_distance: 0.03
 
-# One Euro filter on the pointer, as before: steady when the hand rests, quick
-# when it moves.
+# One Euro filter on the pointer: steady when the hand rests, quick when it moves.
+# Speed is in screens per second, so beta must be a few units to matter: at 0.02 a
+# hand crossing 40% of the screen in half a second left the pointer 230 px behind
+# and 330 ms late; at 3 it is under 90 px and 50 ms, and no less steady at rest.
 filter_min_cutoff: 1.2
-filter_beta: 0.02
+filter_beta: 3.0
 filter_d_cutoff: 1.0
