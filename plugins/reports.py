@@ -42,7 +42,7 @@ def _prepare_brief(language: str, player) -> str:
         return (f"Today's morning brief could not be started: {e}. Tell the user plainly that it "
                 "failed and why. Do not show or read an older brief instead.")
     return (f"There was no morning brief for today yet, so it is being prepared now (task {job.id}). "
-            "It is shown and read as soon as it is ready; if it fails you will be told why. Tell the "
+            "It appears on the screen as soon as it is ready; if it fails you will be told why. Tell the "
             "user that in one short sentence. Do not show or read an older brief instead.")
 
 

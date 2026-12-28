@@ -7,9 +7,11 @@ def test_split_keeps_spoken_part_and_detail():
     assert detail == "# Details"
 
 
-def test_read_instruction_asks_for_the_whole_text():
-    text = morning_brief.read_instruction("English", "Good morning.")
-    assert "all the way to the end" in text and text.endswith("Good morning.")
+def test_the_brief_is_shown_whole_and_not_read():
+    assert morning_brief.on_screen("Good morning.\n---\n# Details") == "Good morning.\n\n# Details"
+    assert morning_brief.on_screen("Only one part.") == "Only one part."
+    text = morning_brief.shown_instruction("Serbian")
+    assert "Serbian" in text and "Do not read it" in text
 
 
 def test_brief_is_read_once_a_day(tmp_path, monkeypatch):

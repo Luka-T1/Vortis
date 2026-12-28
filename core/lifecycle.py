@@ -155,6 +155,12 @@ class Registry:
         with self._lock:
             return job.turn is not None and job.turn == self._turn and not job.cancelled
 
+    def may_show(self, job: Job) -> bool:
+        """A result the user asked for always goes on the screen, also when he
+        has said something else since. Only work nobody asked for stays off it."""
+        with self._lock:
+            return job.turn is not None and not job.cancelled
+
     def claim_screen(self, job: Job) -> None:
         with self._lock:
             job.turn = self._turn
@@ -373,13 +379,13 @@ class JobPlayer:
             self._job.views.append((name, args, kwargs))
             if name == "show_content" and len(args) >= 2 and not self._job.result:
                 self._job.result = str(args[1])
-            if self._reg.owns_screen(self._job):
+            if self._reg.may_show(self._job):
                 self._job.shown += 1
                 return target(*args, **kwargs)
             _keep(self._job, name, args)
             log = getattr(self._player, "write_log", None)
             if callable(log):
-                log(f"SYS: '{self._job.title}' is ready — kept in task history, the screen stays on the newer request.")
+                log(f"SYS: '{self._job.title}' is ready — kept in task history.")
             return None
 
         return view
@@ -426,8 +432,8 @@ def settle(job: Job, reg: Registry | None = None, box=None) -> None:
 
 def _finished_note(job: Job, reg: Registry) -> str:
     body = (job.result or "").strip()
-    if job.views and not reg.owns_screen(job):
-        where = "It is saved in task history; the user can ask to see it."
+    if job.views and not job.shown:
+        where = "It is saved in task history."
     elif job.views:
         where = "The full result is on the screen."
     else:

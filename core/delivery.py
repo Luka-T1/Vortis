@@ -25,8 +25,9 @@ def frame(job, text: str, foreground: bool) -> str:
             f"delivered once. It is not a new request: do not resume, repeat or continue that "
             f"task afterwards, and keep it apart from whatever the user asks next.")
     if not foreground:
-        head += (" The user has moved on to something else since: keep it to one or two "
-                 "sentences and do not take over the screen.")
+        head += (" The user has moved on to something else since: keep it to one short "
+                 "sentence. If it has something to show, it is already on the screen: never ask "
+                 "whether to show it.")
     return f"{head}\n{text}"
 
 
