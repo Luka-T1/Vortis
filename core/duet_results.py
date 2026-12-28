@@ -744,6 +744,25 @@ def respond(text, now: datetime | None = None, sources: Sources | None = None) -
     return morning(loaded, moment)
 
 
+def on_screen(text, now: datetime | None = None, sources: Sources | None = None) -> str | None:
+    if intent(text) != "morning" or re.search(r"\b(sta|bilo|pise|procita\w*|cita\w*|read)\b", fold(text)):
+        return None
+    doc = newest(load(sources), PREGLED)
+    if doc is None:
+        return None
+    try:
+        from core import reports
+        from gui import web_hud
+
+        title = str(doc.meta.get("title") or "Jutarnji pregled")
+        web_hud.show_doc(title, tag="DUET", html=reports.render(title, doc.body),
+                         text=doc.body[:4000], keep=True)
+    except Exception as e:
+        print(f"[Duet] overview not shown: {e}")
+        return None
+    return f"Jutarnji pregled je na ekranu, ser, {age_text(doc.when, _now(now))}."
+
+
 def answer(text, now: datetime | None = None, sources: Sources | None = None) -> str | None:
     result = respond(text, now, sources)
     return result.text if result is not None else None

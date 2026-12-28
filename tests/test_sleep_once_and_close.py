@@ -49,6 +49,7 @@ def test_microphone_sends_nothing_while_falling_asleep(monkeypatch):
     j._wake_enabled, j._awake, j._is_speaking = False, True, True
     j._echo.is_user_speech.return_value = True
     j._echo.required_blocks = 2
+    j._hold.active = False
     j._barge_run, j._barge_pre, j.ui.muted = 0, [], False
     loop = MagicMock()
 

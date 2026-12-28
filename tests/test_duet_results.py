@@ -351,7 +351,29 @@ def test_plugin_answers_and_never_raises(box, monkeypatch):
     assert "not a question" in routine_answers.run({"question": "kakvo je vreme"})
     assert "which routine" in routine_answers.run({})
     monkeypatch.setattr(dr, "answer", lambda text: (_ for _ in ()).throw(RuntimeError("boom")))
-    assert "could not be read" in routine_answers.run({"question": "pregled"})
+    assert "could not be read" in routine_answers.run({"question": "šta ima u vestima"})
+
+
+def test_overview_request_is_shown_and_not_read(box, monkeypatch):
+    from core.basics import answers, match
+    from gui import web_hud
+
+    shown = []
+    monkeypatch.setattr(web_hud, "show_doc", lambda title, **k: shown.append(k["text"]))
+    assert "Sve ok" not in str(dr.on_screen("pokaži jutarnji pregled"))
+    put(box, "20261215-0700_pregled.md", {"routine": "pregled", "created": stamp(7)}, "Sve ok")
+    shown.clear()
+    for ask_for in ("pokaži jutarnji pregled", "daj mi jutarnji pregled"):
+        hit = match.match(ask_for)
+        assert hit.name == "morning"
+        said = answers.morning(hit.args)
+        assert "na ekranu" in said and "Sve ok" not in said
+    assert shown == ["Sve ok", "Sve ok"]
+    assert dr.on_screen("šta je bilo u jutarnjem pregledu") is None
+    for ask_for in ("pročitaj jutarnji pregled", "možeš li da mi pročitaš jutarnji pregled",
+                    "hoću da pročitaš jutarnji pregled"):
+        assert dr.on_screen(ask_for) is None
+        assert match.match(ask_for).name == "report_read"
 
 
 def test_routine_result_is_shown_but_not_spoken(box):

@@ -339,6 +339,13 @@ def _routine(question: str):
     return run
 
 
+def morning(args: dict) -> str:
+    from core import duet_results
+
+    question = args.get("question") or "jutarnji pregled"
+    return duet_results.on_screen(question) or duet_results.respond("jutarnji pregled").text
+
+
 def _report(name: str):
     def run(args: dict) -> str:
         from core import report_reader
@@ -370,7 +377,7 @@ READERS = {"health": health, "cpu": cpu, "memory": memory, "disk": disk, "temper
            "weekday": weekday, "new_year": new_year, "weather": weather, "agenda_day": agenda_day, "next_event": next_event,
            "notifications": notifications, "needs_reply": needs_reply, "github": github, "formula": formula, "duet": duet,
            "routines": _routine("koje rutine imam"), "hackathons": _routine("hakatoni"), "contests": _routine("konkursi"),
-           "news": _routine("vesti"), "morning": _routine("jutarnji pregled"), "exam": exam, "arithmetic": arithmetic, "who": who,
+           "news": _routine("vesti"), "morning": morning, "exam": exam, "arithmetic": arithmetic, "who": who,
            "thanks": thanks, "report_read": _report("read"), "report_repeat": _report("repeat"),
            "report_stop": _report("stop"), "report_skip": _report("skip")}
 TOOLS = {"open_app": lambda a: {"app_name": a["app_name"]}, "self_test": lambda a: {"text": a["text"]}, "basic_test": lambda a: {}}

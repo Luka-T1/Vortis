@@ -354,7 +354,9 @@ def save_thinking_enabled(enabled: bool) -> None:
 def get_turn_tuning() -> dict:
     """How eagerly the server decides you have stopped speaking.
 
-    OFF by default, and that default was earned. Cutting turns shorter looks
+    ON by default, tuned to wait: a pause in the middle of a sentence is not the
+    end of it, and answering into that pause is talking over the user. Never
+    tune it the other way without a reason. Cutting turns shorter looks
     like a free speed win and is not: proactive audio has to judge whether an
     utterance was even addressed to the assistant, and a turn clipped early
     gives it less to judge, so it stays quiet — and the reply to your first
@@ -362,9 +364,9 @@ def get_turn_tuning() -> dict:
     That reads as the assistant being a turn behind, which is far worse than
     the fraction of a second the tuning saves.
 
-    Turn it on with "turn_tuning": {"enabled": true} if your own microphone and
-    speaking pace suit it. `silence_ms` is the one that is felt: the pause the
-    server sits through before accepting your turn is over.
+    Turn it off with "turn_tuning": {"enabled": false}. `silence_ms` is the one
+    that is felt: the pause the server sits through before accepting your turn
+    is over.
     """
     cfg = load_api_keys().get("turn_tuning")
     cfg = cfg if isinstance(cfg, dict) else {}
@@ -376,11 +378,11 @@ def get_turn_tuning() -> dict:
             return default
 
     return {
-        "enabled":    bool(cfg.get("enabled", False)),
-        "silence_ms": _int("silence_ms", 550, 200, 3000),
+        "enabled":    bool(cfg.get("enabled", True)),
+        "silence_ms": _int("silence_ms", 800, 200, 3000),
         "prefix_ms":  _int("prefix_ms", 150, 0, 1000),
         # "high" = quicker to decide speech has ended.
-        "end_sensitivity":   str(cfg.get("end_sensitivity", "high")).lower(),
+        "end_sensitivity":   str(cfg.get("end_sensitivity", "low")).lower(),
         "start_sensitivity": str(cfg.get("start_sensitivity", "default")).lower(),
     }
 
@@ -394,6 +396,10 @@ def save_turn_tuning(values: dict) -> None:
     cur.update(values or {})
     data["turn_tuning"] = cur
     _write_config(data)
+
+
+def get_report_auto_read() -> bool:
+    return bool(load_api_keys().get("report_auto_read", False))
 
 
 def get_proactive_audio_enabled() -> bool:

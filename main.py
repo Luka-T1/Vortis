@@ -88,7 +88,7 @@ from actions.background_monitor import (
 from actions.web_search        import _news as _fetch_news_sync
 from memory.config_manager     import (
     get_brief_enabled, get_media_resolution, get_proactive_audio_enabled,
-    get_push_to_talk_enabled, get_thinking_enabled, get_turn_tuning, get_voice,
+    get_push_to_talk_enabled, get_report_auto_read, get_thinking_enabled, get_turn_tuning, get_voice,
     get_wake_word_enabled, save_wake_word_enabled,    get_input_device, get_output_device,
 )
 from core                     import gemini as _gemini
@@ -105,6 +105,8 @@ from core                      import power
 from core                      import voicecmd
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
+from core.self_echo            import SelfEcho, words as self_echo_words
+from core.turn_taking          import USER, Floor, Hold
 from core.viseme               import VisemeStream
 from core.wake_word            import (
     WakeWordDetector, is_ready as wake_is_ready, install_and_download as wake_install,
@@ -176,6 +178,9 @@ def _pcm_level(samples) -> float:
 # Extra time beyond the device's reported output latency before the microphone
 # is trusted again: covers room decay and the speaker's own settling.
 _TAIL_MARGIN = 0.25
+_FLOOR_WAIT = 8.0
+_SAY_WAIT = 15.0
+_DELIVER_WAIT = 4.0
 
 # How long a sent turn may go unanswered before the session is presumed dead.
 #
@@ -695,6 +700,10 @@ class JarvisLive:
         self._ptt                  = None    # core.hotkey.PushToTalk
         self._out_level            = 0.0     # level of the audio being played right now
         self._echo                 = EchoGuard()
+        self._self_echo            = SelfEcho()
+        self._floor                = Floor()
+        self._hold                 = Hold()
+        self._cuts                 = 0
         # `stream.write()` returns when the buffer accepts the audio, not when the
         # speaker has finished with it, so sound is still in the room after the
         # speaking flag drops. Streaming the microphone during that gap is how an
@@ -711,7 +720,7 @@ class JarvisLive:
         self.ui.ptt_hold          = self._on_ptt
         self.ui.on_text_command   = self._on_text_command
         self.ui.on_remote_clicked = self._make_remote_key
-        self.ui.on_interrupt      = self.interrupt
+        self.ui.on_interrupt      = self._stop_by_hand
         self.ui.on_voice_change   = self._on_voice_change     # voice picker → rebuild session
         self.ui.on_audio_device_change = self._on_audio_device_change
         self._reconnect_event: asyncio.Event | None = None
@@ -1293,7 +1302,7 @@ class JarvisLive:
 
             service().view_command(action.removeprefix("inventor_"))
         elif action == "stop":
-            self.interrupt()
+            self._stop_by_hand()
         elif action == "toggle_listen":
             if self._wake_enabled and not self._awake:
                 self.wake(reason="open palm")
@@ -1715,7 +1724,7 @@ class JarvisLive:
             self._duet_card(info.get("title") or "Pregled", info.get("body") or "")
             try:
                 self._reports.offer(info.get("meta") or {}, info.get("body") or "")
-                self._reports.tick(force=True)
+                self._report_tick(force=True)
             except Exception as e:
                 print(f"[Report] offer failed: {e}")
             return
@@ -1757,6 +1766,7 @@ class JarvisLive:
 
         async def _say():
             try:
+                await self._wait_floor(_SAY_WAIT)
                 await self._send_text(instruction)
             except Exception as e:
                 print(f"[PluginSay] {e}")
@@ -1786,6 +1796,10 @@ class JarvisLive:
             return False
         return time.monotonic() - self._last_user_speech > 2.0
 
+    def _report_tick(self, force: bool = False) -> None:
+        if get_report_auto_read() or os.environ.get("VORTIS_REPORT_FORCE_PRESENT") == "1":
+            self._reports.tick(force=force)
+
     def _report_can_speak(self) -> bool:
         from core.basics import speech
 
@@ -1804,6 +1818,7 @@ class JarvisLive:
         if getattr(self, "_napping", False):
             return False
         if self._loop and self.session:
+            self._self_echo.said(text)
             if not self.deliver_say(prompt, timeout=30.0):
                 return False
             self._wait_spoken()
@@ -1814,7 +1829,7 @@ class JarvisLive:
         began = time.monotonic()
         started = False
         while time.monotonic() - began < limit:
-            if self._interrupted:
+            if self._interrupted and time.monotonic() < self._interrupted_until:
                 return
             if self._is_speaking:
                 started = True
@@ -1843,6 +1858,7 @@ class JarvisLive:
         done = self._turn_done_event
         if self.session is None or done is None:
             return False
+        await self._wait_floor(_DELIVER_WAIT)
         done.clear()
         sent_at = time.monotonic()
         try:
@@ -2089,9 +2105,14 @@ class JarvisLive:
             else:
                 self._basics.tick()
             try:
-                self._reports.tick()
+                self._report_tick()
             except Exception as e:
                 print(f"[Report] tick: {e}")
+
+    def _note_lag(self) -> None:
+        before = self._echo.lag
+        if self._echo.measure_lag() is not None and abs(self._echo.lag - before) >= 0.1:
+            print(f"[JARVIS] speaker to microphone delay {self._echo.lag * 1000:.0f} ms")
 
     def _tail_active(self) -> bool:
         """True while the speakers may still be finishing our last sentence."""
@@ -2109,7 +2130,9 @@ class JarvisLive:
             # margin for the room. The microphone is NOT muted during it — the
             # guard still lets a genuine reply through, so answering instantly
             # still works. Only our own echo is dropped.
-            self._tail_until = time.monotonic() + self._out_latency + _TAIL_MARGIN
+            if changed:
+                threading.Thread(target=self._note_lag, daemon=True, name="echo-delay").start()
+            self._tail_until = time.monotonic() + max(self._out_latency, self._echo.lag) + _TAIL_MARGIN
         if not value:
             # The echo history is deliberately NOT cleared here: the tail above
             # still needs it to recognise our own voice. It is dropped when the
@@ -2196,10 +2219,57 @@ class JarvisLive:
             pass
         killphrase.exit_now(0)
 
+    def _stop_by_hand(self) -> None:
+        self._reports.cut()
+        self.interrupt()
+
+    def _own_voice(self, raw: str) -> bool:
+        from core import killphrase
+        from core.basics.wording import fold
+        from core.report_reader import STOP_WORDS, match
+
+        text = self._self_echo.collect(raw)
+        if not text:
+            return False
+        if any(killphrase.is_kill(t) or voicecmd.parse(t) for t in (raw, text)) or match(fold(text).split()):
+            return False
+        got = self_echo_words(text)
+        if STOP_WORDS & set(got) or (got and any(w.startswith(got[-1]) for w in STOP_WORDS)):
+            return False
+        if not self._self_echo.own():
+            return False
+        print("[JARVIS] heard its own voice, checking twice for a minute")
+        self.ui.write_log("SYS: Heard my own speaker, for a minute I check twice who is talking.")
+        if self._reports.was_cut():
+            self.interrupt()
+            self._interrupted_until = time.monotonic() + 2.5
+            self._reports.resume()
+        return True
+
+    async def _my_turn(self) -> bool:
+        cuts, limit = self._cuts, time.monotonic() + _FLOOR_WAIT
+        while cuts == self._cuts:
+            if self._hold.active:
+                self._hold.overdue()
+            elif self._is_speaking or not self._floor.taken() or time.monotonic() >= limit:
+                return True
+            await asyncio.sleep(0.03)
+        return False
+
+    async def _wait_floor(self, limit: float) -> None:
+        floor, hold = getattr(self, "_floor", None), getattr(self, "_hold", None)
+        end = time.monotonic() + limit
+        while floor is not None and time.monotonic() < end and (
+                floor.taken() or (hold is not None and hold.active)):
+            await asyncio.sleep(0.05)
+
     def _bargein(self) -> None:
-        pre, self._barge_pre = self._barge_pre, []
+        held = self._hold.take() if self._hold.active else []
+        pre, self._barge_pre = held or self._barge_pre, []
         if file_mic.folder():
             print("[Test] interrupted by voice")
+        self._self_echo.barged()
+        self._reports.cut(resumable=True)
         self.interrupt()
         self._interrupted_until = time.monotonic() + 2.5
         for blk in pre:
@@ -2212,6 +2282,10 @@ class JarvisLive:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
         self._interrupted = True
         self._interrupted_until = float('inf')
+        self._cuts = getattr(self, "_cuts", 0) + 1
+        hold = getattr(self, "_hold", None)
+        if hold is not None:
+            hold.drop()
         self._basics.clear()
         q = self.audio_in_queue
         if q:
@@ -2299,17 +2373,17 @@ class JarvisLive:
             _voice_line = (f"VOICE: The user chose {_sess_lang} for this session. Speak only {_sess_lang}, "
                            f"with natural native pronunciation, calm and composed. Every answer, "
                            f"summary and result you pass on is in {_sess_lang}, whatever language a "
-                           f"tool returns. Keep replies short.")
+                           f"tool returns. Keep replies to one short sentence unless the user asks for detail.")
         else:
             _voice_line = ("VOICE: Speak only English, in a calm, dry, refined British accent (Received "
-                           "Pronunciation), like the film J.A.R.V.I.S. Keep replies short and composed.")
+                           "Pronunciation), like the film J.A.R.V.I.S. Keep replies to one short, composed sentence unless the user asks for detail.")
         identity_ctx = (
             f"[IDENTITY]\n"
             f"Your name is {self._asst_name}. "
             f"Always refer to yourself as {self._asst_name}.\n"
             f"{_addr}\n"
             f"{_voice_line}\n"
-            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects to dev_assist; code the user dictates while watching the TV or VS Code ('napiši mi tu funkciju na TV-u', 'ispiši kod', 'prebaci ekran na TV') to code_on_tv; 'what can you do' to capabilities. Say numbers, dates, times and units in words, the way a native speaker of the language you are speaking reads them aloud (in English: 'November twenty-fifth', 'half past three', 'three point five millimetres', 'twelve hundred euros'); never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST (except a single plain fact such as a capital city, a name, a date or a duration, and a short explanation of what a term or thing is, such as 'objasni ukratko šta je RAM' or 'what is an API', which you answer in words only, with no tool, unless the user asks to see it): answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for text. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
+            f"ROUTING: Quick commands (open, volume, time, weather, media) you do yourself. Hard analysis, maths or engineering questions go to deep_think. Anything that needs several steps on the computer, finding a file or reading it, checking a project, working from what is on the screen, or a conclusion drawn from real data goes to operate. Any larger job, such as modelling a whole part in Inventor from a description or from shapes the user drew in the air, goes to operate too: it opens the software itself and does the work, so do not do such jobs step by step yourself. Never guess prices, scores, rates or other facts that change: look them up with a search or operate. When a comparison or a list of steps is clearer as a table or checklist, put it on the screen. Before any job that takes more than a few seconds, first say a short acknowledgement of a few words, such as 'On it.'; when one sentence holds several requests, use plan if there are three or more or any of them is a long job, otherwise do them one by one in the order given. A reminder or routine in one sentence goes to voice_routine; 'I am leaving' or 'I am back' to away_mode; work timers to pomodoro; spreadsheets and Word files to documents; work on the user's code projects to dev_assist; code the user dictates while watching the TV or VS Code ('napiši mi tu funkciju na TV-u', 'ispiši kod', 'prebaci ekran na TV') to code_on_tv; 'what can you do' to capabilities. Say numbers, dates, times and units in words, the way a native speaker of the language you are speaking reads them aloud (in English: 'November twenty-fifth', 'half past three', 'three point five millimetres', 'twelve hundred euros'); never digit by digit, except codes and phone numbers. REPORTS: the morning brief, summaries, analyses and earlier results are saved in known places; to read, show or list them use the reports tool and never search the disk or use operate for that. VISUAL FIRST (except a single plain fact such as a capital city, a name, a date or a duration, and a short explanation of what a term or thing is, such as 'objasni ukratko šta je RAM' or 'what is an API', which you answer in words only, with no tool, unless the user asks to see it): answer every question that a picture can carry with show_visual before or while you speak: a chart for numbers and comparisons, a plotted formula or animation for maths and physics, a real picture from the web (or Paint, or the browser, when the user names them) for how something looks. Data that keeps changing goes to live_plot. Then say only one short sentence. Give a long spoken or written answer only when the user explicitly asks for a detailed one. RESULTS: whatever the user asked for that has a result (a brief, a search, a list, an analysis, a file) goes on the screen by itself; never ask whether to show it, and do not read it aloud unless the user asks you to read it. TASKS: every new request is its own task. Do not carry instructions, data or the screen of an earlier task into it, and never return to, repeat or redo an earlier task unless the user asks for it again. A message that starts with [TASK RESULT ...] is a finished earlier task being delivered: pass it on once, then carry on with the current request. To cancel, list or show earlier tasks, use task_control.\n\n"
         )
 
         # Everything the model is told about *itself* is derived here, not
@@ -2858,14 +2932,27 @@ class JarvisLive:
                 blk = indata.tobytes()
                 self._barge_pre = (self._barge_pre + [blk])[-8:]
                 try:
-                    voice = (not self.ui.muted and self._echo.is_user_speech(
-                        indata, SEND_SAMPLE_RATE, _pcm_level(indata)))
+                    voice = (self._echo.is_user_speech(indata, SEND_SAMPLE_RATE, _pcm_level(indata))
+                             and not self.ui.muted)
                 except Exception:
                     voice = False
+                if self._hold.active:
+                    self._barge_run = 0
+                    if self._hold.feed(blk, voice) == USER:
+                        loop.call_soon_threadsafe(self._bargein)
+                    return
                 self._barge_run = self._barge_run + 1 if voice else 0
                 if self._barge_run >= max(2, self._echo.required_blocks):
-                    self._barge_run = 0
-                    loop.call_soon_threadsafe(self._bargein)
+                    if self._self_echo.allowed():
+                        self._barge_pre = self._barge_pre[-(self._barge_run + 1):]
+                        self._barge_run = 0
+                        self._hold.forget()
+                        loop.call_soon_threadsafe(self._bargein)
+                    elif self._hold.ready():
+                        self._hold.begin(self._barge_pre[-(self._barge_run + 1):],
+                                         max(self._out_latency, self._echo.lag) + _TAIL_MARGIN,
+                                         slow=self._self_echo.doubt)
+                        self._barge_run = 0
                 return
             self._barge_run = 0
 
@@ -2895,6 +2982,7 @@ class JarvisLive:
             
             if not self.ui.muted and not self._phone_active:
                 data = indata.tobytes()
+                self._floor.hear(_pcm_level(indata))
                 loop.call_soon_threadsafe(
                     self.out_queue.put_nowait,
                     {"data": data, "mime_type": "audio/pcm"}
@@ -3089,11 +3177,14 @@ class JarvisLive:
                                 except Exception:
                                     break
                             self._interrupted = False
+                            self._cuts += 1
+                            self._hold.drop()
                             self._visemes.reset()
                             self._play_cursor = 0.0
 
                         if sc.output_transcription and sc.output_transcription.text:
                             txt = _clean_transcript(sc.output_transcription.text)
+                            self._self_echo.said(txt or "")
                             # A turn that involves a tool call passes through
                             # several turn_completes, and the API re-sends the
                             # tail of the transcript across them. Comparing only
@@ -3111,7 +3202,7 @@ class JarvisLive:
 
                         if sc.input_transcription and sc.input_transcription.text:
                             txt = _clean_transcript(sc.input_transcription.text)
-                            if txt:
+                            if txt and not self._own_voice(sc.input_transcription.text):
                                 if not in_buf:
                                     _heard_from = time.monotonic()
                                     lifecycle.registry().user_turn(txt)
@@ -3307,6 +3398,9 @@ class JarvisLive:
                         timeout=0.1
                     )
                 except asyncio.TimeoutError:
+                    if self._hold.active:
+                        self._hold.overdue()
+                        continue
                     if (
                         self._turn_done_event
                         and self._turn_done_event.is_set()
@@ -3316,6 +3410,8 @@ class JarvisLive:
                         self._turn_done_event.clear()
                     continue
 
+                if not await self._my_turn():
+                    continue
                 self.set_speaking(True)
 
                 # Batch all immediately-available chunks into one write to reduce

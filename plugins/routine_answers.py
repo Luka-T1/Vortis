@@ -5,7 +5,7 @@ PLUGIN = {
         "the user, from the files Duet sent: 'šta je bilo u jutarnjem pregledu', 'koji hakatoni su "
         "aktuelni', 'kad mi je sledeći kolokvijum', 'ima li novih konkursa', 'šta ima u vestima', "
         "'šta je na agendi', 'koje rutine imam', 'ko ih radi'. Pass the user's question as it was "
-        "said. The answer names the source file and how old the data is: say both. When there is "
+        "said. Say the answer in one short sentence, with how old the data is, unless the user asked you to read it or asked for detail. When there is "
         "no data the answer says so and who should supply it: repeat that, never invent data. "
         "Duet owns the routines and their phone notifications; this tool only reads what Duet sent."),
     "parameters": {
@@ -25,7 +25,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     if not question:
         return "Ask the user which routine they mean: morning overview, hackathons, exam, contests, news, agenda or the list of routines."
     try:
-        found = duet_results.answer(question)
+        found = duet_results.on_screen(question) or duet_results.answer(question)
     except Exception as exc:
         return f"The routine files could not be read now ({type(exc).__name__}). Tell the user that, and that Duet owns the routines."
     if found is None:

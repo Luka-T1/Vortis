@@ -273,10 +273,18 @@ def on_screen(text: str) -> str:
     return detail if spoken in detail else f"{spoken}\n\n{detail}"
 
 
+def read_instruction(language: str, spoken: str) -> str:
+    return ("The morning brief is ready and is on the screen. The user asked to hear it: read it now, in "
+            f"{language or 'English'}, word for word and all the way to the end: " + spoken)
+
+
 def _say(player, instruction: str) -> None:
     say = getattr(player, "request_say", None) if player else None
     if callable(say):
         say(instruction)
+
+
+_READ = threading.Event()
 
 
 def _work(language: str, drafts: bool, day: date | None, player) -> None:
@@ -285,20 +293,26 @@ def _work(language: str, drafts: bool, day: date | None, player) -> None:
     if player:
         try:
             player.show_content("Morning brief", on_screen(text))
-        except Exception:
-            pass
-    _say(player, shown_instruction(lang))
+        except Exception as e:
+            _say(player, f"The morning brief is saved but could not be shown ({e}). Tell the user that in {lang}, "
+                         "in one short sentence.")
+            return
+    _say(player, read_instruction(lang, split(text)[0]) if _READ.is_set() else shown_instruction(lang))
     if day is None or day == date.today():
         mark_read()
 
 
-def start(language: str, drafts: bool, player, day: date | None = None):
+def start(language: str, drafts: bool, player, day: date | None = None, read: bool = False):
     from core import lifecycle
 
     lang = language or "English"
+    if read:
+        _READ.set()
     for job in lifecycle.registry().running():
         if job.title == "Morning brief":
             return job                       # already being prepared: one at a time
+    if not read:
+        _READ.clear()
     return lifecycle.spawn(
         "Morning brief", _work, lang, drafts, day, player=player, name="morning-brief",
         on_error=lambda e: f"The morning brief could not be prepared ({e}). Tell the user briefly in {lang}.")
@@ -314,7 +328,7 @@ def schedule(target: datetime, language: str, drafts: bool, player) -> str:
         eng = None
     if eng is not None:
         text = (f"Call morning_brief now with language '{language}', drafts {str(drafts).lower()} and "
-                f"when '{day.isoformat()}'. It appears on the screen by itself; do not read it aloud.")
+                f"when '{day.isoformat()}', and say nothing else. It shows itself on the screen; do not read it aloud.")
         eng.add(name=f"Morning brief {target:%Y-%m-%d %H:%M}", kind="prompt", text=text,
                 trigger={"type": "time", "rule": {"type": "once", "at_ts": target.timestamp()}})
         return "routine"

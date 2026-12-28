@@ -168,3 +168,15 @@ def test_task_control_cancel_and_show(env):
     reply = task_control.run({"action": "show", "task": "brief"}, player)
     assert "back on the screen" in reply
     assert player.shown == [("Morning brief", "agenda")]
+
+
+def test_brief_asked_to_be_read_is_read_when_ready(env, monkeypatch):
+    from plugins import morning_brief
+
+    _, _, voice = env
+    monkeypatch.setattr(morning_brief, "build", lambda lang, drafts: "Standup at nine.\n---\n## Schedule")
+    player = FakePlayer()
+    job = morning_brief.start("English", True, player, read=True)
+    assert wait_for(lambda: job.status == DELIVERED)
+    assert player.shown and "Standup at nine" in voice.said[0]
+    morning_brief._READ.clear()

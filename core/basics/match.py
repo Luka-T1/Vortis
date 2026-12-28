@@ -248,6 +248,8 @@ def _args(name: str, tokens: list[str], text: str) -> dict:
         return {"review": any(t.startswith(("review", "rivju", "pull", "pr")) and t != "proveri" for t in tokens)}
     if name in ("formula", "self_test"):
         return {"text": text}
+    if name == "morning":
+        return {"question": text}
     if name == "exam":
         return {"word": "ispit" if any(t.startswith("ispit") for t in tokens) else "kolokvijum"}
     return {}

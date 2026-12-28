@@ -132,7 +132,7 @@ def test_only_one_brief_is_prepared_at_a_time(monkeypatch):
 
 
 def test_a_brief_that_cannot_start_is_reported(roots, monkeypatch):
-    def broken(*a):
+    def broken(*a, **kwargs):
         raise RuntimeError("no worker")
 
     monkeypatch.setattr(morning_brief, "start", broken)

@@ -2,10 +2,11 @@ PLUGIN = {
     "name": "reports",
     "description": (
         "Read and show saved reports, summaries and briefs from their known places, and never "
-        "search the disk for them. Use it for 'read the morning brief', 'what was in my summary', "
-        "'show the last analysis', 'what did the operator find', 'list my reports'. action=read "
-        "puts the document on the screen as cards, tables and checklists and returns its text so "
-        "you can say the key points in a few sentences; action=show only draws it; action=list "
+        "search the disk for them. Use it for 'show the morning brief', 'read the morning brief', 'what was in my summary', "
+        "'show the last analysis', 'what did the operator find', 'list my reports'. action=show "
+        "puts the document on the screen as cards, tables and checklists, without speaking; "
+        "action=read also returns its text and is only for when the user asks you to read it or "
+        "asks what it says; action=list "
         "names what is available. query is a word from the title, 'latest', 'today' or "
         "'morning brief'; kind narrows to brief, result or report. Asking for today's or the "
         "latest brief prepares today's when it does not exist yet; an older document is never "
@@ -13,7 +14,7 @@ PLUGIN = {
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {"type": "STRING", "description": "read (default) | show | list"},
+            "action": {"type": "STRING", "description": "show (default) | read | list"},
             "query": {"type": "STRING", "description": "Title word, latest, today or morning brief"},
             "kind": {"type": "STRING", "description": "brief | result | report (optional)"},
             "language": {"type": "STRING", "description": "The language the user is speaking, for a new brief"},
@@ -32,24 +33,24 @@ def _draw(item: dict, text: str) -> None:
                      html=reports.render(item["title"], text), text=text[:4000], keep=True)
 
 
-def _prepare_brief(language: str, player) -> str:
+def _prepare_brief(language: str, player, read: bool = False) -> str:
     """Today's brief does not exist: start it. Says plainly when it cannot."""
     try:
         from plugins import morning_brief
 
-        job = morning_brief.start(language or "English", True, player)
+        job = morning_brief.start(language or "English", True, player, **({"read": True} if read else {}))
     except Exception as e:
         return (f"Today's morning brief could not be started: {e}. Tell the user plainly that it "
                 "failed and why. Do not show or read an older brief instead.")
     return (f"There was no morning brief for today yet, so it is being prepared now (task {job.id}). "
-            "It appears on the screen as soon as it is ready; if it fails you will be told why. Tell the "
+            f"It is shown on the screen{' and read' if read else ''} as soon as it is ready; if it fails you will be told why. Tell the "
             "user that in one short sentence. Do not show or read an older brief instead.")
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     from core import reports
 
-    action = str(parameters.get("action") or "read").lower()
+    action = str(parameters.get("action") or "show").lower()
     kind = str(parameters.get("kind") or "").lower()
     kind = kind if kind in reports.KINDS else ""
     query = str(parameters.get("query") or "")
@@ -65,7 +66,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         # Today's (or the current brief) was asked for and nothing is from
         # today. An older document is never put up in its place.
         if brief:
-            return _prepare_brief(str(parameters.get("language") or ""), player)
+            return _prepare_brief(str(parameters.get("language") or ""), player, action == "read")
         newest = item or next(iter(reports.catalog(kind)), None)
         older = (f" The newest saved one is '{newest['title']}' from {reports.day(newest)}; it was "
                  "NOT shown." if newest else "")

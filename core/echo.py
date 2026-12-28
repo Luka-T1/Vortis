@@ -58,7 +58,7 @@ import numpy as np
 # people saying the same word — we want the *timbre* that echo preserves.
 _BAND_EDGES = (200, 400, 700, 1100, 1700, 2600, 3800, 5200, 7000)
 
-_HISTORY_S = 1.5      # how far back an echo could plausibly have been played
+_HISTORY_S = 3.0      # how far back an echo could plausibly have been played
 _MIN_LEVEL = 0.06     # below this the mic is room noise; nothing to decide
 
 # The threshold is not a tuned constant. It is placed just above essentially ALL
@@ -91,6 +91,12 @@ _FLOOR_WINDOW = 60    # blocks kept to characterise the room's echo
 _FLOOR_Q = 35         # percentile taken as "typical echo here"
 _WARMUP = 16          # blocks (~1 s) of listening before judging anyone
 _RELEARN_RUN = 28     # a 'voice' lasting this long means the room changed
+
+_QUIET_SHARE = 3.0
+_LAG_KEEP = 400
+_LAG_STEP = 0.05
+_LAG_MIN = 4.0
+_LAG_SURE = 0.6
 
 
 def band_energies(pcm, sr: int) -> np.ndarray:
@@ -132,6 +138,12 @@ class EchoGuard:
         self._floor = 0.10        # typical echo residual here; learned
         self._run = 0             # consecutive blocks called speech
         self._head = 0.13         # near-worst echo residual here; learned
+        self.lag = 0.0
+        self._quiet = 0.0
+        self._loud = 0.0
+        self._silent = False
+        self._played: list[tuple[float, float, float]] = []
+        self._miked: list[tuple[float, float]] = []
 
     # ── diagnostics, for the log and for tests ──────────────────────────────
 
@@ -186,11 +198,44 @@ class EchoGuard:
         try:
             t = time.monotonic() if when is None else when
             self._hist.append((t, band_energies(pcm, sr), float(level)))
+            self._played.append((t, np.size(pcm) / sr, float(level)))
+            del self._played[:-_LAG_KEEP]
             cutoff = t - _HISTORY_S
             if len(self._hist) > 8:
                 self._hist = [h for h in self._hist if h[0] >= cutoff]
         except Exception:
             pass          # never let bookkeeping disturb playback
+
+    def measure_lag(self) -> float | None:
+        played, miked = list(self._played), list(self._miked)
+        self._played.clear()
+        self._miked.clear()
+        if not played or len(miked) < _LAG_MIN / _LAG_STEP:
+            return None
+        start = max(played[0][0], miked[0][0])
+        size = int((miked[-1][0] - start) / _LAG_STEP) + 1
+        if size < _LAG_MIN / _LAG_STEP:
+            return None
+        grid = start + np.arange(size) * _LAG_STEP
+        out = np.zeros(size)
+        at = 0.0
+        for t, dur, level in played:
+            at = max(at, t)
+            out[(grid >= at) & (grid < at + dur)] = level
+            at += dur
+        mic = np.interp(grid, [t for t, _ in miked], [v for _, v in miked])
+        best, lag = 0.0, 0.0
+        for k in range(int(_HISTORY_S / _LAG_STEP)):
+            a, b = out[:size - k], mic[k:]
+            if a.size < _LAG_MIN / _LAG_STEP or a.std() < 1e-3 or b.std() < 1e-3:
+                break
+            score = float(np.corrcoef(a, b)[0, 1])
+            if score > best:
+                best, lag = score, k * _LAG_STEP
+        if best < _LAG_SURE:
+            return None
+        self.lag = lag
+        return lag
 
     def _note_alpha(self, alpha: float) -> None:
         self._alphas.append(alpha)
@@ -207,6 +252,8 @@ class EchoGuard:
                        when: float | None = None) -> bool:
         """True if this microphone block is a different voice, not our echo."""
         try:
+            self._miked.append((time.monotonic() if when is None else when, float(level)))
+            del self._miked[:-_LAG_KEEP]
             if level < _MIN_LEVEL:
                 # We are playing and the microphone hears nothing back:
                 # this setup returns no echo at all (headphones, or a mic
@@ -214,8 +261,19 @@ class EchoGuard:
                 # empty and the first person to speak gets mistaken for
                 # the calibration sample.
                 if self._hist and max(h[2] for h in self._hist) > 0.15:
-                    self._note_alpha(0.0)
-                    self._residuals.append(0.0)
+                    self._quiet += np.size(pcm) / sr
+                    if self._quiet < max(_HISTORY_S, _QUIET_SHARE * self._loud):
+                        self._run = 0
+                        self._silent = False
+                        return False
+                    if not self._silent:
+                        self._residuals.clear()
+                        self._alphas.clear()
+                    blocks = 1 if self._silent else _WARMUP
+                    self._silent = True
+                    for _ in range(blocks):
+                        self._note_alpha(0.0)
+                    self._residuals.extend([0.0] * blocks)
                     if len(self._residuals) > _FLOOR_WINDOW:
                         del self._residuals[:-_FLOOR_WINDOW]
                     if len(self._residuals) >= _WARMUP:
@@ -223,6 +281,8 @@ class EchoGuard:
                         self._head = float(np.percentile(self._residuals, _HEAD_Q))
                 self._run = 0
                 return False
+            if self._hist:
+                self._loud += np.size(pcm) / sr
             if not self._hist:
                 # Nothing playing that we know of — anything audible is theirs.
                 return True
@@ -281,6 +341,8 @@ class EchoGuard:
                 if self._run > _RELEARN_RUN:
                     self._residuals.clear()
                     self._alphas.clear()
+                    self._quiet = self._loud = 0.0
+                    self._silent = False
                     self._run = 0
                     return False
                 return True
