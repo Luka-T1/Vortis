@@ -40,6 +40,7 @@ class InventorService:
         self._quiet_until = 0.0
         self.doc_steps = 0
         self._f1 = None
+        self._versions = None
         self.worker.on_idle(self._watch_f1)
 
     def quiet(self) -> bool:
@@ -103,6 +104,28 @@ class InventorService:
 
             self._f1 = F1Watch()
         return self._f1
+
+    def versions(self):
+        if self._versions is None:
+            from core.inventor.versions import Versions
+
+            self._versions = Versions(EXPORT_DIR / "Versions")
+        return self._versions
+
+    def _restore(self, app, p: dict) -> str:
+        """Go back to a version; the document is a new one afterwards, so nothing of the old may be reused."""
+        before = str(ops.part(app)[0].InternalName)
+        try:
+            text = self.versions().restore(app, p)
+        finally:
+            kernel.forget()
+            self.doc_steps = 0
+        self.f1().carry(before, str(app.ActiveDocument.InternalName))
+        self.last = ops.summary(app)
+        self.steps += 1
+        self._refresh_mesh(app)
+        self._advise(app)
+        return text
 
     def _watch_f1(self, app) -> None:
         """Check an F1 part again when it was changed by hand in Inventor."""
@@ -386,6 +409,14 @@ class InventorService:
             return "; ".join(f"{n} = {e}" for n, e in rows[:20]) or "The part has no parameters."
         if action == "save":
             return ops.save(app, p.get("path") or "").capitalize() + "."
+        if action == "version_save":
+            return self.versions().save(app, p)
+        if action == "versions":
+            return self.versions().list(app)
+        if action == "version_compare":
+            return self.versions().compare(app, p)
+        if action == "version_restore":
+            return self._restore(app, p)
         if action == "drawing":
             return self._drawing(app, p)
         if action == "export":

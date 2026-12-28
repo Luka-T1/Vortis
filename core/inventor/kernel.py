@@ -31,6 +31,11 @@ def for_app(app) -> "Kernel":
     return k
 
 
+def forget() -> None:
+    """Drop every kernel, for when a document was closed and opened again under the same id."""
+    _KERNELS.clear()
+
+
 def new_part(app, name: str = ""):
     from core.inventor import ops
 

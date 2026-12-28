@@ -97,6 +97,8 @@ By voice, without touching Inventor (Inventor 2023, COM through pywin32). Exampl
 
 The technical drawing (`core/inventor/drawing.py`) is an A3 PDF with three views and an isometric. It dimensions the overall size, holes, threads and the positions of straight edges; each value is checked against the model, and Vortis says what it could not dimension. Fillets, chamfers and pocket depths are not dimensioned. `python scripts/inventor_drawing.py` checks threads M4-M12 and the drawing in real Inventor.
 
+Versions (`core/inventor/versions.py`): "save a version called before the holes", "list the versions", "compare version 2 with the part now", "go back to version 2". Each version is a full `.ipt` copy in `Documents\Vortis\Inventor\Versions` with its size, volume, mass, material, features and parameters. Going back replaces the open part and its file, but first keeps the current state as a version. It refuses while an open assembly or drawing uses the part. `python scripts/inventor_versions.py` checks it in real Inventor.
+
 ## Specialists
 
 `specialists/*.md` holds one specialist each (mechanics and CAD, structures and FEA, aero, thermal, electrical, embedded, control and robotics, materials, neuro, software, maths, physics, business, tutor, markets). Add your own as a `.md` in `~/.vortis/specialists/` with the same header format; the same name replaces the built-in one. By voice: "ask the aero specialist ...", or just ask and Vortis picks one; "ask the panel ..." sends the question to two to four at once and merges the answers. Every number is computed in Python (`core/pycalc.py`), and the answer is shown on screen and spoken. Without a Claude account a local model answers, with a note saying so.

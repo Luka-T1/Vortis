@@ -23,7 +23,11 @@ PLUGIN = {
         "of a photo or sketch placed as a reference on the top plane, width mm); fillet, chamfer and shell propose their own size when none is given; undo; redo; view (iso|front|top|right|left|back|bottom|fit); look (where turn_left|turn_right|turn_up|turn_down|slide_left|slide_right|slide_up|slide_down|closer|farther: only the picture moves, 'okreni model levo', 'približi'); status; save (path); export "
         "(format stl|step|pdf); drawing (2D technical drawing of the part on A3 with views and dimensions, "
         "saved as PDF; use this for 'tehnički crtež' or 'crtež sa kotama', and read out what it says is not "
-        "dimensioned). Example 'rupa sa navojem M6 dubine 12' -> hole thread M6 depth 12. Example 'kutija 60 puta 40 visine 20' -> extrude shape rectangle width 60 "
+        "dimensioned); version_save (keep the part as it is now as a version, optional name), versions (list them), "
+        "version_compare (what changed from version to with_version, or to the part as it is now), version_restore "
+        "(put a version in place of the open part; only when the user clearly asks to go back to a version, "
+        "never for a plain undo; the current state is kept as a version first, so say its number). "
+        "Example 'rupa sa navojem M6 dubine 12' -> hole thread M6 depth 12. Example 'kutija 60 puta 40 visine 20' -> extrude shape rectangle width 60 "
         "depth 40 distance 20. Break a bigger request into several calls in order."
     ),
     "parameters": {
@@ -31,6 +35,7 @@ PLUGIN = {
         "properties": {
             "action": {"type": "STRING", "enum": [
                 "new_part", "f1_check", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
+                "version_save", "versions", "version_compare", "version_restore",
                 "parameter", "parameters", "suggest", "accept", "skip", "resize", "undo", "redo", "view", "status",
                 "save", "export", "mirror", "lighten", "material", "mass", "image", "from_image",
                 "drawing", "look"]},
@@ -72,6 +77,9 @@ PLUGIN = {
             "view": {"type": "STRING", "enum": ["iso", "front", "back", "top", "bottom", "right", "left", "fit"]},
             "format": {"type": "STRING", "enum": ["stl", "step", "pdf"]},
             "path": {"type": "STRING"},
+            "version": {"type": "STRING", "description": "version number, its name, or last"},
+            "with_version": {"type": "STRING", "description": "for version_compare: the second version; "
+                                                              "current when not said"},
             "part": {"type": "STRING", "description": "for f1_check; none stops the checks", "enum": [
                 "front_upright", "rear_upright", "front_brake_disc", "rear_brake_disc", "brake_caliper",
                 "front_suspension_fairing", "rear_suspension_fairing", "none"]},

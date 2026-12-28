@@ -80,6 +80,12 @@ class F1Watch:
         found, _ = self._run(app, doc, row)
         return f1_rules.describe(row["kind"], found) + " It will be checked again after every change."
 
+    def carry(self, old: str, new: str) -> None:
+        """The same part continues in a document with another id."""
+        if old != new and old in self.parts:
+            self.parts[new] = dict(self.parts[old])
+            self._save()
+
     def after_step(self, app) -> str:
         """Short result after a step Vortis made itself; empty for a part that is not an F1 part."""
         if not self.parts:

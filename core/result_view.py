@@ -19,6 +19,7 @@ TOOLS = {
     "shopping_list": ("Shopping list", ("list", "spent")),
     "health_log": ("Health", ("today",)),
     "reports": ("Reports", ("list",)),
+    "inventor": ("Inventor", ("versions", "version_compare")),
     "task_control": ("Tasks", ("list", "status")),
 }
 
