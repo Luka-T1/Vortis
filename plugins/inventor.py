@@ -20,7 +20,7 @@ PLUGIN = {
         "its sizes and models it: block, channel, counterbored holes, engraved text; path of the picture "
         "or the newest one, and length/width/height in mm when the user gives a real measurement, which "
         "rescales the rest; say the estimated sizes back and ask for one real measurement); image (path "
-        "of a photo or sketch placed as a reference on the top plane, width mm); fillet, chamfer and shell propose their own size when none is given; undo; redo; view (iso|front|top|right|left|back|bottom|fit); status; save (path); export "
+        "of a photo or sketch placed as a reference on the top plane, width mm); fillet, chamfer and shell propose their own size when none is given; undo; redo; view (iso|front|top|right|left|back|bottom|fit); look (where turn_left|turn_right|turn_up|turn_down|slide_left|slide_right|slide_up|slide_down|closer|farther: only the picture moves, 'okreni model levo', 'približi'); status; save (path); export "
         "(format stl|step|pdf); drawing (2D technical drawing of the part on A3 with views and dimensions, "
         "saved as PDF; use this for 'tehnički crtež' or 'crtež sa kotama', and read out what it says is not "
         "dimensioned). Example 'rupa sa navojem M6 dubine 12' -> hole thread M6 depth 12. Example 'kutija 60 puta 40 visine 20' -> extrude shape rectangle width 60 "
@@ -33,7 +33,10 @@ PLUGIN = {
                 "new_part", "f1_check", "extrude", "hole", "revolve", "fillet", "chamfer", "shell", "pattern",
                 "parameter", "parameters", "suggest", "accept", "skip", "resize", "undo", "redo", "view", "status",
                 "save", "export", "mirror", "lighten", "material", "mass", "image", "from_image",
-                "drawing"]},
+                "drawing", "look"]},
+            "where": {"type": "STRING", "description": "for look", "enum": [
+                "turn_left", "turn_right", "turn_up", "turn_down", "slide_left", "slide_right", "slide_up", "slide_down",
+                "closer", "farther"]},
             "material": {"type": "STRING", "enum": ["al7075", "ti64", "cfrp", "steel4340"]},
             "id": {"type": "STRING", "description": "suggestion id or its number"},
             "shape": {"type": "STRING", "enum": ["rectangle", "circle", "polygon", "slot"]},
@@ -103,4 +106,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             copilot().speaker = speak
     except Exception:
         pass
+    if action == "look":
+        return service().look(params.get("where"))
     return service().run(action, params)

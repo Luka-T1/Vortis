@@ -11,6 +11,13 @@ PLUGIN = {
         "'show plugins' (panel: logger, devices, models, tasks, hands or plugins; errors and events mean "
         "logger; the plugins panel lists each plugin with what it does and whether it is on, and hides "
         "by itself after about 20 seconds). 'hide plugins' is action close with panel plugins. "
+        "MOVING AND SIZING what is on the Vortis screen (a document or the 3D part): move with where "
+        "left|right|center|up|down ('pomeri to levo', 'move it to the right'), bigger, smaller, normal ('uvećaj to', "
+        "'make it bigger', 'vrati na normalno'), scroll with where up|down|top|bottom ('skroluj dole', 'scroll down', "
+        "'na početak'), turn with where left|right|up|down for the 3D part ('okreni deo levo'). Leave panel empty for "
+        "the one on top. For the modelling desk use the clay tool instead. "
+        "'Show it again', 'vrati to na ekran' is action again; 'show the 3D part', 'pokaži hologram' is action part. "
+        "fullscreen and window switch the Vortis window itself ('Jarvis, ceo ekran', 'vrati prozor'). "
         "To close one by name give panel ('logger', 'brief', 'video', '3d part'); panel all closes everything "
         "('close everything', 'zatvori sve'). Use holo_on for 'holo mode', "
         "'holo desk', 'turn on holo' and holo_off for 'leave holo mode'. The dock is the row of "
@@ -18,13 +25,17 @@ PLUGIN = {
         "to the dock' (give label plus url for a website or app for an allowed app or panel for a panel), "
         "dock_remove to take one off, dock_open for 'open Google' when Google is on the dock, "
         "dock_list to say what is on it, dock_reset to restore the defaults. "
-        "Hands never open or close anything: only these voice commands do."
+        "Hands never open or close anything: only these voice commands do; hands move, size, turn and scroll."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING", "enum": ["show", "close", "holo_on", "holo_off", "dock_add",
-                                                  "dock_remove", "dock_open", "dock_list", "dock_reset"]},
+                                                  "dock_remove", "dock_open", "dock_list", "dock_reset", "move",
+                                                  "bigger", "smaller", "normal", "scroll", "turn", "again", "part",
+                                                  "fullscreen", "window"]},
+            "where": {"type": "STRING", "enum": ["left", "right", "center", "up", "down", "top", "bottom"],
+                      "description": "For move, scroll and turn"},
             "panel": {"type": "STRING", "description": "logger, devices, models, tasks, hands or plugins; for "
                                                         "close also a name, all, or empty for the one on top"},
             "label": {"type": "STRING", "description": "Name on the dock circle, e.g. GOOGLE"},
@@ -65,6 +76,18 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         out = hud_views.show(panel or label)
     elif action == "close":
         out = hud_views.close_said(panel or label, player)
+    elif action in ("move", "bigger", "smaller", "normal", "scroll", "turn"):
+        return hud_views.arrange(action, str(parameters.get("where") or ""), panel)
+    elif action == "again":
+        out = hud_views.show_again()
+    elif action == "part":
+        out = hud_views.show_part()
+    elif action in ("fullscreen", "window"):
+        act = getattr(player, "gesture_action", None) if player is not None else None
+        if not act:
+            return "The Vortis window is not available."
+        act("window_big" if action == "fullscreen" else "window_small")
+        return "Done. Say one or two words at most."
     elif action in ("holo_on", "holo_off"):
         out = hud_views.holo_desk(action == "holo_on")
     elif action == "dock_add":

@@ -214,7 +214,7 @@ function apply(s){if(!s)return;const ms=wakeFor(s);if(ms>0)kick(ms);for(const k 
  if(s.ui_look)window.VORTIS.look(s.ui_look);
  if(S.toast&&S.toast.id!==lastToast){lastToast=S.toast.id;toast(S.toast.text);}
  showDoc(S.doc);
- if(S.scroll&&S.scroll.id!==lastScroll){lastScroll=S.scroll.id;docBody.scrollBy({top:S.scroll.dy*docBody.clientHeight*.8,behavior:'smooth'});}
+ if(S.scroll&&S.scroll.id!==lastScroll){lastScroll=S.scroll.id;docBody.scrollBy({top:S.scroll.dy*docBody.clientHeight*.8,behavior:S.scroll.hand?'auto':'smooth'});}
  const p=S.pointer;if(p&&p.on){P.src='hand';P.inside=true;const x=p.x*W,y=p.y*H;P.vx=x-P.x;P.vy=y-P.y;P.x=x;P.y=y;if(p.down&&!P.down){P.down=true;R.down();}else if(!p.down&&P.down){P.down=false;if(p.end==='cancel'||p.cancel)R.cancel();else R.up();}}
  else if(P.src==='hand'){P.src='mouse';P.inside=false;if(P.down){P.down=false;R.cancel();}}}
 function camSet(on){if(on===CAM.on)return;CAM.on=on;if(!on){CAM.img=null;R.camNew=true;}}
@@ -981,6 +981,41 @@ apply=function(s){
 };
 window.VORTIS.clay={C,screen:(x,y,z)=>{const r=cv.getBoundingClientRect(),s=stg.getBoundingClientRect(),p=screen(new T.Vector3(x,y,z));return [(p.x+r.left-s.left-view.ox)/view.c/W,(p.y+r.top-s.top)/view.c/H0];}};
 const H0=900;
+})();
+(function(){
+// The document and the 3D part, moved, sized, turned and scrolled by voice (hud_move)
+// and sized by two pinched hands (two_hands). The modelling desk has its own.
+const holoEl=$('holo'),HL=window.VORTIS.holo.HL,HOME={w:940,h:760,top:70};
+let n=null,k=1,docId='',grip=null;
+function shown(){const d=!!(S.doc&&docEl.classList.contains('on'));return {doc:d,holo:!!HL.vis};}
+function sizeDoc(want){k=clamp(want,.6,1.8);const w=Math.min(HOME.w*k,W-40),h=Math.min(HOME.h*k,H-90);
+ const cx=docEl.offsetLeft+docEl.offsetWidth/2,cy=docEl.offsetTop+docEl.offsetHeight/2;
+ docEl.style.width=w+'px';docEl.style.height=h+'px';docBody.style.zoom=k===1?'':k;
+ put(docEl,cx-w/2,cy-h/2,w,h);}
+function put(el,x,y,w=el.offsetWidth,h=el.offsetHeight){el.style.left=clamp(x,20,Math.max(20,W-w-20))+'px';el.style.top=clamp(y,56,Math.max(56,H-h-20))+'px';}
+function near(f){HL.idle=false;HL.dist=Math.max(HL.r*1.2,Math.min(HL.r*8,f));}
+function move(m){const el=m.on==='doc'?docEl:holoEl,w=el.offsetWidth,h=el.offsetHeight;
+ if(m.op==='move'){const x=m.where==='left'?20:m.where==='right'?W-w-20:m.where==='center'?(W-w)/2:el.offsetLeft;
+  const y=m.where==='up'?el.offsetTop-160:m.where==='down'?el.offsetTop+160:m.where==='center'?(H-h)/2:el.offsetTop;put(el,x,y,w,h);}
+ else if(m.op==='scroll'){const v=docBody.clientHeight*.8;docBody.scrollTo({top:m.where==='top'?0:m.where==='bottom'?docBody.scrollHeight:docBody.scrollTop+(m.where==='up'?-v:v),behavior:'smooth'});}
+ else if(m.op==='turn'){HL.idle=false;const a=Math.PI/4;if(m.where==='left')HL.ry-=a;else if(m.where==='right')HL.ry+=a;else HL.rx=clamp(HL.rx+(m.where==='up'?-a:a),-1.5,1.5);}
+ else if(m.on==='doc')sizeDoc(m.op==='normal'?1:k*(m.op==='bigger'?1.25:.8));
+ else near(m.op==='normal'?HL.r*4.4:HL.dist*(m.op==='bigger'?.75:1.33));}
+function pair(v){
+ if(!v){grip=null;return;}
+ const x0=v[0]*W,y0=v[1]*H,x1=v[2]*W,y1=v[3]*H,len=Math.max(40,Math.hypot(x1-x0,y1-y0));
+ if(!grip){const s=shown(),mx=(x0+x1)/2,my=(y0+y1)/2;
+  const over=e=>mx>=e.offsetLeft&&mx<=e.offsetLeft+e.offsetWidth&&my>=e.offsetTop&&my<=e.offsetTop+e.offsetHeight;
+  if(s.doc&&docBody.querySelector('iframe'))return;
+  const on=s.doc&&s.holo?(over(docEl)?'doc':'holo'):s.doc?'doc':s.holo?'holo':'';
+  if(!on)return;grip={on,len,k,dist:HL.dist};return;}
+ const f=len/grip.len;if(grip.on==='doc')sizeDoc(grip.k*f);else near(grip.dist/f);}
+const prev=apply;
+apply=function(s){prev(s);if(!s)return;
+ const id=S.doc?String(S.doc.id):'';if(id!==docId){if(id&&!(S.doc&&S.doc.keep)&&k!==1)sizeDoc(1);docId=id;}
+ if('hud_move' in s||n===null){const m=s.hud_move,key=m?m.id+':'+m.n:'';if(n!==null&&m&&key!==n){const u=shown();if(u[m.on])move(m);}n=key;}
+ if('two_hands' in s){const c=window.VORTIS.clay;pair(c&&c.C.on?null:s.two_hands);}};
+window.VORTIS.arrange={size:()=>k};
 })();
 (function(){
 const box=document.getElementById('approve');let sig='';

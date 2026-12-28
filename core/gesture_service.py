@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from core import webcam
-from core.gesture_modes import Router, router
+from core.gesture_modes import Router, both_pinched, router
 from core.gestures import Frame, Interpreter, load_bindings
 from core.hand_order import HandOrder, HandWatch
 
@@ -251,10 +251,15 @@ class GestureService:
             return
         points, label, score, side = hands[0]
         second = hands[1][0] if len(hands) > 1 else None
+        if both_pinched(hands, self.router.aspect):
+            interpreter.push(Frame(ts, "None", 0.0, []))     # they hold a body, a page or a part, not the window
+            return
         event = interpreter.push(Frame(ts, label, score, points, side, second))
         if not event or event.gesture == "pinch":
             return
         action = self.router.binding(event.gesture, self.bindings.get(event.gesture, "none"))
+        if action == "toggle_pointer" and self.router.scrolling():
+            return
         if action == "toggle_pointer":
             self.router.air_mouse = not self.router.air_mouse
         if action.startswith("desk_"):
