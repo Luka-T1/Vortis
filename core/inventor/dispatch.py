@@ -117,13 +117,14 @@ def wrap(ob, name=None, declared=None):
 
 
 def enum_value(ob, enum: str, member: str) -> int:
-    """A constant read from the type library itself, for values the API help does not print."""
+    """A constant read from the type library itself, for values the API help does not print.
+    An empty enum name looks in all of them."""
     ob = getattr(ob, "_oleobj_", ob)
     _describe(ob)
     libs = [lib for lib in _LIBS.values() if lib is not None] or [ob.GetTypeInfo().GetContainingTypeLib()[0]]
     for lib in libs:
         for i in range(lib.GetTypeInfoCount()):
-            if lib.GetTypeInfoType(i) != pythoncom.TKIND_ENUM or lib.GetDocumentation(i)[0] != enum:
+            if lib.GetTypeInfoType(i) != pythoncom.TKIND_ENUM or (enum and lib.GetDocumentation(i)[0] != enum):
                 continue
             ti = lib.GetTypeInfo(i)
             for j in range(ti.GetTypeAttr()[7]):

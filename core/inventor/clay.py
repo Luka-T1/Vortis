@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from core.clay import axes_of
+from core.clay import FREE, axes_of
 from core.inventor import geom, kernel, measure
 from core.inventor.ops import ModelError
 
@@ -17,9 +17,17 @@ VOLUME_TOL = 1e-3       # share of the body's volume; Inventor integrates curved
 
 
 def volume_of(p: dict) -> float:
+    if p["kind"] == FREE:
+        from core import clay, clay_net
+
+        return clay_net.volume(p["base"], clay.skin(p))
     a, b, c = p["size"]
     return {"box": a * b * c, "cylinder": math.pi * a * a / 4 * c, "cone": math.pi * a * a / 12 * c,
             "sphere": math.pi * a ** 3 / 6}[p["kind"]]
+
+
+def _tolerance(p: dict) -> float:
+    return 5e-3 if p["kind"] == FREE else VOLUME_TOL
 
 
 def _at(c, *moves) -> list:
@@ -96,14 +104,19 @@ def _total(k) -> float:
 def _make(k, p: dict) -> bool:
     """One body as a separate solid. False when Inventor did not take its sketch dimensions."""
     before, dimensioned = _total(k), True
-    for step in plan(p):
+    if p["kind"] == FREE:
+        from core.inventor import clay_live
+
+        clay_live.add_base(k.app, k.cd, clay_live.transient(k.app, p)).Name = p["name"].replace(" ", "_")
+        dimensioned = False
+    for step in [] if p["kind"] == FREE else plan(p):
         res = k.run(step["action"], step["params"])
         if not res["ok"]:
             if not step.get("optional"):
                 raise ModelError(f"{p['name']} could not be built: {res['message']}")
             dimensioned = False
     want, got = volume_of(p), _total(k) - before
-    if abs(got - want) > max(0.01, VOLUME_TOL * want):
+    if abs(got - want) > max(0.01, _tolerance(p) * want):
         raise ModelError(f"{p['name']} came out with {got:.6g} mm3 instead of {want:.6g}")
     return dimensioned
 
@@ -121,10 +134,10 @@ def _join(k) -> int:
     return len(measure.solids(k.cd))
 
 
-def _index(k, volume: float, last: int) -> int:
+def _index(k, volume: float, last: int, tol: float = VOLUME_TOL) -> int:
     """Which solid the cutter just became: normally the last one, checked by its volume."""
     sizes = [measure.body_volume(b) for b in measure.solids(k.cd)]
-    near = [i for i, v in enumerate(sizes, 1) if abs(v - volume) <= max(0.01, VOLUME_TOL * volume)]
+    near = [i for i, v in enumerate(sizes, 1) if abs(v - volume) <= max(0.01, tol * volume)]
     if not near:
         raise ModelError("the cutting body could not be found again")
     return last if last in near else near[-1]
@@ -133,7 +146,7 @@ def _index(k, volume: float, last: int) -> int:
 def _cut(k, p: dict) -> bool:
     """Take the last made body away from every other solid. False when it touched none of them."""
     n = len(measure.solids(k.cd))
-    tool = _index(k, volume_of(p), n)
+    tool = _index(k, volume_of(p), n, _tolerance(p))
     targets = [i for i in range(1, n + 1) if i != tool]
     before = _total(k) - volume_of(p)
     for left, base in reversed(list(enumerate(reversed(targets)))):
@@ -149,11 +162,11 @@ def build(k, parts: list) -> dict:
     cuts = [p for p in parts if p["role"] == "cut"]
     if not solids:
         raise ModelError("there is no solid body to build")
-    bare = [p["name"] for p in solids if not _make(k, p)]
+    bare = [p["name"] for p in solids if not _make(k, p) and p["kind"] != FREE]
     pieces = _join(k)
     missed = []
     for p in cuts:
-        if not _make(k, p):
+        if not _make(k, p) and p["kind"] != FREE:
             bare.append(p["name"])
         if not _cut(k, p):
             missed.append(p["name"])
