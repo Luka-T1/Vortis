@@ -93,6 +93,10 @@ def close(name: str = "") -> str:
     if holo.get("open"):
         STATE.update(holo=dict(holo, open=False, auto=False))
         closed = True
+    from core import clay
+
+    if clay.is_open() and clay.desk().hide():
+        closed = True
     if not closed and STATE.get("holo_desk"):
         holo_desk(False)
         return "Holo desk closed."
@@ -114,6 +118,7 @@ _KINDS = {
     "doc": ("doc", "document", "brief", "report", "result", "page", "text", "summary", "image", "picture", "chart",
             "graph", "plot", "news", "dokument", "brifing", "izveštaj", "izvestaj", "slika", "grafik", "vesti"),
     "holo": ("holo", "part", "3d", "hologram", "inventor", "deo"),
+    "clay": ("clay", "desk", "model", "modelling", "modeling", "display", "3d", "sto"),
     "card": ("card", "kartica"),
     "overlay": ("video", "quiz", "camera", "clip", "kviz", "kamera", "snimak", "key", "settings", "memory", "remote"),
 }
@@ -200,6 +205,12 @@ def _close_surface(key: str) -> str:
     if key == "holo":
         STATE.update(holo=dict(STATE.get("holo") or {}, open=False, auto=False))
         return "The 3D part"
+    if key == "clay":
+        from core import clay
+
+        clay.desk().hide()
+        STATE.update(clay=dict(STATE.get("clay") or {}, open=False))
+        return "The modelling desk"
     views = open_views()
     STATE.update(views=views[:-1])
     return views[-1].capitalize() if views else ""
@@ -247,11 +258,13 @@ def close_said(name: str = "", player=None) -> str:
     up = STATE.newest_first()
     if "doc" in up and words and (words & set(_KINDS["doc"]) or said in title or title in said):
         out = _close_surface("doc")
+    elif "clay" in up and words & set(_KINDS["clay"]):
+        out = _close_surface("clay")
     elif "holo" in up and words & set(_KINDS["holo"]):
         out = _close_surface("holo")
     elif "card" in up and words & set(_KINDS["card"]):
         out = _close_surface("card")
-    elif view or (words & {w for kind in ("doc", "holo", "card") for w in _KINDS[kind]}):
+    elif view or (words & {w for kind in ("doc", "holo", "clay", "card") for w in _KINDS[kind]}):
         return f"{name} is not open."
     elif words & set(_KINDS["overlay"]):
         gone = _overlays(player, False, False) or _overlays(player, False, True)

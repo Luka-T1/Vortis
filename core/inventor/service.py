@@ -307,6 +307,22 @@ class InventorService:
             return (f"Modelled from the picture: {photo.describe(spec)}. Sizes are estimated "
                     f"({spec.get('confidence', 'low')} confidence, scale from {spec.get('scale_from') or 'proportions'}); "
                     f"give one real measurement to rescale. Check: {ops.describe(info)}.")
+        if action == "from_clay":
+            from core.inventor import clay
+
+            with ops.frozen(app):
+                done = clay.from_desk(app, p["parts"], str(p.get("name") or ""))
+            self.doc_steps = 0
+            info = ops.summary(app)
+            self.last = info
+            self.steps += 1
+            self._refresh_mesh(app)
+            self._advise(app)
+            try:
+                ops.set_view(app, "iso")
+            except Exception:
+                pass  # the part is built; only the camera did not move
+            return f"Built in Inventor: {clay.report(done)}. Check: {ops.describe(info)}."
         if action == "holo":
             if not self._refresh_mesh(app):
                 raise ops.ModelError("open a part with a body first")
@@ -369,7 +385,7 @@ class InventorService:
                 params["spec"] = self._read_photo(params)
             except ops.ModelError as e:
                 return f"Not done: {e}."
-        launch = action in ("new_part", "air_draw", "from_image")
+        launch = action in ("new_part", "air_draw", "from_image", "from_clay")
         self._active += 1
         try:
             text = self.worker.call(lambda app: self._step(app, action, params), launch=launch, timeout=RUN_TIMEOUT)

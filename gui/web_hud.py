@@ -542,6 +542,10 @@ def show_doc(title: str, *, tag: str = "", text: str = "", html: str = "", image
     if image:
         doc["image"], doc["file"] = image, file
     _LAST["doc"] = doc
+    from core import clay
+
+    if clay.is_open():
+        clay.desk().hide()  # one thing at a time; the bodies stay on the desk
     STATE.update(doc=doc)
 
 
@@ -785,6 +789,22 @@ def _resize(axis, value) -> None:
     STATE.toast(service().run("resize", {"axis": axis, "value": value}).upper()[:60])
 
 
+def _clay(payload: dict) -> None:
+    from core import clay
+
+    try:
+        clay.desk().touch(payload)
+    except (clay.ClayError, TypeError) as e:
+        STATE.toast(str(e).upper()[:60])
+        clay.desk().publish()
+
+
+def _clay_open() -> None:
+    from core import clay
+
+    clay.open_desk()
+
+
 DROP_HANDLERS: dict = {}
 
 
@@ -886,6 +906,9 @@ def on_action(win, payload: dict) -> None:
         return
     if kind == "holo_resize":
         _bg(_resize, payload.get("axis"), payload.get("value"))
+        return
+    if kind == "clay":
+        _clay(payload)
         return
     if kind == "holo_close":
         STATE.update(holo=dict(STATE.get("holo") or {}, open=False, auto=False))
@@ -1012,6 +1035,8 @@ def run_builtin(win, name: str) -> str:
         _bg(_inventor)
     elif name == "holo":
         _bg(_holo)
+    elif name == "clay":
+        _bg(_clay_open)
     elif name == "tv":
         _bg(_tv)
     elif name == "phone":

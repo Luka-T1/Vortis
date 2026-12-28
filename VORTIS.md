@@ -54,6 +54,26 @@ If fingers are read badly, close Vortis and run `python scripts/gesture_check.py
 
 Gestures can be changed in `~/.vortis/gestures.json`, per mode under the `"modes"` key, for example `{"modes": {"inventor": {"swipe_up": "inventor_top"}}}`.
 
+## Modelling desk
+
+"Give me the display" or "modelujemo deo" opens a 3D desk on the Jarvis screen (`core/clay.py`, `plugins/clay.py`). "Make a cube" puts a body on it: box, cylinder, cone or sphere. Bodies marked CUT (red) are taken away from the others.
+
+| Hand | What it does |
+|---|---|
+| pinch a body and move | CLAY pulls the skin out or pushes it in under the fingers (the dashed ring is its reach: S, M, L), SMOOTH evens it out, PULL stretches the face under the hand, MOVE slides it over the floor, LIFT raises it, TURN turns it in steps of 15 degrees |
+| two pinched hands | apart sideways stretches the selected body across, up and down makes it taller, on a slant scales all of it. With CLAY and both hands on the body, each hand pulls its own spot |
+| two pinched hands beside the bodies | apart zooms in, together zooms out, moving both moves the view |
+| pinch beside the bodies and move | turns the view |
+| pinch a button | adds, copies, deletes, undoes, sends to Inventor |
+
+Sizes snap to 1 mm ("snap 5" for 5 mm) and can be said exactly ("height 25"). The desk is kept in `~/.vortis/clay.json`. "Show me this in Inventor" builds a new part (`core/inventor/clay.py`): each body is a sketch and a feature, touching solids are joined, cuts are taken away, and the volume of every body is checked against the desk. The desk itself stays as it was.
+
+"Pravimo nosač motora, kreni od kocke" (action `blueprint`, `core/clay_plan.py`) shows the starting shape at once and then a starting model laid out by Gemini; if the user has already changed the shape, the model is dropped. By voice the skin can also be smoothed, rounded, tapered, twisted, bent, bulged or pushed on a side, and MIRROR changes both sides alike.
+
+A sculpted body keeps its points in square patches (`core/clay_net.py`), and one cubic spline surface runs through each patch, so it reaches Inventor as a closed solid with 6 or 14 smooth faces.
+
+LIVE (`core/inventor/clay_live.py`) lets Inventor follow: triangles while the hand holds the clay, a real solid a quarter of a second after it lets go. It starts by itself when Inventor is already running, otherwise on "nek se menja i u Inventoru". Closing the desk pauses it and opening it goes on in the same part. Check on the PC: `python scripts/inventor_clay.py`.
+
 ## Revolver
 
 Holding a finger (or a click) opens a cylinder with chambers around the finger. Moving the finger onto a chamber pops out its bullets, releasing on a bullet fires it, and releasing in the centre cancels. The content depends on the foreground app (`core/revolver.py`). Bullets only navigate and adjust the app; none of them launches, opens or closes an application, which is voice-only, and `revolver.check()` verifies this.

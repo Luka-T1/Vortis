@@ -16,11 +16,11 @@ _PREFIX_SYS = ("SYS:", "ERR:")
 
 
 # Everything on the page that voice can close.
-SURFACES = ("doc", "card", "holo", "views")
+SURFACES = ("doc", "card", "holo", "clay", "views")
 
 
 def _is_up(key: str, value) -> bool:
-    return bool((value or {}).get("open")) if key == "holo" else bool(value)
+    return bool((value or {}).get("open")) if key in ("holo", "clay") else bool(value)
 
 
 def _came_up(key: str, old, new) -> bool:

@@ -340,6 +340,7 @@ class Router:
     shape: Optional[Callable[[dict], None]] = None
     model: Optional[Callable[[str, float, float], None]] = None
     model_open: Optional[Callable[[], bool]] = None
+    both: Optional[Callable[..., None]] = None      # core.clay_hands: two pinched hands on the modelling desk
     mouse: Optional[Mouse] = None
     mode: str = "hud"
     aspect: float = 1.0          # picture width / height, set by the gesture service
@@ -415,6 +416,8 @@ class Router:
         now = time.monotonic() if now is None else now
         with self._lock:
             self._follow_foreground(now)
+            if self.both:
+                self.both(hands if self.mode == "hud" else [], now)
             if not hands:
                 out = self._pm.lost(now)
                 if out.event == "hold":
@@ -497,6 +500,8 @@ class Router:
     def lost(self) -> None:
         """The camera stopped or stalled: let go of everything the hand held."""
         with self._lock:
+            if self.both:
+                self.both.release()
             self._lost(self._pm.lost(time.monotonic(), hard=True))
 
     def _lost(self, out) -> None:
