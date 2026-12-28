@@ -1028,7 +1028,9 @@ class MainWindow(QMainWindow):
                 new[idx] = want
                 split.setSizes(new)
         elif action == "send_to_tv":
-            self._log.append_log("SYS: the TV is not connected yet.")
+            from gui.web_hud import _bg, _tv
+
+            _bg(_tv)
         elif action in ("pointer_on", "pointer_off"):
             self._dock.dwell_enabled = action == "pointer_on"
         elif action == "recenter":

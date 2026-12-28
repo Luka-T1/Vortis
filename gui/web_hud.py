@@ -416,10 +416,11 @@ class Feeder:
         from core.hud_mirror import _MIRROR
 
         host = tv.target()
+        on_tv = _MIRROR.viewing(host.split(":")[0]) if _MIRROR and host else 0
         hands = STATE.get("hands") or {}
         rows = devices.rows(
             tv_host=host, tv_online=self._tv.poll(host),
-            viewers=_MIRROR.viewers if _MIRROR else 0,
+            viewers=(_MIRROR.viewers if _MIRROR else 0) - on_tv, tv_viewing=bool(on_tv),
             phone_token=bool(phone_link.read_config().get("TELEGRAM_BOT_TOKEN")),
             phone_running=any(t.name == "phone-link" and t.is_alive() for t in threading.enumerate()),
             muted=bool(getattr(self.win, "_muted", False)),
@@ -726,7 +727,13 @@ def _bg(fn, *args) -> None:
 def _tv() -> None:
     from core import tv
 
-    STATE.toast(tv.show_hud().upper()[:60])
+    STATE.toast("TV · OPENING")
+    said = tv.show_hud()
+    print(f"[TV] {said}")
+    if said == tv.ON_TV:
+        STATE.toast(said.upper())
+    else:
+        show_doc("TV", text=said)       # what to do does not fit in a toast
 
 
 def _inventor() -> None:
@@ -763,9 +770,7 @@ def _copilot(op: str, key) -> None:
 
 def _send(target: str) -> None:
     if target == "tv":
-        from core import tv
-
-        STATE.toast(tv.show_hud().upper()[:60])
+        _tv()
         return
     if target in ("stl", "step"):
         from core.inventor.service import service

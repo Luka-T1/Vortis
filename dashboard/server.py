@@ -143,7 +143,63 @@ def _decrypt(aes_key: bytes, enc_b64: str) -> str:
     return AESGCM(aes_key).decrypt(nonce, payload, None).decode("utf-8")
 
 
-_BLOCK_CACHE = None
+_FW_KEY = (r"SYSTEM\CurrentControlSet\Services\SharedAccess"
+           r"\Parameters\FirewallPolicy\FirewallRules")
+
+
+def _parse_firewall_rule(text: str) -> dict:
+    """'v2.31|Action=Block|Active=TRUE|Dir=In|App=C:\\x.exe|Name=x|' as a dict."""
+    return {k.lower(): v for k, _, v in (part.partition("=") for part in text.split("|")) if v}
+
+
+def _inbound_rules() -> list:
+    """Every active inbound Windows firewall rule, straight from the registry.
+
+    `netsh ... name=all verbose` gives the same list, but it takes more than
+    20 seconds on some machines and its labels are translated on a Windows
+    that is not in English. The registry is instant and needs no rights."""
+    import winreg
+
+    out = []
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _FW_KEY) as key:
+        for i in range(winreg.QueryInfoKey(key)[1]):
+            rule = _parse_firewall_rule(str(winreg.EnumValue(key, i)[1]))
+            if rule.get("dir", "").lower() == "in" and rule.get("active", "").lower() == "true":
+                out.append(rule)
+    return out
+
+
+def _interpreters() -> list:
+    """Every python.exe / pythonw.exe this app can be listening as.
+
+    In a virtual environment on Windows sys.executable only starts the base
+    interpreter, and that one holds the port, so the firewall sees the base."""
+    import os
+    import sys
+
+    out = []
+    for exe in (sys.executable, getattr(sys, "_base_executable", "") or ""):
+        if not exe:
+            continue
+        folder = os.path.dirname(exe)
+        for path in (exe, os.path.join(folder, "python.exe"), os.path.join(folder, "pythonw.exe")):
+            if os.path.exists(path) and path.lower() not in (p.lower() for p in out):
+                out.append(path)
+    return out
+
+
+def _blocks_in(rules: list, programs: list) -> list:
+    import os
+
+    wanted = {p.lower() for p in programs}
+    found: list = []
+    for rule in rules:
+        app = os.path.expandvars(rule.get("app", "")).lower()
+        if rule.get("action", "").lower() == "block" and app in wanted:
+            pair = (rule.get("name", ""), app)
+            if pair not in found:
+                found.append(pair)
+    return found
 
 
 def blocking_firewall_rules() -> list:
@@ -160,52 +216,14 @@ def blocking_firewall_rules() -> list:
     import sys
     if sys.platform != "win32":
         return []
-
-    # Cached for the process. Reading every inbound rule costs about a second,
-    # and this is called from the Qt thread when the Remote Control panel
-    # opens — a second of frozen interface every time, for an answer that only
-    # changes when somebody edits their firewall.
-    global _BLOCK_CACHE
-    if _BLOCK_CACHE is not None:
-        return _BLOCK_CACHE
-    import os
-    import subprocess
-
-    py_exe = sys.executable
-    sibling = os.path.join(
-        os.path.dirname(py_exe),
-        "pythonw.exe" if py_exe.lower().endswith("python.exe") else "python.exe")
-    wanted = {py_exe.lower()}
-    if os.path.exists(sibling):
-        wanted.add(sibling.lower())
-
-    found: list = []
     try:
-        r = subprocess.run(
-            ["netsh", "advfirewall", "firewall", "show", "rule",
-             "name=all", "dir=in", "verbose"],
-            capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=20,
-        )
-        name = program = None
-        for line in r.stdout.splitlines():
-            if line.startswith("Rule Name:"):
-                name = line.split(":", 1)[1].strip()
-                program = None
-            elif line.startswith("Program:"):
-                program = line.split(":", 1)[1].strip().lower()
-            elif line.startswith("Action:"):
-                if (name and program and program in wanted
-                        and line.split(":", 1)[1].strip().lower() == "block"
-                        and (name, program) not in found):
-                    found.append((name, program))
+        return _blocks_in(_inbound_rules(), _interpreters())
     except Exception as exc:
         print(f"[Dashboard] could not read the firewall rules: {exc}")
-    _BLOCK_CACHE = found
-    return found
+        return []
 
 
-_ACCESS_ASKED = False
+_ACCESS_ASKED: set = set()
 
 
 def report_network_access(*ports: int) -> bool:
@@ -239,13 +257,13 @@ def report_network_access(*ports: int) -> bool:
 
 
 def fix_network_access(*ports: int) -> None:
-    """Make the dashboard reachable from the phone — at most once per run,
-    and only because the user asked for the phone dashboard."""
-    global _ACCESS_ASKED
-    if _ACCESS_ASKED:
+    """Make these ports reachable from the phone or the TV — at most once per
+    run for each, and only because the user asked for the phone or the TV."""
+    new = [p for p in ports if p not in _ACCESS_ASKED]
+    if not new:
         return
-    _ACCESS_ASKED = True
-    _ensure_network_access(*ports)
+    _ACCESS_ASKED.update(new)
+    _ensure_network_access(*new)
 
 
 def _ensure_network_access(*ports: int) -> None:
@@ -282,21 +300,14 @@ def _ensure_network_access(*ports: int) -> None:
         #     other, and the symptom was a dashboard that worked when launched
         #     one way and "refused to connect" when launched the other, on the
         #     same machine and the same network.
-        py_exe = sys.executable
-        _sibling = os.path.join(os.path.dirname(py_exe),
-                                "pythonw.exe" if py_exe.lower().endswith("python.exe")
-                                else "python.exe")
-        py_exes = [py_exe] + ([_sibling] if os.path.exists(_sibling) else [])
-
-        def _netsh_rule_exists(name: str) -> bool:
-            try:
-                r = subprocess.run(
-                    ["netsh", "advfirewall", "firewall", "show", "rule", f"name={name}"],
-                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
-                )
-                return r.returncode == 0 and "No rules match" not in r.stdout
-            except Exception:
-                return False
+        py_exes = _interpreters()
+        try:
+            inbound = _inbound_rules()
+        except Exception as exc:
+            print(f"[Dashboard] could not read the firewall rules: {exc}")
+            inbound = []
+        allowed = {(r.get("name"), r.get("app", "").lower()) for r in inbound
+                   if r.get("action", "").lower() == "allow"}
 
         def _network_is_public() -> bool:
             try:
@@ -316,8 +327,8 @@ def _ensure_network_access(*ports: int) -> None:
         # which surfaced as 'too many values to unpack' in the error path.
         blocked      = blocking_firewall_rules()
         missing_ports = [pt for pt, nm in port_rules.items()
-                         if not _netsh_rule_exists(nm)]
-        need_prog    = not _netsh_rule_exists(prog_rule)
+                         if (nm, "") not in allowed]
+        need_prog    = any((prog_rule, exe.lower()) not in allowed for exe in py_exes)
         if _network_is_public():
             print("[Dashboard] This network is set to Public in Windows, which "
                   "blocks phones on it. If it is your own network, set it to "
@@ -354,10 +365,10 @@ def _ensure_network_access(*ports: int) -> None:
         # Remove the blocks FIRST. Adding an allow rule beside a block rule
         # changes nothing at all — Windows resolves the conflict in the block's
         # favour — so this is the line that actually fixes the connection.
-        for rule_name in blocked:
+        for rule_name, program in blocked:
             bat_lines.append(
                 f'netsh advfirewall firewall delete rule '
-                f'name="{rule_name}" dir=in'
+                f'name="{rule_name}" dir=in program="{program}"'
             )
 
         if need_prog or blocked:
@@ -505,6 +516,13 @@ def _ensure_network_access(*ports: int) -> None:
             except Exception:
                 pass
         return False
+
+    for port in ports:
+        _open_linux_port(port, _privileged)
+
+
+def _open_linux_port(port: int, _privileged) -> None:
+    import subprocess
 
     try:  # ufw
         r = subprocess.run(["ufw", "status"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)

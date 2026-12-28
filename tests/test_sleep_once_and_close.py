@@ -69,6 +69,40 @@ def test_microphone_sends_nothing_while_falling_asleep(monkeypatch):
         assert loop.call_soon_threadsafe.called is sent
 
 
+def test_a_missing_microphone_does_not_end_the_session(monkeypatch):
+    main = pytest.importorskip("main")
+    tries = []
+
+    class Mic:
+        def __init__(self, **k):
+            tries.append(k["device"])
+            if len(tries) < 9:
+                raise OSError("no microphone")
+
+        def __enter__(self):
+            raise asyncio.CancelledError
+
+        def __exit__(self, *a):
+            return False
+
+    async def no_wait(_s):
+        pass
+
+    monkeypatch.setattr(main.sd, "InputStream", Mic)
+    monkeypatch.setattr(main.file_mic, "folder", lambda: None)
+    monkeypatch.setattr(main.audio_devices, "resolve", lambda *a: None)
+    j = MagicMock()
+
+    async def listen():
+        monkeypatch.setattr(main.asyncio, "sleep", no_wait)
+        with pytest.raises(asyncio.CancelledError):
+            await main.JarvisLive._listen_audio(j)
+
+    asyncio.run(listen())
+    said = [c.args[0] for c in j.ui.write_log.call_args_list if "No microphone" in c.args[0]]
+    assert len(tries) == 9 and len(said) == 1
+
+
 def test_model_repeating_the_goodbye_is_not_played():
     main = pytest.importorskip("main")
     turn = SimpleNamespace(interrupted=False, turn_complete=True, output_transcription=None, input_transcription=None)

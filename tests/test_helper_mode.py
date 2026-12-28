@@ -126,3 +126,16 @@ def test_graph_is_read_from_the_answer():
     assert data["nodes"] == ["a", "b"]
     with pytest.raises(ValueError):
         helper_mode.parse_graph("ne mogu")
+
+
+def test_the_tool_answers_when_it_cannot_help(monkeypatch):
+    from actions.helper_mode import helper
+
+    monkeypatch.setattr(helper_mode, "is_on", lambda: False)
+    assert helper({"action": "check"}).startswith("status=failed action=helper_mode")
+    monkeypatch.setattr(helper_mode, "is_on", lambda: True)
+    monkeypatch.setattr(helper_mode, "look", lambda: None)
+    assert "not looked at" in helper({"action": "check"})
+    monkeypatch.setattr(helper_mode, "visualize", lambda text: 1 / 0)
+    assert "Claude could not do it" in helper({"action": "visualize"})
+    assert "Unknown action" in helper({"action": "dance"})
