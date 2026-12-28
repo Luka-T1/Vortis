@@ -9,6 +9,14 @@ from core.hud_state import STATE
 
 HUD = Path(__file__).resolve().parents[1] / "gui" / "web_hud" / "hud.html"
 THREE = HUD.parent / "vendor" / "three.min.js"
+# These tests check geometry, not pixels, and drawing WebGL without a GPU can stall
+# a CI machine for minutes. Everything of three.js is real except the drawing.
+NO_DRAWING = """
+;THREE.WebGLRenderer=function(o){const cv=o.canvas;let ratio=1;
+ this.setClearColor=()=>{};this.setPixelRatio=r=>{ratio=r;};
+ this.setSize=(w,h)=>{cv.width=Math.floor(w*ratio);cv.height=Math.floor(h*ratio);};
+ this.render=(scene,cam)=>{scene.updateMatrixWorld();cam.updateMatrixWorld();};};
+"""
 
 
 @pytest.fixture(scope="module")
@@ -19,14 +27,15 @@ def browser_page():
     except Exception as e:
         pytest.skip(f"no playwright: {e}")
     try:
-        browser = pw.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        browser = pw.chromium.launch()
     except Exception as e:
         pw.stop()
         pytest.skip(f"no browser: {e}")
     pg = browser.new_page(viewport={"width": 1600, "height": 900})
     pg.errors = []
     pg.on("pageerror", lambda e: pg.errors.append(str(e)))
-    pg.route("**/vendor/three.min.js*", lambda r: r.fulfill(path=str(THREE), content_type="application/javascript"))
+    pg.route("**/vendor/three.min.js*", lambda r: r.fulfill(
+        body=THREE.read_text(encoding="utf-8") + NO_DRAWING, content_type="application/javascript"))
     pg.goto(HUD.as_uri())
     pg.evaluate("window.__sent=[];window.VORTIS.onSend(m=>window.__sent.push(m))")
     yield pg
