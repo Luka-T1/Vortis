@@ -122,6 +122,23 @@ Open a part and say what it is, for example "this is a front brake disc, check t
 
 The limits come from the FIA 2027 F1 Regulations, Section C, Issue 05 of 10 December 2026, and sit at the top of `core/inventor/f1_rules.py`. A new issue has to be entered there by hand. This is a help while designing, not proof that a part is legal: FIA reference volumes, loads, tests and everything listed as not checked stay open.
 
+## Social networks
+
+"Make a LinkedIn and X post about ..." puts a draft on the HUD card. "Change post 2: ...", "drop post 1", "remind me on Friday at 18 to publish 1", "what have I published" work by voice too. A planned time only brings the card back; nothing is ever published without your click on that exact text, and every button does nothing while `VORTIS_SEND_ENABLED` is not `1`.
+
+| Network | What the click does |
+|---|---|
+| LinkedIn, X (connected) | publishes the text through the official API, one attempt; replies and drafts with media still open the page |
+| LinkedIn, X (not connected), GitHub | opens the network's page with the text filled in |
+| Instagram, Facebook | copies the text and opens the page; their APIs do not publish text to a personal profile |
+
+To connect, make your own app on the network's developer page and put its id in `~/.vortis/cloud-keys.env`, then say "connect LinkedIn" or "connect X":
+
+- LinkedIn: products *Share on LinkedIn* and *Sign In with LinkedIn using OpenID Connect*, redirect URL `http://localhost:8917/callback`, `LINKEDIN_CLIENT_ID=...` and `LINKEDIN_CLIENT_SECRET=...`. The sign-in lasts 60 days.
+- X: app type *Native App*, *Read and write*, callback `http://127.0.0.1:8917/callback`, `X_CLIENT_ID=...`. X charges each post to your API credit (about 0.015 USD, 0.20 USD with a link, December 2026).
+
+If the answer from the network never arrives, Vortis says the outcome is unknown and does not try again; check the network first.
+
 ## Models
 
 Every job goes first to the cheapest model that fits: Gemini, then DeepSeek, then local Ollama. Claude comes last and only for hard tasks (analysis, design, proofs, comparisons), or when you ask for "deep". An empty answer or a call to a tool that does not exist goes straight to the next model; a model that returns an error rests for 45 s, and after a rate limit (429, quota) for 10 min. On the HUD, the MODELS panel shows which model is working and on what, and the MIND satellite shows the same in brief.

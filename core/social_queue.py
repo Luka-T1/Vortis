@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from core import send_guard
+from core import send_guard, social_publish
 
 HOME = Path.home() / ".vortis"
 PATH = HOME / "social_queue.json"
@@ -32,9 +32,11 @@ MAX_SEEN = 2000
 URL_LIMIT = 500
 COMPOSE_LIMIT = 7500
 MEDIA_LIMIT = 500
+PLAN_LIMIT = timedelta(days=366)
 
 ACTIVE = ("pending", "edited")
-STATES = ("pending", "edited", "discarded", "opened")
+STATES = ("pending", "edited", "discarded", "opened", "publishing", "published", "unsure")
+DONE = ("published", "opened", "unsure", "publishing")
 KINDS = ("post", "reply")
 
 PLATFORMS = {
@@ -50,7 +52,7 @@ ALIASES = {"twitter": "x", "li": "linkedin", "insta": "instagram", "ig": "instag
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:\-]{0,79}")
 BIDI = dict.fromkeys(map(ord, "‎‏‪‫‬‭‮⁦⁧⁨⁩﻿"))
 
-NOTE = "Samo priprema nacrta: ništa se ne objavljuje bez tvog klika na samoj stranici."
+NOTE = "Samo priprema nacrta: ništa se ne objavljuje bez tvog klika, ni kad dođe planirano vreme."
 
 _lock = threading.RLock()
 _tokens: dict[str, dict] = {}
@@ -205,6 +207,64 @@ def ingest(meta: dict, body: str = "", now: float | None = None) -> dict | None:
         return dict(item)
 
 
+def create(platforms, text, kind: str = "post", target: str = "", when: str = "") -> list[dict]:
+    """New drafts, one per network, from the user's own request. All or none are added."""
+    names = platforms if isinstance(platforms, (list, tuple)) else re.split(r"[,;/&+]| i | and ", str(platforms or ""))
+    wanted = list(dict.fromkeys(platform_of(n) for n in names if str(n).strip()))
+    if not wanted:
+        raise ValueError("no platform was given")
+    due = parse_when(when) if when else 0.0
+    parsed = []
+    for name in wanted:
+        try:
+            parsed.append(parse_item({"platform": name, "kind": kind, "text": text, "target": target}))
+        except ValueError as exc:
+            raise ValueError(f"{PLATFORMS[name]['label']}: {exc}") from None
+    out = []
+    with _lock:
+        for fields in parsed:
+            same = next((i for i in list_items() if all(i.get(k) == fields[k] for k in
+                                                        ("platform", "kind", "target", "text"))), None)
+            item = same or ingest(dict(fields, id="vd-" + secrets.token_hex(6)))
+            out.append((_patch(item["id"], due=due, reminded=False) or item) if due else item)
+    return out
+
+
+def parse_when(value, now: datetime | None = None) -> float:
+    moment = now or datetime.now().astimezone()
+    try:
+        when = datetime.fromisoformat(str(value or "").strip())
+    except ValueError:
+        raise ValueError("time must look like 2026-12-27T18:00") from None
+    when = when.astimezone() if when.tzinfo is None else when
+    if when <= moment:
+        raise ValueError("that time has already passed")
+    if when > moment + PLAN_LIMIT:
+        raise ValueError("that time is more than a year away")
+    return when.timestamp()
+
+
+def schedule(ref, when: str = "") -> dict:
+    """Plan when to be reminded of a draft; an empty time removes the plan. Never publishes."""
+    item = resolve(ref)
+    if item is None:
+        raise ValueError("no such draft")
+    changed = _patch(item["id"], due=parse_when(when) if when else 0.0, reminded=False)
+    if changed is None:
+        raise ValueError("no such draft")
+    return changed
+
+
+def when_text(stamp) -> str:
+    return datetime.fromtimestamp(float(stamp)).strftime("%d.%m. u %H:%M")
+
+
+def history(limit: int = 15) -> list[dict]:
+    """What left the queue, newest first; discarded drafts are left out."""
+    done = [i for i in all_items() if i["state"] in DONE]
+    return sorted(done, key=lambda i: i["updated"], reverse=True)[:limit]
+
+
 def all_items() -> list[dict]:
     with _lock:
         try:
@@ -242,6 +302,18 @@ def _mutate(item_id: str, change) -> dict | None:
                 item["updated"] = time.time()
                 _save(data)
                 _drop_tokens(item_id)
+                return dict(item)
+    return None
+
+
+def _patch(item_id: str, **fields) -> dict | None:
+    """Change fields that are not part of what is published; the button stays valid."""
+    with _lock:
+        data = _load()
+        for item in data["items"]:
+            if item["id"] == item_id:
+                item.update(fields)
+                _save(data)
                 return dict(item)
     return None
 
@@ -399,20 +471,67 @@ def _result(ok: bool, message: str, **extra) -> dict:
     return dict({"ok": ok, "message": message}, **extra)
 
 
+def _gate(item_id, token, source, stamp: float) -> tuple[dict | None, str]:
+    """The checks every click goes through: (draft, "") or (None, why nothing happens)."""
+    if source not in (None, "", "local"):
+        return None, "Objava se pokreće samo klikom na ovom računaru, ništa nije otvoreno."
+    item = next((i for i in all_items() if i["id"] == str(item_id or "") and i["state"] in ACTIVE), None)
+    if item is None:
+        return None, "Taj nacrt više ne postoji ili je već obrađen, ništa nije otvoreno."
+    if not _token_ok(token, item, stamp):
+        return None, ("Dugme je zastarelo (tekst je izmenjen ili je dugme već iskorišćeno), "
+                      "ništa nije otvoreno. Prikaži paket ponovo.")
+    if send_guard.switch_reason():
+        return None, f"Slanje je isključeno ({send_guard.FLAG} nije 1), ništa nije otvoreno."
+    return item, ""
+
+
+def publish_item(item_id, token, source=None, now: float | None = None, sender=None) -> dict:
+    """Publish the draft on this card through the network's API. One click, one attempt."""
+    stamp = time.time() if now is None else now
+    with _lock:
+        item, refusal = _gate(item_id, token, source, stamp)
+        if item is None:
+            return _result(False, refusal)
+        platform, label = item["platform"], PLATFORMS[item["platform"]]["label"]
+        if not social_publish.ready(item):
+            return _result(False, f"{label} nije povezan za ovaj nacrt, ništa nije objavljeno. Otvori stranicu.")
+        blocked = rate_block(platform, stamp)
+        if blocked:
+            return _result(False, f"Ništa nije objavljeno: {blocked}.")
+        if not _record(platform, stamp):
+            return _result(False, "Brojač objava se ne može upisati, ništa nije objavljeno.")
+        # Out of the queue before the request leaves: a second click, or a restart
+        # in the middle, must not publish the same post twice.
+        try:
+            _mutate(item["id"], lambda i: i.update(state="publishing"))
+        except OSError:
+            return _result(False, "Red nacrta se ne može upisati, ništa nije objavljeno.")
+    state, link = "unsure", ""
+    try:
+        link = social_publish.publish(item, sender)
+        state = "published"
+        result = _result(True, f"Objavljeno: {label}.", url=link)
+    except social_publish.NotSent as exc:
+        state = item["state"]
+        result = _result(False, f"Nije objavljeno: {exc}. Nacrt je ostao na čekanju.")
+    except Exception as exc:
+        result = _result(False, f"Ishod objave nije poznat ({type(exc).__name__}). Proveri {label} pre novog "
+                                "pokušaja, objava je možda već javna.")
+    try:
+        _patch(item["id"], state=state, link=link, updated=stamp)
+    except OSError:
+        result["message"] += " Stanje nacrta nije upisano."
+    return result
+
+
 def open_item(item_id, token, source=None, now: float | None = None, opener=None, clipboard=None) -> dict:
     stamp = time.time() if now is None else now
-    if source not in (None, "", "local"):
-        return _result(False, "Objava se pokreće samo klikom na ovom računaru, ništa nije otvoreno.")
     with _lock:
-        item = next((i for i in all_items() if i["id"] == str(item_id or "") and i["state"] in ACTIVE), None)
+        item, refusal = _gate(item_id, token, source, stamp)
         if item is None:
-            return _result(False, "Taj nacrt više ne postoji ili je već obrađen, ništa nije otvoreno.")
-        if not _token_ok(token, item, stamp):
-            return _result(False, "Dugme je zastarelo (tekst je izmenjen ili je dugme već iskorišćeno), "
-                                  "ništa nije otvoreno. Prikaži paket ponovo.")
+            return _result(False, refusal)
         platform = item["platform"]
-        if send_guard.switch_reason():
-            return _result(False, f"Slanje je isključeno ({send_guard.FLAG} nije 1), ništa nije otvoreno.")
         real = opener is None
         if real and send_guard.under_test():
             return _result(False, "Pravi pretraživač je blokiran dok traju testovi, ništa nije otvoreno.")
@@ -461,24 +580,62 @@ def render_package(notice: str = "") -> tuple[str, str]:
         target = f'<p><em>Cilj: {html.escape(item["target"])}</em></p>' if item.get("target") else ""
         media = f'<p><em>Medij: {html.escape(os.path.basename(item["media"]))} (nije priložen)</em></p>' if item.get("media") else ""
         mark = " (izmenjeno)" if item["state"] == "edited" else ""
+        plan = f'<p><em>Planirano: {when_text(item["due"])}</em></p>' if item.get("due") else ""
+        direct, cost, page = "", "", "Objavi"
+        if social_publish.ready(item):
+            page = "Otvori stranicu"
+            direct = (f'<button {btn} data-sq="publish" data-id="{iid}" '
+                      f'data-token="{html.escape(token, quote=True)}">Objavi direktno</button>')
+            if item["platform"] in social_publish.COST:
+                cost = f"<p><em>{html.escape(social_publish.COST[item['platform']])}</em></p>"
         parts.append(
             f'<div data-sq-item="{iid}"><h3>{number}. {html.escape(label)} - {kind}{mark}</h3>'
-            f"<p>{_spaced(item['text'])}</p>{target}{media}"
-            f'<p><button {btn} data-sq="edit" data-id="{iid}">Izmeni</button>'
+            f"<p>{_spaced(item['text'])}</p>{target}{media}{plan}{cost}"
+            f'<p>{direct}<button {btn} data-sq="edit" data-id="{iid}">Izmeni</button>'
             f'<button {btn} data-sq="discard" data-id="{iid}">Odbaci</button>'
-            f'<button {btn} data-sq="open" data-id="{iid}" data-token="{html.escape(token, quote=True)}">Objavi</button></p></div>')
+            f'<button {btn} data-sq="open" data-id="{iid}" data-token="{html.escape(token, quote=True)}">{page}</button></p></div>')
         lines.append(f"{number}. {label}: {item['text'][:120]}")
     parts.append(f"<p><em>{html.escape(NOTE)}</em></p>")
     return "".join(parts), "\n".join(lines)
 
 
-def handle_click(payload: dict, now: float | None = None, opener=None, clipboard=None) -> dict:
+def render_history() -> tuple[str, str]:
+    names = {"published": "objavljeno", "opened": "otvorena stranica (objava nije potvrđena)",
+             "unsure": "ishod nije poznat, proveri na mreži", "publishing": "ishod nije poznat, proveri na mreži"}
+    parts, lines = [], []
+    for item in history():
+        label = PLATFORMS[item["platform"]]["label"]
+        head = f"{when_text(item['updated'])} {label}: {names[item['state']]}"
+        link = ""
+        try:
+            if item.get("link"):
+                host_check(item["link"], item["platform"])
+                link = f' <a href="{html.escape(item["link"], quote=True)}">Pogledaj</a>'
+        except ValueError:
+            pass
+        parts.append(f"<h3>{html.escape(head)}</h3><p>{_spaced(item['text'][:300])}{link}</p>")
+        lines.append(head)
+    return "".join(parts) or "<p>Još ništa nije objavljeno.</p>", "\n".join(lines)
+
+
+def show_history(show=None) -> bool:
+    body, text = render_history()
+    try:
+        (show or _show_default)(body, text)
+    except Exception:
+        return False
+    return True
+
+
+def handle_click(payload: dict, now: float | None = None, opener=None, clipboard=None, sender=None) -> dict:
     if not isinstance(payload, dict):
         return _result(False, "Neispravan zahtev.")
     op = str(payload.get("op") or "")
     item_id = str(payload.get("id") or "")
     if op == "open":
         return open_item(item_id, payload.get("token"), payload.get("source"), now, opener, clipboard)
+    if op == "publish":
+        return publish_item(item_id, payload.get("token"), payload.get("source"), now, sender)
     item = find(item_id)
     if item is None:
         return _result(False, "Taj nacrt više ne postoji.")
@@ -539,8 +696,18 @@ def show_package(show=None, notice: str = "") -> bool:
 
 
 def tick(now: datetime | None = None, show=None, slots=None) -> bool:
+    stamp = now.timestamp() if now else time.time()
+    items = list_items()
+    ripe = [i for i in items if i.get("due") and i["due"] <= stamp and not i.get("reminded")]
+    if ripe:
+        numbers = ", ".join(str(items.index(i) + 1) for i in ripe)
+        if not show_package(show, f"Vreme je za objavu: nacrt {numbers}. Objavljuje se tek tvojim klikom."):
+            return False
+        for item in ripe:
+            _patch(item["id"], reminded=True)
+        return True
     key = due_slot(now, slots)
-    if not key or not list_items():
+    if not key or all(i.get("due", 0) > stamp for i in items):
         return False
     if not show_package(show):
         return False

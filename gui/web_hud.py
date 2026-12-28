@@ -1017,6 +1017,8 @@ def _social(payload: dict) -> None:
         STATE.toast(result["message"][:60].upper())
         social_pack.show(notice=result["message"])
         return
+    if payload.get("op") == "publish":
+        STATE.toast("OBJAVLJUJEM...")
     result = social_queue.handle_click(payload)
     STATE.toast(result["message"][:60].upper())
     social_queue.show_package(notice=result["message"])
