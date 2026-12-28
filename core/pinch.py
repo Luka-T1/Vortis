@@ -49,7 +49,7 @@ class PinchConfig:
     z_weight: float = 0.6
     drag_distance: float = 0.03
     filter_min_cutoff: float = 1.2
-    filter_beta: float = 0.02
+    filter_beta: float = 3.0
     filter_d_cutoff: float = 1.0
 
 
@@ -97,7 +97,7 @@ def load_config(path: Optional[Path] = None) -> PinchConfig:
 
 
 class OneEuro:
-    def __init__(self, min_cutoff: float = 1.2, beta: float = 0.02, d_cutoff: float = 1.0):
+    def __init__(self, min_cutoff: float = 1.2, beta: float = 3.0, d_cutoff: float = 1.0):
         self.min_cutoff, self.beta, self.d_cutoff = min_cutoff, beta, d_cutoff
         self.x: Optional[float] = None
         self.dx = 0.0
@@ -155,7 +155,16 @@ def _d(a, b, zw: float = 0.0) -> float:
     return math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + dz * dz)
 
 
-def features(lm, z_weight: float = 0.6) -> Optional[Features]:
+def squared(lm, aspect: float = 1.0) -> list:
+    """Landmarks with both image axes in the same unit. MediaPipe gives x as a part
+    of the picture width and y as a part of its height, so in a 16:9 picture the
+    same finger measures 1.78 times longer upright than sideways."""
+    if aspect == 1.0:
+        return lm
+    return [(p[0], p[1] / aspect, *p[2:]) for p in lm]
+
+
+def features(lm, z_weight: float = 0.6, aspect: float = 1.0) -> Optional[Features]:
     """Thumb-index distance, index reach and hand size, all in palm sizes.
 
     The palm is the mean of wrist-to-middle-knuckle and 1.25 times the knuckle
@@ -164,13 +173,14 @@ def features(lm, z_weight: float = 0.6) -> Optional[Features]:
     if len(lm) < 21:
         return None
     zw = z_weight
+    raw, lm = lm, squared(lm, aspect)
     palm = 0.5 * (_d(lm[0], lm[9], zw) + 1.25 * _d(lm[5], lm[17], zw))
     if palm < 1e-5:
         return None
     ratio = _d(lm[4], lm[8], zw) / palm
     reach = _d(lm[0], lm[8], zw) / palm
-    mid = ((lm[4][0] + lm[8][0]) / 2, (lm[4][1] + lm[8][1]) / 2)
-    centre = (sum(lm[i][0] for i in (0, 5, 9, 13, 17)) / 5, sum(lm[i][1] for i in (0, 5, 9, 13, 17)) / 5)
+    mid = ((raw[4][0] + raw[8][0]) / 2, (raw[4][1] + raw[8][1]) / 2)
+    centre = (sum(raw[i][0] for i in (0, 5, 9, 13, 17)) / 5, sum(raw[i][1] for i in (0, 5, 9, 13, 17)) / 5)
     return Features(ratio, reach, palm, (lm[0][0], lm[0][1]), mid, centre)
 
 
@@ -260,9 +270,9 @@ class PinchMachine:
         return moved > limit or grown > self.cfg.size_change
 
     def update(self, lm, label: str = "None", score: float = 0.0, t: float = 0.0,
-               side: str = "", hands: int = 1) -> Out:
+               side: str = "", hands: int = 1, aspect: float = 1.0) -> Out:
         c = self.cfg
-        f = features(lm, c.z_weight)
+        f = features(lm, c.z_weight, aspect)
         if f is None:
             return self.lost(t)
         was_held = self.state == HELD

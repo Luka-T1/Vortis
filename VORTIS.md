@@ -41,6 +41,8 @@ Computer camera, MediaPipe, three modes. The mode follows the foreground window 
 | desktop | a V sign turns on the air mouse, the index finger moves the cursor, a pinch is a click, holding a pinch is a drag |
 | Inventor | a fist rotates the model, a pinch pans, two hands zoom, a thumb up fits the whole model, V gives the isometric view |
 
+If fingers are read badly, close Vortis and run `python scripts/gesture_check.py`: 40 seconds in front of the camera, and it writes speed, light, hand size and steadiness to `~/.vortis/metrics/gesture_check.json`. Numbers only, no pictures.
+
 Gestures can be changed in `~/.vortis/gestures.json`, per mode under the `"modes"` key, for example `{"modes": {"inventor": {"swipe_up": "inventor_top"}}}`.
 
 ## Revolver
