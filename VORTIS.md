@@ -31,6 +31,15 @@ Holding a click or a pinch opens the revolver of the foreground app (see "Revolv
 
 The same HUD is available on the network for a TV and a phone: `http://<computer-ip>:8766/?k=<key>` (the key is in `~/.vortis/hud_key`, and the link is shown in the "Phone" menu). To open it automatically on a Fox Android TV, enable network debugging on the TV and add `"tv_adb": "<tv-ip>"` to `config/api_keys.json`. The TV's camera and microphone are never used. `"hud_web": false` brings back the old screen.
 
+### Code on the TV
+
+Say "show the code on the TV", then what you want: "write me a function that …", "make the button red", "undo". Vortis changes the file that is open in front in VS Code (or the one you name), the TV types the new lines out in large letters and then shows a live picture of the VS Code window.
+
+- The page is `http://<computer-ip>:8766/tv?k=<key>`; with `tv_adb` set it opens on the TV by itself. Without it, press `Win+K` on the computer and pick the TV to mirror the whole screen; writing code works the same.
+- Save the file first: Vortis refuses to touch a file with unsaved changes in the front tab.
+- The picture is of the editor only. "Show the whole screen on the TV" shows everything except messengers, social networks, mail, banking and password managers, which are blacked out. "Stop the TV picture" ends it.
+- The file goes to the coding model chosen in the settings; files with keys or passwords are refused.
+
 ## Hands
 
 Computer camera, MediaPipe, three modes. The mode follows the foreground window (Inventor selects Inventor, Vortis selects HUD, anything else selects desktop), and a voice command locks it: "hands on Inventor", "gestures for desktop", "air mouse", "gestures automatic". Voice always takes priority over a gesture.

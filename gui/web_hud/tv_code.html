@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vortis · kod</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#0b0e13;color:#d5dbe5;overflow:hidden}
+body{display:flex;flex-direction:column;font-family:"Segoe UI",Roboto,sans-serif}
+header{display:flex;justify-content:space-between;gap:2vw;padding:1.2vw 3vw;font-size:1.7vw;color:#8f9bad}
+#file{color:#fff;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#status{white-space:nowrap}
+main{flex:1;min-height:0;position:relative}
+#shot,#code{position:absolute;inset:0;width:100%;height:100%}
+#shot{object-fit:contain}
+#code{padding:0 3vw 1.5vw;overflow:hidden;font:1.9vw/1.5 Consolas,"Roboto Mono","Droid Sans Mono",monospace;tab-size:4}
+.row{display:flex;white-space:pre;border-left:.35vw solid transparent}
+.row.new{background:#16283a;border-color:#4db5ff}
+.row b{flex:none;width:4.5vw;padding-right:1.2vw;text-align:right;font-weight:400;color:#66748a}
+.row.at span:after{content:"";display:inline-block;width:.9vw;height:1.9vw;background:#4db5ff;vertical-align:text-bottom}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;
+  padding:0 10vw;font-size:2.4vw;line-height:1.5;color:#8f9bad}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><span id="file">Vortis</span><span id="status">Povezujem se…</span></header>
+<main>
+  <div id="empty">Reci Vortisu šta da napiše u VS Code-u.</div>
+  <div id="code" hidden></div>
+  <img id="shot" alt="VS Code na računaru" hidden>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const key = new URLSearchParams(location.search).get("k") || "";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const HOLD_MS = 5000, TYPE_MS = 9000;
+let state = null, picture = "", holdUntil = 0, typing = 0, writes = null, timer = 0;
+
+function paint() {
+  clearTimeout(timer);
+  const wait = holdUntil - Date.now();
+  const code = !!(state && state.code) && (typing || wait > 0 || !picture);
+  $("code").hidden = !code;
+  $("shot").hidden = code || !picture;
+  $("empty").hidden = code || !!picture;
+  if (!typing && wait > 0) timer = setTimeout(paint, wait + 20);
+}
+
+function rows(lines, first, last, from) {
+  const box = $("code"), size = parseFloat(getComputedStyle(box).lineHeight) || 30;
+  const fit = Math.max(6, Math.floor(box.clientHeight / size) - 1);
+  const start = Math.max(0, Math.min(from - Math.floor(fit / 3), lines.length - fit));
+  box.textContent = "";
+  return lines.slice(start, start + fit).map((text, i) => {
+    const n = start + i + 1, row = document.createElement("div");
+    row.className = first && n >= first && n <= last ? "row new" : "row";
+    const num = document.createElement("b"), body = document.createElement("span");
+    num.textContent = n; body.textContent = text;
+    row.append(num, body); box.append(row);
+    return {n, text, row, body};
+  });
+}
+
+async function show(animate) {
+  const run = ++show.run, lines = state.code.replace(/\n$/, "").split("\n");
+  const first = state.first, last = Math.min(state.last, lines.length);
+  if (!animate || !first) {
+    typing = 0; paint(); rows(lines, first, last, Math.max(0, first - 1)); return;
+  }
+  typing = 1; holdUntil = 0; paint();
+  let total = 0;
+  for (let i = first; i <= last; i++) total += lines[i - 1].length + 1;
+  const perTick = Math.max(1, Math.ceil(total / (TYPE_MS / 30)));
+  let at = first, shown = [], budget = 0;
+  while (at <= last) {
+    shown = rows(lines, first, last, at - 1);
+    const end = shown[shown.length - 1].n;
+    shown.forEach(r => { if (r.n >= at && r.n <= last) r.body.textContent = ""; });
+    const stop = end >= last ? last : Math.max(at, end - 2);
+    for (const r of shown) {
+      if (r.n < at || r.n > stop) continue;
+      r.row.classList.add("at");
+      for (let c = 0; c < r.text.length + 1; c++) {
+        if (++budget >= perTick) {
+          budget = 0; r.body.textContent = r.text.slice(0, c);
+          await sleep(30);
+          if (run !== show.run) return;
+        }
+      }
+      r.body.textContent = r.text;
+      r.row.classList.remove("at");
+    }
+    at = stop + 1;
+  }
+  typing = 0; holdUntil = Date.now() + HOLD_MS; paint();
+}
+show.run = 0;
+
+async function follow() {
+  let seen = -1, code = null;
+  for (;;) {
+    try {
+      const r = await fetch(`/tv/state?k=${encodeURIComponent(key)}&v=${seen}`, {cache: "no-store"});
+      if (!r.ok) throw new Error(r.status);
+      state = await r.json();
+      if (state.version === seen) continue;
+      seen = state.version;
+      $("file").textContent = state.file || "Vortis";
+      $("status").textContent = state.status;
+      const wrote = writes !== null && state.write !== writes;
+      writes = state.write;
+      if (wrote || state.code !== code) { code = state.code; show(wrote); }
+      else paint();
+    } catch (e) {
+      $("status").textContent = "Nema veze sa računarom"; seen = -1;
+      await sleep(2000);
+    }
+  }
+}
+
+async function watch() {
+  let seen = -1;
+  for (;;) {
+    try {
+      const r = await fetch(`/tv/frame?k=${encodeURIComponent(key)}&v=${seen}`, {cache: "no-store"});
+      if (!r.ok) throw new Error(r.status);
+      const version = +r.headers.get("X-Version");
+      if (version === seen) continue;
+      seen = version;
+      const old = picture;
+      picture = r.status === 200 ? URL.createObjectURL(await r.blob()) : "";
+      if (picture) $("shot").src = picture; else $("shot").removeAttribute("src");
+      if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+      paint();
+    } catch (e) { seen = -1; await sleep(2000); }
+  }
+}
+follow(); watch();
+</script>
+</body>
+</html>

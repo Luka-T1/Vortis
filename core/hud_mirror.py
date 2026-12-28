@@ -17,6 +17,7 @@ from core.hud_state import STATE, HudState
 
 PORT = 8766
 BEAT_S = 10.0               # a page that is gone is noticed within this long
+POLL_S = 10.0
 PAGE = Path(__file__).resolve().parent.parent / "gui" / "web_hud" / "hud.html"
 KEY_FILE = Path.home() / ".vortis" / "hud_key"
 IMAGES: dict = {}
@@ -80,6 +81,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         elif path in ("/events", "/hud/events"):
             self._events()
+        elif path == "/tv":
+            self._send(200, (PAGE.parent / "tv_code.html").read_bytes(), "text/html; charset=utf-8")
+        elif path in ("/tv/state", "/tv/frame"):
+            self._code_tv(path)
         elif path == "/holo/mesh":
             from core.inventor import mesh
 
@@ -104,6 +109,29 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(404, b"", "text/plain")
         else:
             self._send(404, b"", "text/plain")
+
+    def _code_tv(self, path: str) -> None:
+        from core import code_tv
+
+        try:
+            seen = int((parse_qs(urlparse(self.path).query).get("v") or ["-1"])[0])
+        except ValueError:
+            seen = -1
+        try:
+            if path == "/tv/state":
+                self._send(200, code_tv.BOARD.wait(seen, POLL_S), "application/json")
+                return
+            version, frame = code_tv.CAMERA.wait(seen, POLL_S)
+            self.send_response(200 if frame else 204)
+            self.send_header("X-Version", str(version))
+            self.send_header("Cache-Control", "no-store")
+            if frame:
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(frame)))
+            self.end_headers()
+            self.wfile.write(frame)
+        except OSError:
+            pass                                # the TV closed the page
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -194,6 +222,9 @@ class HudMirror:
 
     def url(self, host: str = "") -> str:
         return f"http://{host or local_ip()}:{self.port}/?k={self.key}"
+
+    def code_url(self) -> str:
+        return f"http://{local_ip()}:{self.port}/tv?k={self.key}"
 
     def publish(self, path: str) -> str:
         token = secrets.token_urlsafe(8)
