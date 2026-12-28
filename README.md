@@ -83,7 +83,7 @@ The radial menu on the HUD is yours to arrange, by voice. It holds up to eight e
 - "Take INVENTOR off the menu." / "Move Camera to first place."
 - "What is on my menu?" / "Reset the menu."
 
-Each entry is a built-in HUD feature (holo, tv, phone, camera, view, memory, inventor), a panel (logger, devices, models, tasks, hands, plugins), an allowed app, a web address, or a sentence that is sent to the assistant as if you had typed it (for example "What's the weather today?"). Typed sentences follow the same rules as typed commands, so the assistant must be awake.
+Each entry is a built-in HUD feature (holo, tv, phone, camera, view, memory, inventor, clay), a panel (logger, devices, models, tasks, hands, plugins), an allowed app, a web address, or a sentence that is sent to the assistant as if you had typed it (for example "What's the weather today?"). Typed sentences follow the same rules as typed commands, so the assistant must be awake.
 
 | Template | Entries |
 | --- | --- |

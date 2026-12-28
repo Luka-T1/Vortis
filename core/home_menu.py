@@ -16,7 +16,7 @@ from pathlib import Path
 
 PATH = Path.home() / ".vortis" / "home_menu.json"
 KINDS = ("builtin", "panel", "app", "url", "ask")
-BUILTINS = ("holo", "tv", "phone", "camera", "view", "memory", "inventor")
+BUILTINS = ("holo", "tv", "phone", "camera", "view", "memory", "inventor", "clay")
 MAX = 8
 MAX_ASK = 200
 DEFAULT_TEMPLATE = "essentials"
