@@ -34,8 +34,9 @@ def test_morning_brief_tool_acknowledges_then_delivers(env, monkeypatch):
     assert answer.startswith(f"Started as task {tool_job.id}")
     assert tool_job.detached
     assert wait_for(lambda: tool_job.status == DELIVERED)
-    assert player.shown == [("Morning brief", "## Schedule\n- 09:00 standup")]
-    assert len(voice.said) == 1 and "Standup at nine" in voice.said[0]
+    assert player.shown == [("Morning brief", "Standup at nine, two mails need you.\n\n## Schedule\n- 09:00 standup")]
+    assert len(voice.said) == 1 and "on the user's screen" in voice.said[0]
+    assert "Standup at nine" not in voice.said[0]          # shown, not read aloud
 
 
 def test_morning_brief_failure_is_spoken(env, monkeypatch):
@@ -97,7 +98,7 @@ def test_engine_task_result_is_delivered_and_recorded(env, engine):
     assert wait_for(lambda: eng.get(t["id"]).get("delivered"))
 
 
-def test_engine_result_after_the_user_moved_on_keeps_the_screen(env, engine):
+def test_engine_result_is_shown_also_after_the_user_moved_on(env, engine):
     from core.tasks import desktop
 
     reg, box, voice = env
@@ -109,7 +110,7 @@ def test_engine_result_after_the_user_moved_on_keeps_the_screen(env, engine):
     reg.user_turn("open the calculator")
     job = reg.get(t["id"])
     assert wait_for(lambda: job.status == DELIVERED, 5)
-    assert player.shown == []
+    assert len(player.shown) == 1 and "The answer is 7" in player.shown[0][1]
     assert "moved on" in voice.said[0]
 
 

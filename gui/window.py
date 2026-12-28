@@ -114,6 +114,7 @@ class MainWindow(QMainWindow):
     _clipboard_sig  = pyqtSignal(str)        # clipboard text changed (thread-safe)
     _confirm_sig    = pyqtSignal(str, str)   # (title, detail) — irreversible-action gate
     _confirm_hide_sig = pyqtSignal()
+    _overlay_close_sig = pyqtSignal(object)  # {everything, small, gone, done} - filled in on the Qt thread
     _gesture_sig    = pyqtSignal(str)
     _hands_sig      = pyqtSignal(int, str, float, bool)
     _drag_sig       = pyqtSignal(float, float)
@@ -423,6 +424,7 @@ class MainWindow(QMainWindow):
         self._camera_sig.connect(self._show_camera_frame)
         self._confirm_sig.connect(self._show_confirm_banner)
         self._confirm_hide_sig.connect(self._hide_confirm_banner)
+        self._overlay_close_sig.connect(self._on_overlay_close)
         self._cam_stream_sig.connect(self._on_cam_stream)
         self._cam_frame_sig.connect(self._on_cam_frame)
         self._wake_btns_sig.connect(self._refresh_wake_btns)
@@ -997,6 +999,67 @@ class MainWindow(QMainWindow):
             self._log.append_log("SYS: Desktop shortcut created.")
         except Exception as e:
             self._log.append_log(f"ERR: Shortcut failed — {e}")
+
+    # What can lie over the page, front first: (attribute, how it closes, its name).
+    # The first-run setup and the APPROVE banner are not here: those wait for a click.
+    _OVERLAYS = (
+        ("_remote_overlay", "_do_close", "The phone link"),
+        ("_key_wizard_overlay", "_dismiss", "The API key wizard"),
+        ("_providers_overlay", "hide", "The engine settings"),
+        ("_audio_overlay", "hide", "The audio settings"),
+        ("_customize_overlay", "_cancel", "The appearance settings"),
+        ("_memory_overlay", "hide", "The memory"),
+        ("_plugin_settings_overlay", "hide", "The plugin settings"),
+        ("_plugin_manager_overlay", "hide", "The plugin manager"),
+    )
+    _SMALL = (
+        ("_cam_preview", "hide", "The camera picture"),
+        ("_clipboard_panel", "hide", "The clipboard panel"),
+    )
+
+    def close_overlays(self, everything: bool = False, small: bool = False) -> list:
+        """Close the front overlay (or all of them); the names of what closed.
+        Qt thread only - other threads go through JarvisUI.close_overlay."""
+        gone = []
+        for attr, how, name in (self._SMALL if small else self._OVERLAYS):
+            ov = getattr(self, attr, None)
+            try:
+                if ov is None or ov.isHidden():
+                    continue
+                getattr(ov, how)()
+            except RuntimeError:
+                continue                    # already deleted by its own close button
+            gone.append(name)
+            if not everything:
+                return gone
+        if small:
+            return gone
+        if not self._quiz_panel.isHidden():
+            self._hide_quiz()
+            gone.append("The quiz")
+            if not everything:
+                return gone
+        if self._video_on:
+            gone.append("The picture" if getattr(self, "_video_kind", "") == "image" else "The video")
+            self._on_video_close()
+            if not everything:
+                return gone
+        if self._hud_cam_stack.currentIndex() == 1:
+            self.stop_camera_stream()
+            self._on_cam_stream(False)
+            gone.append("The camera")
+            if not everything:
+                return gone
+        if self.web_hud is None and not self._content_panel.isHidden():
+            self._content_panel.hide()
+            gone.append("The document")
+        return gone
+
+    def _on_overlay_close(self, box: dict) -> None:
+        try:
+            box["gone"] = self.close_overlays(box["everything"], box["small"])
+        finally:
+            box["done"].set()
 
     def _on_gesture_action(self, action: str) -> None:
         if action == "fullscreen":
@@ -1952,6 +2015,11 @@ class MainWindow(QMainWindow):
         # dash is the user's, in their language (see _show_content).
         title = (f"CODE AGENT — {job.get('folder', '')} · {job.get('model', '')}")[:48]
         first = self._content_title_lbl.text() != title
+        if not first and not finished and self.web_hud is not None:
+            from core.hud_state import STATE
+
+            if not STATE.get("doc"):
+                return                      # the user closed it: only the finished result comes back
         self._content_title_lbl.setText(title)
         self._content_ts_lbl.setText(_time.strftime("%H:%M:%S"))
         bar = self._content_display.verticalScrollBar()

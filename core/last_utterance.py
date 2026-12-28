@@ -29,6 +29,12 @@ def latest(max_age: float = MAX_AGE, now: float | None = None) -> str:
         return _text
 
 
+def at() -> float:
+    """When the last words were heard (time.monotonic); 0 when there are none."""
+    with _lock:
+        return _at
+
+
 def consume(max_age: float = MAX_AGE, now: float | None = None) -> str:
     global _text, _at
     moment = time.monotonic() if now is None else now

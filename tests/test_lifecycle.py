@@ -186,7 +186,7 @@ def test_cancelled_job_never_reaches_the_user(env):
     assert player.shown == [] and voice.said == []
 
 
-def test_old_result_does_not_take_the_screen_from_a_newer_request(env):
+def test_a_result_is_shown_even_when_the_user_has_said_something_since(env):
     reg, box, voice = env
     player = FakePlayer()
     go = threading.Event()
@@ -203,12 +203,20 @@ def test_old_result_does_not_take_the_screen_from_a_newer_request(env):
     reg.start(newer)
     go.set()
     assert wait_for(lambda: job.status == DELIVERED)
-    assert player.shown == []
-    assert job.views and job.views[-1][1] == ("Morning brief", "schedule")
+    assert player.shown == [("Morning brief", "schedule")]
     assert len(voice.said) == 1 and "moved on" in voice.said[0]
+    assert "already on the screen" in voice.said[0]
     assert reg.active() is newer
     assert lifecycle.replay(job, player)
-    assert player.shown == [("Morning brief", "schedule")]
+    assert player.shown == [("Morning brief", "schedule")] * 2
+
+
+def test_work_nobody_asked_for_stays_off_the_screen(env):
+    reg, box, voice = env
+    player = FakePlayer()
+    job = reg.new("watcher", foreground=False)
+    lifecycle.JobPlayer(job, player, reg, box).show_content("Watcher", "x")
+    assert player.shown == [] and job.views
 
 
 def test_finished_job_that_said_nothing_still_reports(env):

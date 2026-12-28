@@ -1219,13 +1219,12 @@ class JarvisLive:
             lang = options.get("language") or "English"
             today = morning_brief.today_path()
             if today.exists():
-                spoken, detail = morning_brief.split(today.read_text(encoding="utf-8"))
-                self.ui.show_content("Morning brief", detail)
-                self.plugin_say(morning_brief.read_instruction(lang, spoken))
+                self.ui.show_content("Morning brief", morning_brief.on_screen(today.read_text(encoding="utf-8")))
+                self.plugin_say(morning_brief.shown_instruction(lang))
                 morning_brief.mark_read()
                 return
             self.plugin_say(f"In one short sentence in {lang}, tell the user you are preparing "
-                            "the morning brief and will read it as soon as it is ready.")
+                            "the morning brief and it will appear on the screen as soon as it is ready.")
             self._routine_morning_brief(options)
         except Exception as e:
             print(f"[Brief] opening brief skipped: {e}")
@@ -2481,6 +2480,21 @@ class JarvisLive:
         self._tool_jobs[fc.id] = job
         return fr
 
+    def _close_if_asked(self, said: str, since: float) -> None:
+        """'Close the window' works even when the model called no tool for it."""
+        from core import hud_views
+
+        kind = hud_views.wants_close(said)
+        if not kind or hud_views.closed_since(since):
+            return
+
+        def work() -> None:
+            out = hud_views.close_all(self.ui) if kind == "all" else hud_views.close_front(self.ui)
+            if out:
+                print(f"[HUD] by voice: {out}")
+
+        threading.Thread(target=work, daemon=True, name="hud-close").start()
+
     def _tool_responses_sent(self, responses) -> None:
         reg = lifecycle.registry()
         for fr in responses:
@@ -2498,6 +2512,13 @@ class JarvisLive:
 
         print(_runlog.tool_call_line(name, args))
         _t_tool = time.monotonic()
+        from core import hud_views, last_utterance
+
+        _closed = await asyncio.to_thread(hud_views.instead_of, name, args, last_utterance.latest(),
+                                          last_utterance.at(), self.ui)
+        if _closed:
+            print(f"[HUD] {name}: {_closed}")
+            return types.FunctionResponse(id=fc.id, name=name, response={"result": _closed})
         if name not in HABIT_SKIP:
             _target = args.get("app_name") or args.get("name") or args.get("action") or ""
             threading.Thread(target=habits.record, args=(f"{name} {_target}".strip(),),
@@ -2706,6 +2727,10 @@ class JarvisLive:
             traceback.print_exc()
             self.speak_error(name, e)
 
+        if _tool_ok:
+            from core import result_view
+
+            result_view.show(name, args, result, self.ui)
         if not self.ui.muted:
             self.ui.set_state("LISTENING")
         _latency.record("tool", name, _t_tool,
@@ -2960,6 +2985,7 @@ class JarvisLive:
     async def _receive_audio(self):
         print("[JARVIS] 👂 Recv started")
         out_buf, in_buf = [], []
+        _heard_from = 0.0
         turn_tools = 0
         self._voice_turn.reset()
         self._basics.stale = False
@@ -3049,6 +3075,7 @@ class JarvisLive:
                             txt = _clean_transcript(sc.input_transcription.text)
                             if txt:
                                 if not in_buf:
+                                    _heard_from = time.monotonic()
                                     lifecycle.registry().user_turn(txt)
                                 in_buf.append(txt)
                                 self._voice_turn.heard(sc.input_transcription.text)
@@ -3109,6 +3136,7 @@ class JarvisLive:
                             full_in = " ".join(in_buf).strip()
                             if full_in:
                                 self._last_out_logged = ""   # new exchange
+                                self._close_if_asked(full_in, _heard_from)
                                 self.ui.write_log(f"You: {full_in}")
                                 if file_mic.folder():
                                     print(f"[Test] heard: {full_in}")
