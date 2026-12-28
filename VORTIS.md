@@ -27,6 +27,8 @@ Only one copy runs at a time; every later launch just shows the window. `vortis 
 
 The home screen is the reactor HUD (`gui/web_hud/hud.html`) inside the app window. It shows the state (listening, thinking, speaking, asleep), per-core load, network, events, devices, models, hand tracking and tasks. While Vortis speaks, the vortex speeds up and the core pulses crimson.
 
+The bottom left corner shows the task strip while Vortis is working: up to three jobs with their latest step, how long they have run, and a progress bar where the amount of work is known. A job that needs an answer comes first in amber, and a finished or failed one stays for 20 or 60 seconds. The strip is empty when nothing runs and hidden while the modelling desk is open; "close the window" leaves it alone, because it is a status and not a window.
+
 Holding a click or a pinch opens the revolver of the foreground app (see "Revolver"). Double-click the reactor to listen.
 
 The same HUD is available on the network for a TV and a phone: `http://<computer-ip>:8766/?k=<key>` (the key is in `~/.vortis/hud_key`, and the link is shown in the "Phone" menu). To open it automatically on a Fox Android TV, enable network debugging on the TV and add `"tv_adb": "<tv-ip>"` to `config/api_keys.json`. The TV's camera and microphone are never used. `"hud_web": false` brings back the old screen.

@@ -473,6 +473,16 @@ class Feeder:
             pass
         return out[:4]
 
+    @staticmethod
+    def task_strip() -> dict:
+        from core import task_strip
+
+        try:
+            return task_strip.snapshot()
+        except Exception as e:
+            print(f"[HUD] task strip: {e}")
+            return {"rows": [], "more": 0}
+
     def plugins(self) -> None:
         """The plugins panel: filled only while it is open, closed after a
         while without interaction (core/hud_views.AUTO_HIDE)."""
@@ -499,7 +509,7 @@ class Feeder:
         STATE.update(
             name=(cfg.get("assistant_name") or "VORTIS").upper(),
             models=models, devices=self.devices(cfg),
-            tasks=self.tasks(), dock=self.dock(),
+            tasks=self.tasks(), task_strip=self.task_strip(), dock=self.dock(),
         )
         self.plugins()
         self.errors()

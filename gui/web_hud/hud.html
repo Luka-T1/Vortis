@@ -154,14 +154,14 @@ function pf(){return S.holo_desk?'rgba(6,18,40,.64)':PF;}
 const STATUS={LISTENING:'LISTENING',THINKING:'THINKING',PROCESSING:'THINKING',SPEAKING:'SPEAKING',SLEEPING:'SLEEP',MUTED:'MUTED',OFFLINE:'OFFLINE',ERROR:'ERROR',CONNECTING:'CONNECTING',ONLINE:'READY',IDLE:'READY'};
 const MODE={hud:'HUD',desktop:'DESKTOP',inventor:'INVENTOR'};
 const S={status:'CONNECTING',level:0,name:'VORTIS',mark:'',
- sensors:[],log:[],errors:[],devices:[],models:[],tasks:[],plugins:[],inbox:[],views:[],dock:[],holo_desk:false,caption:'',hint:'',
+ sensors:[],log:[],errors:[],devices:[],models:[],tasks:[],task_strip:null,plugins:[],inbox:[],views:[],dock:[],holo_desk:false,caption:'',hint:'',
  hands:{count:0,gesture:'',score:0,points:null,pinch:0,mode:'hud'},pointer:null,card:null,toast:null,doc:null,scroll:null,
  menu:['CAMERA','HOLO','VIEW','MEMORY','WEATHER','AGENDA','MUSIC','NOTES']};
 let send=()=>{};
 const DRAG={kind:'',el:null,ox:0,oy:0,sx:0,sy:0,cx:0,cy:0,hot:null,moved:false,px:0,py:0,keys:null,l0:'',t0:''};
 const CAM={on:false,img:null},CAM_OK=!location.protocol.startsWith('http');
 let lastToast='',lastScroll='',docKey='',panelsDirty=true;
-const PANEL_KEYS=new Set(['sensors','log','errors','devices','models','tasks','plugins','name','mark','menu','menu_app','inbox','views','holo_desk','dock','helper']);
+const PANEL_KEYS=new Set(['sensors','log','errors','devices','models','tasks','task_strip','plugins','name','mark','menu','menu_app','inbox','views','holo_desk','dock','helper']);
 const GREEN='#46f08c',AMBER='#ffb020',VPOS={},VD={k:'',ox:0,oy:0,sel:'',selT:0};
 function viewRects(){const v=(S.views||[]).slice(-3),n=v.length,out={};if(!n)return out;const holo=!!S.holo_desk;const w=n===1?680:n===2?520:420,h=holo?(n===1?560:520):(n===1?640:600),gap=24,L=24,Rr=W-48,x0=L+((Rr-L)-(n*w+(n-1)*gap))/2;
  v.forEach((k,i)=>{let x=Math.round(x0+i*(w+gap)),y=84;if(holo&&VD.k===k){x=P.x-VD.ox;y=P.y-VD.oy;}else if(holo&&VPOS[k]){x=VPOS[k][0];y=VPOS[k][1];}out[k]=[Math.round(clamp(x,-w+80,W-80)),Math.round(clamp(y,56,H-120)),w,h];});return out;}
@@ -194,7 +194,7 @@ function md(src){const L=String(src||'').replace(/\r/g,'').split('\n');let h='',
   if(!l.trim()){close();continue;}
   close();h+=`<p>${inline(l)}</p>`;}
  close();if(code!==null)h+=`<pre>${esc(code)}</pre>`;return h;}
-function showDoc(d){const key=d?String(d.id):'';if(key===docKey)return;docKey=key;
+function showDoc(d){const key=d?String(d.id):'';if(key===docKey)return;docKey=key;panelsDirty=true;
  if(!d){docEl.classList.remove('on');setTimeout(()=>{if(!docKey)docEl.style.display='none';},240);return;}
  document.getElementById('docTitle').textContent=d.title||'';document.getElementById('docTag').textContent=d.tag||'';
  let h='';if(d.image){const src=location.protocol.startsWith('http')?'img/'+encodeURIComponent(d.image)+location.search:(d.file||d.image);h+=`<img src="${esc(src)}" alt="">`;}if(d.html)h+=d.html;if(d.text)h+=md(d.text);
@@ -207,9 +207,9 @@ docBody.addEventListener('click',e=>{const r=e.target.closest('button[data-rc]')
 
 const panelSig={};
 // Readings that only change a number or a label. They get a short redraw; everything else (status, speech, menu, card) a full animation.
-const QUIET_KEYS=new Set(['signal','metrics','sensors','log','errors','devices','models','tasks','plugins','inbox','clock','weather','level']),keySig={};
+const QUIET_KEYS=new Set(['signal','metrics','sensors','log','errors','devices','models','tasks','task_strip','plugins','inbox','clock','weather','level']),keySig={};
 function wakeFor(s){let ms=-1;for(const k in s){const j=JSON.stringify(s[k]);if(j===keySig[k])continue;keySig[k]=j;ms=Math.max(ms,QUIET_KEYS.has(k)?200:1500);}return ms;}
-function apply(s){if(!s)return;const ms=wakeFor(s);if(ms>0)kick(ms);for(const k in s){if(PANEL_KEYS.has(k)){const j=JSON.stringify(s[k]);if(j!==panelSig[k]){panelSig[k]=j;panelsDirty=true;}}}if(s.hands&&s.hands.mode!==panelSig.mode){panelSig.mode=s.hands.mode;panelsDirty=true;}Object.assign(S,s);
+function apply(s){if(!s)return;const ms=wakeFor(s);if(ms>0)kick(ms);for(const k in s){if(PANEL_KEYS.has(k)){const j=JSON.stringify(s[k]);if(j!==panelSig[k]){panelSig[k]=j;panelsDirty=true;}}}const clayUp=!!(s.clay||S.clay||{}).open;if(clayUp!==panelSig.clayUp){panelSig.clayUp=clayUp;panelsDirty=true;}if(s.hands&&s.hands.mode!==panelSig.mode){panelSig.mode=s.hands.mode;panelsDirty=true;}Object.assign(S,s);
  if('camera_backdrop' in s&&CAM_OK)camSet(!!s.camera_backdrop);
  if(s.ui_look)window.VORTIS.look(s.ui_look);
  if(S.toast&&S.toast.id!==lastToast){lastToast=S.toast.id;toast(S.toast.text);}
@@ -291,7 +291,19 @@ const R={
   if(holo){g.strokeStyle=rgba(GREEN,.8);g.lineWidth=1;g.strokeRect(196,16,112,22);txt('HOLO DESK',252,31,{s:10,w:700,f:FD,a:'center',c:GREEN,ls:2});}
   const vr=viewRects();for(const k in vr){if(k===VD.k)continue;this.view(k,...vr[k]);if(holo&&k===VD.sel){g.strokeStyle=rgba(AMBER,.95);g.lineWidth=2;g.strokeRect(vr[k][0]+1,vr[k][1]+1,vr[k][2]-2,vr[k][3]-2);}}
   if(holo)this.dock(null);
+  this.taskStrip(holo);
   txt(S.hint||'',W/2,893,{s:9,c:rgba(CY,.5),a:'center',ls:2});
+ },
+ // What Vortis is working on, bottom left: clear of the caption, the cards and the holo dock. Empty when nothing runs.
+ taskStrip(holo){const ts=S.task_strip||{},rows=ts.rows||[];if(!rows.length||(S.clay||{}).open)return;
+  const x=24,rh=44,w=Math.min(370,W/2-(S.doc?504:414)),y0=(holo?H-136:H-24)-rows.length*rh,n=Math.floor((w-24)/5.6);if(w<180)return;
+  txt('TASKS'+(ts.more?`  +${ts.more} MORE`:''),x,y0-8,{s:9,w:600,f:FD,c:rgba(CY,.7),ls:2});
+  rows.forEach((q,i)=>{const y=y0+i*rh,st=q[1],col=st==='NEEDS YOU'?AMBER:st==='FAILED'?CR:st==='DONE'?GREEN:st==='RUNNING'?CY:SIL,tag=st==='RUNNING'?q[4]:st,p=+q[3];
+   g.fillStyle='rgba(4,10,26,.8)';g.fillRect(x,y,w,rh-4);g.fillStyle=rgba(col,.95);g.fillRect(x,y,3,rh-4);
+   txt(tag,x+w-10,y+16,{s:9,w:700,a:'right',c:col});g.font=`700 9px ${FM}`;const room=w-34-g.measureText(tag).width;
+   txt(cut(q[0],Math.floor(room/6.9)),x+13,y+16,{s:12,w:600,f:FD,c:FG});
+   if(q[2])txt(cut(q[2],n),x+13,y+30,{s:9,c:rgba(SIL,.75)});
+   if(p>=0)bar(x+3,y+rh-6,w-3,2,p,col);});
  },
  dock(hot){for(const d of (hot?[hot]:dockSlots())){const on=hot&&hot.label===d.label;g.fillStyle=on?rgba(GREEN,.25):'rgba(6,20,44,.62)';g.beginPath();g.arc(d.x,d.y,d.r,0,TAU);g.fill();
    arc(d.x,d.y,d.r,0,TAU,on?3:1.5,on?GREEN:d.kind==='url'?ICE:CY,on?1:.85);arc(d.x,d.y,10,0,TAU,2,d.kind==='app'?ICE:d.kind==='url'?'#ffffff':CY,.9);
