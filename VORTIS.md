@@ -46,9 +46,11 @@ Computer camera, MediaPipe, three modes. The mode follows the foreground window 
 
 | Mode | Gestures |
 |---|---|
-| HUD | the index finger steers the crosshair, a pinch opens the menu, releasing selects |
+| HUD | the index finger steers the crosshair, a pinch opens the menu, releasing selects; a pinch on a document moves it, on the 3D part turns it; two pinched hands make either bigger or smaller; two fingers held together scroll the document |
 | desktop | a V sign turns on the air mouse, the index finger moves the cursor, a pinch is a click, holding a pinch is a drag |
-| Inventor | a fist rotates the model, a pinch pans, two hands zoom, a thumb up fits the whole model, V gives the isometric view |
+| Inventor | a pinch turns the model, two hands apart or together zoom, two hands moving the same way slide it |
+
+The same by voice (`plugins/hud_panels.py`): "move it left", "make it bigger", "back to normal", "scroll down", "turn the part left", "show it again", "show the 3D part", "full screen". In Inventor: "turn the model left", "closer", "slide it right".
 
 If fingers are read badly, close Vortis and run `python scripts/gesture_check.py`: 40 seconds in front of the camera, and it writes speed, light, hand size and steadiness to `~/.vortis/metrics/gesture_check.json`. Numbers only, no pictures.
 

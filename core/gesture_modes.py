@@ -5,7 +5,11 @@ hud       the pinch point moves the HUD reticle; a pinch opens the radial
           pinched hand moves onto a sector and letting go picks it
 desktop   air mouse: the pinch point moves the cursor, letting go of a pinch
           clicks, and a pinch that moves first drags
-inventor  a pinched hand turns the model, two hands zoom
+inventor  a pinched hand turns the model, two hands zoom or, moving the same
+          way together, slide it
+
+On the Vortis screen two pinched hands size the document or the 3D part, and
+two straight fingers held together scroll the document.
 
 In every mode a quick sideways stroke of an unpinched hand flips the model
 half a turn, and in the HUD a pointing index finger pushed toward the camera
@@ -61,6 +65,9 @@ MODE_BINDINGS = {
 
 CLOSE_TAB_KEYS = (0x11, 0x57)
 CONFIRM_MIN, CONFIRM_MAX = 0.6, 5.0
+PINCH_HELD = 0.35         # the same as clay_hands: a pinch that is still being held
+TWO_GRACE = 0.3           # a hand the camera loses for a moment has not let go
+SCROLL_GAIN = 3.0         # screen heights of text per picture height of hand
 
 DESKTOP_KEYS = {
     "desk_back": (0x12, 0x25),
@@ -139,6 +146,11 @@ def scroll_pose(lm) -> bool:
     palm = _dist(lm[0], lm[9]) or 1e-6
     return (_extended(lm, 8, 6) and _extended(lm, 12, 10) and _folded(lm, 16, 14)
             and _folded(lm, 20, 18) and _dist(lm[8], lm[12]) / palm < 0.35)
+
+
+def both_pinched(hands: list, aspect: float = 1.0) -> bool:
+    """Two hands that hold something: they size it, they do not size the window."""
+    return len(hands) >= 2 and all(pinch_amount(squared(h[0], aspect)) > PINCH_HELD for h in hands[:2])
 
 
 def right_pinch(lm) -> bool:
@@ -340,6 +352,8 @@ class Router:
     shape: Optional[Callable[[dict], None]] = None
     model: Optional[Callable[[str, float, float], None]] = None
     model_open: Optional[Callable[[], bool]] = None
+    text_scroll: Optional[Callable[[float], None]] = None   # two fingers on the Vortis screen
+    two: Optional[Callable[[Optional[list]], None]] = None  # two pinched hands on the Vortis screen
     both: Optional[Callable[..., None]] = None      # core.clay_hands: two pinched hands on the modelling desk
     mouse: Optional[Mouse] = None
     mode: str = "hud"
@@ -357,6 +371,8 @@ class Router:
     _dragging: bool = False
     _grip: Optional[tuple] = None
     _spread: Optional[float] = None
+    _middle: Optional[tuple] = None
+    _two_t: Optional[float] = None
     _ox: OneEuro = field(default_factory=OneEuro)
     _oy: OneEuro = field(default_factory=OneEuro)
     _raw: Optional[tuple] = None
@@ -396,7 +412,8 @@ class Router:
         if self.mouse and self.mouse.down:
             self.mouse.press(False)
         self.mode = mode
-        self._grip, self._spread, self._pinched = None, None, False
+        self._grip, self._spread, self._middle, self._pinched = None, None, None, False
+        self._scroll = None
         self._reset_orbit()
         self._pm.reset()
         self._press_at, self._dragging = None, False
@@ -409,6 +426,8 @@ class Router:
             return
         self._fg_t = now
         fg = foreground_mode()
+        if fg == "inventor" and self.both and getattr(self.both, "is_open", bool)():
+            fg = "hud"            # the desk is open: the hands shape it while Inventor follows
         if fg:
             self._switch(fg)
 
@@ -418,6 +437,7 @@ class Router:
             self._follow_foreground(now)
             if self.both:
                 self.both(hands if self.mode == "hud" else [], now)
+            self._two_hands(hands, now)
             if not hands:
                 out = self._pm.lost(now)
                 if out.event == "hold":
@@ -437,6 +457,10 @@ class Router:
             self._send(out, points, pinch_amount(shape), poke, self.mode == "hud" and len(hands) == 1)
             if flip:
                 self._turn(flip)
+            if self.mode == "hud" and len(hands) == 1:
+                self._read_on(points, shape)
+            else:
+                self._scroll = self._scroll if self.mode == "desktop" else None
             if self.mode == "desktop":
                 self._desktop(out, points, shape)
             elif self.mode == "inventor":
@@ -458,6 +482,37 @@ class Router:
                               "end": self._end, "cancel": out.event == "cancel",
                               "poke": poke, "flip": self._flips, "flip_dir": self._flip_dir,
                               "on": on}})
+
+    def _two_hands(self, hands: list, now: float) -> None:
+        """Where the two pinched hands are, for the screen to size a document or a part by."""
+        if not self.two:
+            return
+        if self.mode == "hud" and len(hands) >= 2:
+            held = [pinch_amount(squared(h[0], self.aspect)) for h in hands[:2]]
+            if min(held) > (self.pinch_on if self._two_t is None else PINCH_HELD):
+                self._two_t = now
+                at = sorted(((h[0][4][0] + h[0][8][0]) / 2, (h[0][4][1] + h[0][8][1]) / 2) for h in hands[:2])
+                self.two([round(c, 4) for p in at for c in to_unit(*p)])
+                return
+        if self._two_t is not None and (self.mode != "hud" or len(hands) >= 2 or now - self._two_t > TWO_GRACE):
+            self._two_t = None
+            self.two(None)
+
+    def _read_on(self, points: list, shape: list) -> None:
+        """Two straight fingers held together, moved up or down: the text follows them."""
+        if not self.text_scroll or self._pinched or not scroll_pose(shape):
+            self._scroll = None
+            return
+        y = points[9][1]
+        if self._scroll is None:
+            self._scroll = y
+        elif abs(y - self._scroll) > 0.004:
+            self.text_scroll((self._scroll - y) * SCROLL_GAIN)
+            self._scroll = y
+
+    def scrolling(self) -> bool:
+        """The two fingers are scrolling now, so they are not the V sign."""
+        return self._scroll is not None
 
     def _flip(self, points, now: float) -> int:
         """A quick sideways stroke of an unpinched hand: +1 right, -1 left."""
@@ -502,15 +557,19 @@ class Router:
         with self._lock:
             if self.both:
                 self.both.release()
+            if self.two and self._two_t is not None:
+                self._two_t = None
+                self.two(None)
             self._lost(self._pm.lost(time.monotonic(), hard=True))
 
     def _lost(self, out) -> None:
         self._swing.clear()
         self._poke0 = None
+        self._scroll = None
         self._end_stroke()
         self._end_pair()
         self._pinched = False
-        self._grip, self._spread = None, None
+        self._grip, self._spread, self._middle = None, None, None
         self._reset_orbit()
         self._pm.reset()
         if out.event == "cancel":
@@ -658,7 +717,7 @@ class Router:
     def _drawing(self, hands: list, now: float) -> bool:
         if not self._draw(hands, now):
             return False
-        self._grip, self._spread = None, None
+        self._grip, self._spread, self._middle = None, None, None
         self._reset_orbit()
         return True
 
@@ -667,13 +726,20 @@ class Router:
             self._grip = None
             self._reset_orbit()
             d = _dist(*(squared([h[0][9]], self.aspect)[0] for h in hands[:2]))
-            if self._spread is None:
-                self._spread = d
-            elif abs(d - self._spread) > 0.006:
-                send("zoom", (d - self._spread) * 4.0, 0.0)
-                self._spread = d
+            mid = tuple((hands[0][0][9][i] + hands[1][0][9][i]) / 2 for i in (0, 1))
+            if self._spread is None or self._middle is None:
+                self._spread, self._middle = d, mid
+                return
+            grown, dx, dy = d - self._spread, mid[0] - self._middle[0], mid[1] - self._middle[1]
+            if abs(grown) > 0.006 and abs(grown) >= math.hypot(dx, dy):
+                send("zoom", grown * 4.0, 0.0)
+            elif 0.006 < math.hypot(dx, dy) < 0.12:
+                send("pan", dx, dy)
+            elif abs(grown) <= 0.006 and math.hypot(dx, dy) <= 0.006:
+                return
+            self._spread, self._middle = d, mid
             return
-        self._spread = None
+        self._spread = self._middle = None
         points = hands[0][0]
         palm = points[9]
         op = "orbit" if self._pinched else None

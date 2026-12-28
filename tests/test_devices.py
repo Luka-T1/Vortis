@@ -35,7 +35,7 @@ def test_tv_probe_reaches_a_listening_port():
     srv.listen(1)
     host = f"127.0.0.1:{srv.getsockname()[1]}"
     p = devices.TvProbe(every=0)
-    assert p.poll(host) is None
+    assert p.poll(host) in (None, True)   # the answer may already be in
     for _ in range(50):
         if p.online is not None:
             break

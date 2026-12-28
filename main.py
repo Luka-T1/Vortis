@@ -1242,6 +1242,8 @@ class JarvisLive:
                 on_status=self.ui.gesture_status, on_drag=self.ui.gesture_drag)
             self._gestures.router.hud = self._gesture_frame
             self._gestures.router.inventor = self._gesture_inventor
+            self._gestures.router.text_scroll = self._gesture_scroll
+            self._gestures.router.two = self._gesture_two
             from core import lab
 
             self._gestures.router.model = lab.hand
@@ -1260,6 +1262,18 @@ class JarvisLive:
         pointer = frame.pop("pointer", None)
         STATE.merge("hands", **frame)
         STATE.update(pointer=pointer)
+
+    @staticmethod
+    def _gesture_scroll(amount: float) -> None:
+        from core import hud_views
+
+        hud_views.scroll_by(amount)
+
+    @staticmethod
+    def _gesture_two(pair) -> None:
+        from core.hud_state import STATE
+
+        STATE.update(two_hands=pair)
 
     @staticmethod
     def _gesture_inventor(op: str, dx: float, dy: float) -> None:

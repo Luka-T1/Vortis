@@ -144,6 +144,27 @@ class InventorService:
         else:
             self.worker.submit(lambda app: ops.set_view(app, name))
 
+    # An eighth of a turn, a quarter of the picture, a step closer: (orbit, pan, zoom)
+    LOOKS = {"turn_left": ((-0.156, 0.0), (0.0, 0.0), 0.0), "turn_right": ((0.156, 0.0), (0.0, 0.0), 0.0),
+             "turn_up": ((0.0, -0.156), (0.0, 0.0), 0.0), "turn_down": ((0.0, 0.156), (0.0, 0.0), 0.0),
+             "slide_left": ((0.0, 0.0), (-0.17, 0.0), 0.0), "slide_right": ((0.0, 0.0), (0.17, 0.0), 0.0),
+             "slide_up": ((0.0, 0.0), (0.0, -0.17), 0.0), "slide_down": ((0.0, 0.0), (0.0, 0.17), 0.0),
+             "closer": ((0.0, 0.0), (0.0, 0.0), 0.3), "farther": ((0.0, 0.0), (0.0, 0.0), -0.4)}
+
+    def look(self, where: str) -> str:
+        """Turn, slide or zoom the picture of the model by voice, the way the hands do."""
+        step = self.LOOKS.get(str(where or "").strip().lower())
+        if step is None:
+            return "Say how: " + ", ".join(self.LOOKS) + "."
+        try:
+            self.worker.call(lambda app: ops.move_camera(app, *step), timeout=20)
+        except InventorUnavailable as e:
+            return str(e)
+        except Exception as e:
+            return f"The view was not changed: {_com_message(e)}"
+        self.connected = True
+        return "Done. Say one or two words at most."
+
     def _propose(self, app, action: str, p: dict) -> dict:
         key, rule = PROPOSED.get(action, (None, None))
         if key and not p.get(key):

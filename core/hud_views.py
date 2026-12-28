@@ -1,6 +1,7 @@
 """Which HUD panels are on screen, and closing whatever is on it by voice."""
 from __future__ import annotations
 
+import itertools
 import re
 import time
 
@@ -106,6 +107,75 @@ def close(name: str = "") -> str:
 def holo_desk(on: bool) -> str:
     STATE.update(holo_desk=bool(on), camera_backdrop=bool(on))
     return "Holo desk on." if on else "Holo desk off."
+
+
+# ── Moving, sizing and scrolling what is on the screen, by voice ────────────
+
+WHERE = {"left": "left", "levo": "left", "right": "right", "desno": "right", "center": "center", "centre": "center",
+         "middle": "center", "sredina": "center", "sredinu": "center", "up": "up", "gore": "up", "down": "down",
+         "dole": "down", "top": "top", "vrh": "top", "početak": "top", "pocetak": "top", "bottom": "bottom",
+         "end": "bottom", "kraj": "bottom", "dno": "bottom"}
+_NAMED = {"doc": "The document", "holo": "The 3D part"}
+_moves = itertools.count(1)
+
+
+def _target(name: str = "") -> str:
+    """Which thing on the screen to act on: the one named, or the one on top."""
+    up = STATE.newest_first()
+    words = set(re.findall(r"[^\W_]+", str(name or "").lower()))
+    for key in ("doc", "holo", "clay"):
+        if key in up and words & set(_KINDS[key]):
+            return key
+    return next((k for k in up if k in ("doc", "holo", "clay")), "")
+
+
+def arrange(op: str, where: str = "", name: str = "") -> str:
+    """op: move, bigger, smaller, normal, scroll or turn. The page does it at once."""
+    key = _target(name)
+    if key == "clay":
+        return "The modelling desk is on top; use the clay tool for it."
+    if not key:
+        return "Nothing that can be moved is on the Vortis screen."
+    place = WHERE.get(str(where or "").strip().lower(), "")
+    allowed = {"move": ("left", "right", "center", "up", "down"), "scroll": ("up", "down", "top", "bottom"),
+               "turn": ("left", "right", "up", "down")}.get(op)
+    if op == "move" and place in ("top", "bottom"):
+        place = "up" if place == "top" else "down"
+    if allowed and place not in allowed:
+        return f"Say where: {', '.join(allowed)}."
+    if op == "scroll" and key != "doc":
+        return "Only a document can be scrolled."
+    if op == "turn" and key != "holo":
+        return "Only a 3D part can be turned."
+    STATE.update(hud_move={"n": next(_moves), "id": f"{time.time():.3f}", "on": key, "op": op, "where": place})
+    return f"{_NAMED[key]}: {op} {place}".strip() + ". Say one or two words at most."
+
+
+def scroll_by(amount: float) -> None:
+    """The hand scrolls the open document; amount is in screen heights, down is positive."""
+    if STATE.get("doc") and amount:
+        STATE.update(scroll={"id": f"h{next(_moves)}", "dy": round(float(amount), 4), "hand": True})
+
+
+def show_again() -> str:
+    """The last document, back on the screen."""
+    from gui import web_hud
+
+    doc = web_hud._LAST.get("doc")
+    if not doc:
+        return "Nothing has been shown yet."
+    STATE.update(doc=doc)
+    return f"{doc.get('title') or 'The document'} is on the screen again."
+
+
+def show_part() -> str:
+    held = STATE.get("holo") or {}
+    if held.get("open"):
+        return "The 3D part is already on the screen."
+    from gui import web_hud
+
+    web_hud._bg(web_hud._holo)
+    return "The 3D part is coming up on the screen."
 
 
 # ── "close the window": whatever the user sees on the Vortis screen ─────────
@@ -284,9 +354,31 @@ _CLOSERS = {"computer_settings", "computer_control", "window_control", "browser_
 _CLOSING = re.compile(r"clos|hide|stop|quit|minimi|escape|esc\b|show_desktop|sleep_display|dismiss", re.IGNORECASE)
 
 
+_KEYS_HERE = {"scroll_up": ("scroll", "up"), "scroll_down": ("scroll", "down"), "page_up": ("scroll", "up"),
+              "page_down": ("scroll", "down"), "scroll_top": ("scroll", "top"), "scroll_bottom": ("scroll", "bottom"),
+              "zoom_in": ("bigger", ""), "zoom_out": ("smaller", ""), "zoom_reset": ("normal", "")}
+
+
+def _here_instead(action: str) -> str:
+    """Scrolling and zooming go to the document or part on the Vortis screen when that is
+    the window in front: the wheel and the shortcuts of Windows do not reach it."""
+    if action not in _KEYS_HERE or _target() not in ("doc", "holo"):
+        return ""
+    from core.gesture_modes import foreground_mode
+
+    op, where = _KEYS_HERE[action]
+    if foreground_mode() != "hud" or (op == "scroll" and _target() != "doc"):
+        return ""
+    return arrange(op, where)
+
+
 def instead_of(tool: str, args: dict, said: str, said_at: float, player=None) -> str:
     """The user said 'close the window' and the model picked a tool: close what
     is on the Vortis screen instead. '' lets the tool run as it was called."""
+    if tool == "computer_settings":
+        moved = _here_instead(str(args.get("action") or "").strip().lower())
+        if moved:
+            return moved
     kind = wants_close(said) if tool in _CLOSERS else ""
     if not kind:
         return ""
