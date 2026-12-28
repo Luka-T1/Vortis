@@ -4,7 +4,8 @@ turns and scales with the hands, and that voice adds, sizes and combines.
 This module owns the scene. The HUD draws it and sends back what a hand did;
 voice (plugins/clay.py) changes it directly; core/inventor/clay.py turns it
 into a real part. Lengths are millimetres, Z is up, positions are centres and
-turns are quaternions [x, y, z, w].
+turns are quaternions [x, y, z, w]. A body the user has sculpted is "free": it
+also carries the points of its skin (core/clay_net.py) and the shape it began as.
 """
 from __future__ import annotations
 
@@ -16,12 +17,16 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+from core import clay_net
 from core.hud_state import STATE
 
 FILE = Path.home() / ".vortis" / "clay.json"
 KINDS = ("box", "cylinder", "cone", "sphere")
 ROLES = ("solid", "cut")
-TOOLS = ("pull", "move", "lift", "turn")
+FREE = "free"
+TOOLS = ("clay", "smooth", "pull", "move", "lift", "turn")
+BRUSHES = (0.18, 0.35, 0.6)     # reach of a finger, as a share of the body's longest side
+VIEWS = ("in", "out", "fit", "front", "back", "left", "right", "top", "iso")
 SNAPS = (0.5, 1.0, 5.0, 10.0)
 DEFAULT_SIZE = {"box": (40, 40, 40), "cylinder": (30, 30, 40), "cone": (40, 40, 40), "sphere": (40, 40, 40)}
 MIN_MM, MAX_MM, FAR_MM = 0.5, 2000.0, 5000.0
@@ -45,6 +50,11 @@ CURRENT_WORDS = ("", "it", "this", "that", "selected", "ovo", "to", "nju", "njeg
 
 class ClayError(ValueError):
     pass
+
+
+def made_as(p: dict) -> str:
+    """The simple shape a body is or began as."""
+    return p.get("base") or p["kind"]
 
 
 def kind_of(word: str) -> Optional[str]:
@@ -128,7 +138,19 @@ def size_text(p: dict) -> str:
 
 
 def describe(p: dict) -> str:
-    return f"{p['name']} ({'cut, ' if p['role'] == 'cut' else ''}{size_text(p)})"
+    kind = "cut, " if p["role"] == "cut" else ""
+    return f"{p['name']} ({kind}{'sculpted, ' if p['kind'] == FREE else ''}{size_text(p)})"
+
+
+def skin(p: dict):
+    """Points of a body's skin in mm around its own centre, for a sculpted or a simple one."""
+    base = made_as(p)
+    return clay_net.points(base, p["net"] if p["kind"] == FREE else clay_net.skin(base)[0], p["size"])
+
+
+def skins() -> dict:
+    """Every simple shape as points and patches, so a screen can start sculpting without asking."""
+    return {b: {**clay_net.layout(b), "pts": clay_net.fresh(b)} for b in clay_net.BASES}
 
 
 class Desk:
@@ -137,10 +159,16 @@ class Desk:
         self._lock = threading.RLock()
         self.parts: list = []
         self.sel = ""
-        self.tool = "pull"
+        self.tool = "clay"
         self.snap = 1.0
         self.open = False
         self.busy = ""
+        self.name = ""
+        self.brush = 1
+        self.mirror = False
+        self.link = ""          # what Inventor is doing with this desk: "", "starting", "live"
+        self.cam: list = [0, ""]
+        self.follow = None      # core.inventor.clay_live: called with (parts, still in the hand)
         self.v = 0
         self._n = 0
         self._undo: list = []
@@ -153,12 +181,17 @@ class Desk:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             parts = []
             for p in data["parts"][:MAX_PARTS]:
-                if p["kind"] in KINDS and p["role"] in ROLES:
-                    parts.append({"id": str(p["id"]), "name": str(p["name"]), "kind": p["kind"], "role": p["role"],
+                if p["kind"] in (*KINDS, FREE) and p["role"] in ROLES:
+                    free = {}
+                    if p["kind"] == FREE:
+                        clay_net.points(p["base"], p["net"])
+                        free = {"base": p["base"], "net": tuple(p["net"])}
+                    parts.append({**free, "id": str(p["id"]), "name": str(p["name"]), "kind": p["kind"], "role": p["role"],
                                   "pos": [number(c) for c in p["pos"]][:3], "size": shaped(p["kind"], p["size"]),
                                   "quat": unit_quat(p["quat"])})
             self.parts = parts
             self._n = int(data.get("n") or len(parts))
+            self.name = str(data.get("name") or "")
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
@@ -166,7 +199,7 @@ class Desk:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".part")
-            tmp.write_text(json.dumps({"n": self._n, "parts": self.parts}), encoding="utf-8")
+            tmp.write_text(json.dumps({"n": self._n, "name": self.name, "parts": self.parts}), encoding="utf-8")
             tmp.replace(self.path)
         except OSError as e:
             print(f"[Clay] not saved: {e}")
@@ -175,7 +208,8 @@ class Desk:
         with self._lock:
             self.v += 1
             data = {"open": self.open, "v": self.v, "parts": copy.deepcopy(self.parts), "sel": self.sel,
-                    "tool": self.tool, "snap": self.snap, "busy": self.busy}
+                    "tool": self.tool, "snap": self.snap, "busy": self.busy, "name": self.name, "brush": self.brush,
+                    "mirror": self.mirror, "link": self.link, "cam": list(self.cam)}
             if self.open:
                 try:
                     from core.hud_mirror import access_key
@@ -194,12 +228,17 @@ class Desk:
                 fields = {"doc": None}
                 if holo.get("open"):
                     fields["holo"] = dict(holo, open=False, auto=False)
+                fields["clay_skins"] = skins()
                 STATE.update(**fields)
             self.publish()
 
     def hide(self) -> bool:
         with self._lock:
             was, self.open = self.open, False
+            if was and self.follow:
+                from core.inventor import clay_live
+
+                clay_live.stop(self)
             if was:
                 self.publish()
             return was
@@ -223,6 +262,14 @@ class Desk:
             self.sel = self.parts[-1]["id"] if self.parts else ""
         self._save()
         self.publish()
+        self._tell(self.parts, False)
+
+    def _tell(self, parts: list, moving: bool) -> None:
+        if self.follow:
+            try:
+                self.follow(copy.deepcopy(parts), moving)
+            except Exception as e:
+                print(f"[Clay] Inventor: {e}")
 
     def undo(self) -> bool:
         return self._step(self._undo, self._redo)
@@ -260,7 +307,7 @@ class Desk:
             m = re.fullmatch(r"(.+?)\s*(\d+)?", text)
             kind = kind_of(m.group(1))
             if kind:
-                same = [p for p in self.parts if p["kind"] == kind]
+                same = [p for p in self.parts if made_as(p) == kind]
                 if m.group(2):
                     same = [p for p in same if p["name"].endswith(f" {m.group(2)}")]
                 if same:
@@ -308,7 +355,7 @@ class Desk:
             part["pos"] = self._placed(part["pos"])
             self._mark()
             self._n += 1
-            count = 1 + max((int(p["name"].rsplit(" ", 1)[1]) for p in self.parts if p["kind"] == kind), default=0)
+            count = 1 + max((int(p["name"].rsplit(" ", 1)[1]) for p in self.parts if made_as(p) == kind), default=0)
             part.update(id=f"b{self._n}", name=f"{kind.capitalize()} {count}")
             self.parts.append(part)
             self.sel = part["id"]
@@ -335,6 +382,8 @@ class Desk:
             if p["kind"] == "box":
                 raise ClayError("a box has width, depth and height, not a diameter")
             s[0] = v
+            if p["kind"] == FREE:
+                s[1] = v
         return shaped(p["kind"], s)
 
     @staticmethod
@@ -420,9 +469,9 @@ class Desk:
         with self._lock:
             src = self.find(target)
             at = {"x": src["pos"][0] + 2 * half_extent(src)[0] + GAP, "y": src["pos"][1], "z": src["pos"][2]}
-            made = self.add(src["kind"], src["role"], at=at, on=src["id"])
+            made = self.add(made_as(src), src["role"], at=at, on=src["id"])
             p = self.get(made["id"])
-            p["size"], p["quat"] = list(src["size"]), list(src["quat"])
+            p.update({k: copy.deepcopy(src[k]) for k in ("kind", "base", "net", "size", "quat") if k in src})
             self._changed()
             return copy.deepcopy(p)
 
@@ -439,7 +488,7 @@ class Desk:
             if not self.parts:
                 return False
             self._mark()
-            self.parts, self.sel = [], ""
+            self.parts, self.sel, self.name = [], "", ""
             self._changed()
             return True
 
@@ -477,6 +526,111 @@ class Desk:
             self.sel = pid
             self._changed()
 
+    # ── Sculpting ──────────────────────────────────────────────────────────
+    def _reskin(self, p: dict, base: str, mm) -> None:
+        """Give a body a new skin, in mm around its present centre. Its size and centre follow the skin."""
+        net, size, mid = clay_net.settle(mm)
+        if min(size) < MIN_MM or max(size) > MAX_MM:
+            raise ClayError(f"a body stays between {MIN_MM:g} and {MAX_MM:g} mm")
+        if clay_net.volume(base, clay_net.points(base, net, size)) <= 0:
+            raise ClayError("that would turn the body inside out")
+        axes = axes_of(p["quat"])
+        pos = self._placed([c + sum(axes[i][k] * mid[i] for i in range(3)) for k, c in enumerate(p["pos"])])
+        self._mark()
+        p.update(kind=FREE, base=base, net=net, size=[round(v, 3) for v in size], pos=pos)
+        self.sel = p["id"]
+
+    def sculpt(self, pid: str, net) -> None:
+        """What the fingers left behind: every point of the skin in mm around the body's centre."""
+        with self._lock:
+            p = self.get(pid)
+            base = made_as(p)
+            try:
+                self._reskin(p, base, clay_net.points(base, net))
+            except clay_net.NetError as e:
+                raise ClayError(str(e)) from None
+            self._changed()
+
+    def form(self, target: str, op: str, amount=None, side: str = "", radius=None) -> dict:
+        """A change of the whole skin by voice: smooth, round, taper, twist, bend, bulge or push a side."""
+        with self._lock:
+            p = self.find(target)
+            base = made_as(p)
+            amount = None if amount in (None, "") else number(amount, "amount")
+            radius = None if radius in (None, "") else max(MIN_MM, number(radius, "radius"))
+            try:
+                self._reskin(p, base, clay_net.form(base, skin(p), op, amount, str(side or "").lower(), radius))
+            except clay_net.NetError as e:
+                raise ClayError(str(e)) from None
+            self._changed()
+            return copy.deepcopy(p)
+
+    def set_brush(self, size) -> int:
+        words = {"small": 0, "s": 0, "medium": 1, "m": 1, "large": 2, "big": 2, "l": 2}
+        with self._lock:
+            text = str(size).lower()
+            step = {"bigger": 1, "smaller": -1}.get(text)
+            if step is None and text not in words:
+                raise ClayError("a brush is small, medium or large")
+            self.brush = words[text] if step is None else min(2, max(0, self.brush + step))
+            self.publish()
+            return self.brush
+
+    def set_mirror(self, on: bool) -> None:
+        with self._lock:
+            self.mirror = bool(on)
+            self.publish()
+
+    def look(self, view: str) -> None:
+        if view not in VIEWS:
+            raise ClayError(f"views are {', '.join(VIEWS)}")
+        with self._lock:
+            self.cam = [self.cam[0] + 1, view]
+            self.publish()
+
+    def set_link(self, text: str) -> None:
+        with self._lock:
+            if text != self.link:
+                self.link = text
+                self.publish()
+
+    def replace(self, name: str, bodies: list) -> list:
+        """A whole starting model at once; one undo brings the old desk back."""
+        made = []
+        for b in bodies[:MAX_PARTS]:
+            kind = b["kind"] if b["kind"] in KINDS else kind_of(b["kind"])
+            if not kind:
+                raise ClayError(f"bodies are {', '.join(KINDS)}")
+            count = 1 + sum(1 for m in made if m["kind"] == kind)
+            made.append({"id": f"b{self._n + len(made) + 1}", "name": f"{kind.capitalize()} {count}", "kind": kind,
+                         "role": "cut" if b.get("role") == "cut" else "solid", "pos": self._placed(b["pos"]),
+                         "size": shaped(kind, b["size"]), "quat": unit_quat(b.get("quat") or (0, 0, 0, 1))})
+        if not any(m["role"] == "solid" for m in made):
+            raise ClayError("the model has no solid body")
+        with self._lock:
+            self._mark()
+            self._n += len(made)
+            self.parts, self.name = made, " ".join(str(name or "").split())[:60]
+            self.sel = next(m["id"] for m in made if m["role"] == "solid")
+            self._changed()
+            return copy.deepcopy(made)
+
+    def moving(self, m: dict) -> None:
+        """A body while a hand still holds it: nothing is kept, only Inventor is told."""
+        if not self.follow:
+            return
+        parts = copy.deepcopy(self.parts)
+        p = next((q for q in parts if q["id"] == m.get("id")), None)
+        if p is None:
+            return
+        if m.get("net"):
+            base = made_as(p)
+            mm = clay_net.points(base, m["net"])
+            p.update(kind=FREE, base=base, net=tuple(mm.ravel().tolist()), size=[1.0, 1.0, 1.0])
+        else:
+            p.update(pos=self._placed(m["pos"]), size=shaped(p["kind"], m["size"]), quat=unit_quat(m["quat"]))
+        self._tell(parts, True)
+
     def scene(self) -> list:
         with self._lock:
             return copy.deepcopy(self.parts)
@@ -486,10 +640,11 @@ class Desk:
             if not self.parts:
                 return "The desk is empty."
             sel = next((p["name"] for p in self.parts if p["id"] == self.sel), "")
+            title = f"{self.name}: " if self.name else ""
             lo, hi = bounds(self.parts)
-            return ("On the desk: " + ", ".join(describe(p) for p in self.parts)
+            return (f"On the desk: {title}" + ", ".join(describe(p) for p in self.parts)
                     + f". Overall {hi[0] - lo[0]:g} x {hi[1] - lo[1]:g} x {hi[2] - lo[2]:g} mm."
-                    + (f" Selected: {sel}." if sel else ""))
+                    + (f" Selected: {sel}." if sel else "") + (" Inventor follows live." if self.link == "live" else ""))
 
     # ── From the HUD ───────────────────────────────────────────────────────
     def touch(self, m: dict) -> None:
@@ -500,11 +655,24 @@ class Desk:
             if op == "close":
                 self.hide()
                 return
+            if op == "moving":
+                if m.get("v") == self.v and m.get("source") != "remote":
+                    self.moving(m)
+                return
             if m.get("v") != self.v:
                 self.publish()
                 return
             if op == "shape":
                 self.shape(str(m.get("id") or ""), m.get("pos") or (), m.get("size") or (), m.get("quat") or ())
+            elif op == "sculpt":
+                self.sculpt(str(m.get("id") or ""), m.get("net") or ())
+            elif op == "brush":
+                self.brush = (self.brush + 1) % len(BRUSHES)
+                self.publish()
+            elif op == "mirror":
+                self.set_mirror(not self.mirror)
+            elif op == "live":
+                threading.Thread(target=follow, args=(not self.link,), daemon=True, name="clay-live").start()
             elif op == "select":
                 self.select(str(m.get("id") or ""))
             elif op == "tool":
@@ -553,7 +721,20 @@ def open_desk() -> Desk:
         set_mode("hud", sticky=False)
     except Exception as e:
         print(f"[Clay] gestures: {e}")
+    if not d.link:
+        threading.Thread(target=_follow_running, daemon=True, name="clay-live").start()
     return d
+
+
+def _follow_running() -> None:
+    """Follow in Inventor by itself only when Inventor is already up; starting it slows the hands down."""
+    try:
+        from core.inventor.com import inventor_pids
+
+        if inventor_pids() and is_open():
+            follow(True)
+    except Exception as e:
+        print(f"[Clay] Inventor: {e}")
 
 
 def to_inventor(name: str = "") -> str:
@@ -570,7 +751,7 @@ def to_inventor(name: str = "") -> str:
     try:
         from core.inventor.service import service
 
-        text = service().run("from_clay", {"parts": parts, "name": name})
+        text = service().run("from_clay", {"parts": parts, "name": name or d.name})
     except Exception as e:
         text = f"Not done: {e}."
     finally:
@@ -593,3 +774,11 @@ def _front() -> None:
             appidentity.focus(found[0])
     except Exception as e:
         print(f"[Clay] Inventor window: {e}")
+
+
+def follow(on: bool, name: str = "") -> str:
+    """Let Inventor show every change as it is made. Starting it can take as long as Inventor needs."""
+    from core.inventor import clay_live
+
+    d = desk()
+    return clay_live.start(d, name or d.name) if on else clay_live.stop(d)

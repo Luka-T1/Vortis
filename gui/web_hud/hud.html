@@ -107,7 +107,7 @@ html,body{margin:0;height:100%;background:#010309;overflow:hidden}
 </style>
 </head>
 <body>
-<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div><div id="holoSend"><button data-t="stl">STL</button><button data-t="step">STEP</button><button data-t="tv">TV</button></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section><section id="clay"><header><b>MODEL</b><div class="b" data-tool="pull">PULL</div><div class="b" data-tool="move">MOVE</div><div class="b" data-tool="lift">LIFT</div><div class="b" data-tool="turn">TURN</div><i></i><div class="b" data-add="box">+ BOX</div><div class="b" data-add="cylinder">+ CYL</div><div class="b" data-add="cone">+ CONE</div><div class="b" data-add="sphere">+ BALL</div></header><div class="v"><canvas id="clayCv"></canvas><canvas id="clayOv"></canvas></div><footer><div class="b" data-op="role" data-need="1">CUT</div><div class="b" data-op="copy" data-need="1">COPY</div><div class="b" data-op="delete" data-need="1">DELETE</div><div class="b" data-op="undo">UNDO</div><div class="b" data-op="redo">REDO</div><div class="b" data-view="1">VIEW</div><i id="clayInfo"></i><div class="b go" data-op="inventor" data-need="1">INVENTOR</div><div class="b" data-op="close">CLOSE</div></footer></section><div id="dock"></div><div id="approve"></div></div></div>
+<div id="stage"><div id="scene"><canvas id="bg"></canvas><div id="rain"></div><div id="under"></div><div id="glowR"></div><canvas id="mid"></canvas><div id="over"></div><canvas id="pan"></canvas></div><canvas id="hud"></canvas><div id="ui"><section id="holo"><header><b id="holoName">HOLO</b><i id="holoInfo"></i><button id="holoClose">CLOSE</button></header><canvas id="holoCv"></canvas><div id="holoCo"></div><div id="holoDim"></div><div id="holoSend"><button data-t="stl">STL</button><button data-t="step">STEP</button><button data-t="tv">TV</button></div></section><section id="doc"><header><b id="docTitle"></b><i id="docTag"></i><button id="docClose">CLOSE</button></header><div class="body" id="docBody"></div></section><section id="clay"><header><b id="clayName">MODEL</b><div class="b" data-tool="clay">CLAY</div><div class="b" data-tool="smooth">SMOOTH</div><div class="b" data-op="brush">M</div><div class="b" data-op="mirror">MIRROR</div><div class="b" data-tool="pull">PULL</div><div class="b" data-tool="move">MOVE</div><div class="b" data-tool="lift">LIFT</div><div class="b" data-tool="turn">TURN</div><i></i><div class="b" data-add="box">+ BOX</div><div class="b" data-add="cylinder">+ CYL</div><div class="b" data-add="cone">+ CONE</div><div class="b" data-add="sphere">+ BALL</div></header><div class="v"><canvas id="clayCv"></canvas><canvas id="clayOv"></canvas></div><footer><div class="b" data-op="role" data-need="1">CUT</div><div class="b" data-op="copy" data-need="1">COPY</div><div class="b" data-op="delete" data-need="1">DELETE</div><div class="b" data-op="undo">UNDO</div><div class="b" data-op="redo">REDO</div><div class="b" data-view="1">VIEW</div><i id="clayInfo"></i><div class="b" data-op="live">LIVE</div><div class="b go" data-op="inventor" data-need="1">INVENTOR</div><div class="b" data-op="close">CLOSE</div></footer></section><div id="dock"></div><div id="approve"></div></div></div>
 <script>
 (()=>{
 const H=900,TAU=Math.PI*2;let W=1600;
@@ -782,12 +782,12 @@ setChip('');
 // turns a pinch into a pull, a move or a turn, sent back when the hand lets go.
 const H=window.VORTIS.holo,el=$('clay'),cv=$('clayCv'),ov=$('clayOv'),info=$('clayInfo'),o=ov.getContext('2d');
 const btns=[...el.querySelectorAll('.b')];
-const C={on:false,v:0,parts:[],sel:'',tool:'pull',snap:1,busy:'',yaw:-.9,pitch:.5,dist:220,mid:[0,0,20],ready:false,dirty:true,
+const C={on:false,v:0,parts:[],sel:'',tool:'clay',snap:1,busy:'',brush:1,link:'',clayed:'',yaw:-.9,pitch:.5,dist:220,mid:[0,0,20],ready:false,dirty:true,
  bodies:new Map(),drag:null,two:null,armed:null,pend:null,hover:null,tag:''};
-let T=null,ren,scene,cam,ray,grid,geos,raf=0;
+let T=null,ren,scene,cam,ray,grid,geos,raf=0,skins=null,moved=0;
 const snapTo=v=>Math.round(v/C.snap)*C.snap;
 const byId=id=>C.parts.find(p=>p.id===id);
-const round=k=>k!=='box';
+const round=k=>k!=='box'&&k!=='free',BRUSH=[.18,.35,.6],baseOf=p=>p.base||p.kind;
 function setup(){
  T=H.HL.three;ren=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});ren.setClearColor(0,0);
  scene=new T.Scene();cam=new T.PerspectiveCamera(36,1,1,20000);cam.up.set(0,0,1);ray=new T.Raycaster();
@@ -812,7 +812,36 @@ function fit(){
  grid=new T.GridHelper(step*40,40,0x59e1ff,0x1d4b5c);grid.rotation.x=Math.PI/2;grid.position.set(Math.round(e.c[0]/step)*step,Math.round(e.c[1]/step)*step,0);
  grid.material.transparent=true;grid.material.opacity=.4;scene.add(grid);C.dirty=true;
 }
-function pose(p){const m=C.bodies.get(p.id);if(!m)return;m.position.set(...p.pos);m.quaternion.set(...p.quat);m.scale.set(...p.size);m.updateMatrixWorld(true);C.dirty=true;}
+// ── A sculpted body: patches of points, drawn smooth inside and sharp only where the skin really folds ──
+function skinOf(b){
+ const k=skins&&skins[b];if(!k)return null;if(k.tri)return k;
+ const n=k.n+1,per=n*n,all=k.patches.flat(),tri=[],lines=[],at=new Map();
+ k.patches.forEach((p,q)=>{const o=q*per;for(let i=0;i<k.n;i++)for(let j=0;j<k.n;j++){const a=o+i*n+j;tri.push(a,a+1,a+n+1,a,a+n+1,a+n);}
+  const st=k.n>12?4:5;for(let i=0;i<n;i+=st)for(let j=0;j<k.n;j++)lines.push(o+i*n+j,o+i*n+j+1,o+j*n+i,o+(j+1)*n+i);});
+ all.forEach((id,i)=>{if(!at.has(id))at.set(id,[]);at.get(id).push(i);});
+ k.shared=[...at.values()].filter(a=>a.length>1);const near=Array.from({length:k.pts.length/3},()=>new Set());
+ for(const p of k.patches)for(let i=0;i<n;i++)for(let j=0;j<n;j++){const a=p[i*n+j];if(j<k.n){const b=p[i*n+j+1];near[a].add(b);near[b].add(a);}if(i<k.n){const b=p[(i+1)*n+j];near[a].add(b);near[b].add(a);}}
+ k.near=near.map(s=>[...s]);k.all=all;k.lines=lines;k.tri=tri;return k;
+}
+function mmOf(p){const k=skinOf(baseOf(p));if(!k)return null;const src=p.kind==='free'?p.net:k.pts,out=new Float32Array(src.length);for(let i=0;i<src.length;i++)out[i]=src[i]*p.size[i%3];return out;}
+function freeMesh(p){
+ const k=skinOf(p.base),g=new T.BufferGeometry(),pos=new T.BufferAttribute(new Float32Array(k.all.length*3),3),nor=new T.BufferAttribute(new Float32Array(k.all.length*3),3);
+ g.setAttribute('position',pos);g.setAttribute('normal',nor);g.setIndex(k.tri);
+ const e=new T.BufferGeometry();e.setAttribute('position',pos);e.setIndex(k.lines);
+ const m=new T.Mesh(g,new T.MeshLambertMaterial({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})),l=new T.LineSegments(e,new T.LineBasicMaterial({transparent:true,opacity:.35}));
+ m.frustumCulled=l.frustumCulled=false;m.add(l);return m;
+}
+function fill(m,p,mm){
+ const k=skinOf(p.base),g=m.geometry,a=g.attributes.position.array,nn=g.attributes.normal,b=nn.array,t=k.tri;
+ k.all.forEach((id,i)=>{a[i*3]=mm[id*3];a[i*3+1]=mm[id*3+1];a[i*3+2]=mm[id*3+2];});b.fill(0);
+ for(let i=0;i<t.length;i+=3){const x=t[i]*3,y=t[i+1]*3,z=t[i+2]*3,ux=a[y]-a[x],uy=a[y+1]-a[x+1],uz=a[y+2]-a[x+2],vx=a[z]-a[x],vy=a[z+1]-a[x+1],vz=a[z+2]-a[x+2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;for(const q of [x,y,z]){b[q]+=nx;b[q+1]+=ny;b[q+2]+=nz;}}
+ const unit=i=>{const l=Math.hypot(b[i],b[i+1],b[i+2])||1;b[i]/=l;b[i+1]/=l;b[i+2]/=l;};
+ for(let i=0;i<b.length;i+=3)unit(i);
+ for(const s of k.shared){const old=s.map(i=>[b[i*3],b[i*3+1],b[i*3+2]]);s.forEach((i,q)=>{const o=old[q],sum=[0,0,0];for(const w of old)if(w[0]*o[0]+w[1]*o[1]+w[2]*o[2]>.75)for(let c=0;c<3;c++)sum[c]+=w[c];b[i*3]=sum[0];b[i*3+1]=sum[1];b[i*3+2]=sum[2];unit(i*3);});}
+ g.attributes.position.needsUpdate=nn.needsUpdate=true;g.computeBoundingSphere();g.computeBoundingBox();m.userData.mm=mm;C.dirty=true;
+}
+function pose(p){const m=C.bodies.get(p.id);if(!m)return;m.position.set(...p.pos);m.quaternion.set(...p.quat);
+ if(p.kind==='free'){const u=m.userData,key=p.size.join();if(u.net!==p.net||u.key!==key){u.net=p.net;u.key=key;fill(m,p,mmOf(p));}}else m.scale.set(...p.size);m.updateMatrixWorld(true);C.dirty=true;}
 function paint(p){
  const m=C.bodies.get(p.id),cut=p.role==='cut',on=p.id===C.sel;if(!m)return;
  m.material.color.set(cut?0xe0254b:on?0x4fc3e8:0x2f7f9e);m.material.transparent=cut;m.material.opacity=cut?.38:1;m.material.depthWrite=!cut;m.material.depthTest=!cut;m.renderOrder=cut?1:0;
@@ -820,17 +849,18 @@ function paint(p){
 }
 function sync(){
  if(!C.ready)return;
- for(const [id,m] of C.bodies){const p=byId(id);if(!p||p.kind!==m.userData.kind){scene.remove(m);m.material.dispose();m.children[0].material.dispose();C.bodies.delete(id);}}
+ for(const [id,m] of C.bodies){const p=byId(id);if(!p||p.kind!==m.userData.kind||p.base!==m.userData.base){scene.remove(m);if(m.userData.kind==='free'){m.geometry.dispose();m.children[0].geometry.dispose();}m.material.dispose();m.children[0].material.dispose();C.bodies.delete(id);}}
  for(const p of C.parts){
-  if(!C.bodies.has(p.id)){const [g,e]=geos[p.kind],m=new T.Mesh(g,new T.MeshLambertMaterial({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
-   m.userData={id:p.id,kind:p.kind};m.add(new T.LineSegments(e,new T.LineBasicMaterial()));scene.add(m);C.bodies.set(p.id,m);}
+  if(!C.bodies.has(p.id)){let m;if(p.kind==='free'){if(!skinOf(p.base))continue;m=freeMesh(p);}else{const [g,e]=geos[p.kind];m=new T.Mesh(g,new T.MeshLambertMaterial({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));m.add(new T.LineSegments(e,new T.LineBasicMaterial()));}
+   m.userData={id:p.id,kind:p.kind,base:p.base};scene.add(m);C.bodies.set(p.id,m);}
   pose(p);paint(p);}
  const e=extent();if(e.r>C.fitR*1.25||e.r<C.fitR*.4||Math.hypot(...e.c.map((v,k)=>v-C.mid[k]))>C.fitR)fit();
 }
-function sizeText(p){const s=p.size;return p.kind==='sphere'?'Ø '+s[0]:p.kind==='box'?`X ${s[0]}  Y ${s[1]}  Z ${s[2]}`:`Ø ${s[0]}  Z ${s[2]}`;}
+function sizeText(p){const s=p.size.map(v=>+v.toFixed(1));return p.kind==='sphere'?'Ø '+s[0]:p.kind==='box'||p.kind==='free'?`X ${s[0]}  Y ${s[1]}  Z ${s[2]}`:`Ø ${s[0]}  Z ${s[2]}`;}
 function label(){
- const p=byId(C.sel);info.textContent=C.busy||(p?`${p.name.toUpperCase()}${p.role==='cut'?' · CUT':''} · ${sizeText(p)} MM`:C.parts.length?'PINCH A BODY':'SAY "MAKE A CUBE" OR PINCH + BOX');
- for(const b of btns){const d=b.dataset;if(d.tool)b.classList.toggle('sel',d.tool===C.tool);if(d.need)b.classList.toggle('off',!p||!!C.busy);if(d.op==='role')b.textContent=p&&p.role==='cut'?'SOLID':'CUT';}
+ const p=byId(C.sel);$('clayName').textContent=(C.name||'MODEL').toUpperCase().slice(0,22);info.textContent=C.busy||(p?`${p.name.toUpperCase()}${p.role==='cut'?' · CUT':''} · ${sizeText(p)} MM`:C.parts.length?'PINCH A BODY':'SAY "MAKE A CUBE" OR PINCH + BOX');
+ for(const b of btns){const d=b.dataset;if(d.tool)b.classList.toggle('sel',d.tool===C.tool);if(d.need)b.classList.toggle('off',!p||!!C.busy);if(d.op==='role')b.textContent=p&&p.role==='cut'?'SOLID':'CUT';
+  if(d.op==='brush')b.textContent='● '+'SML'[C.brush];if(d.op==='mirror')b.classList.toggle('sel',C.mirror);if(d.op==='live'){b.classList.toggle('sel',C.link==='live');b.textContent=C.link==='starting'?'WAIT':C.link==='error'?'LIVE !':'LIVE';}}
 }
 function out(m){send(Object.assign({type:'clay',v:C.v},m));}
 // ── From the screen to the scene ──
@@ -840,16 +870,18 @@ function screen(v){const p=v.clone().project(cam);return {x:(p.x+1)/2*cv.clientW
 function pick(q){
  if(q.x<0||q.y<0||q.x>q.w||q.y>q.h)return null;
  // A cutting body is drawn through the solid it sits in, so it is also the one under the hand.
- const hs=aimRay(q).intersectObjects([...C.bodies.values()],false),h=hs.find(x=>(byId(x.object.userData.id)||{}).role==='cut')||hs[0];if(!h)return null;
+ const hs=aimRay(q).intersectObjects([...C.bodies.values()],false),fine=C.tool==='clay'||C.tool==='smooth',cutAt=x=>{const c=byId(x.object.userData.id);return c&&c.role==='cut'&&(!fine||c.id===C.sel);};
+ // Fingers sculpt the solid, not the hole in it, unless the hole was chosen.
+ const h=hs.find(cutAt)||(fine&&hs.find(x=>(byId(x.object.userData.id)||{}).role==='solid'))||hs[0];if(!h)return null;
  const p=byId(h.object.userData.id);if(!p)return null;
  const n=h.face.normal,a=[Math.abs(n.x),Math.abs(n.y),Math.abs(n.z)];let k,s;
- if(p.kind==='box'){k=a.indexOf(Math.max(...a));s=[n.x,n.y,n.z][k]>0?1:-1;}
+ if(!round(p.kind)){k=a.indexOf(Math.max(...a));s=[n.x,n.y,n.z][k]>0?1:-1;}
  else if(p.kind!=='sphere'&&a[2]>.9){k=2;s=n.z>0?1:-1;}
  else{k=-1;s=1;}
  let dir;
  if(k>=0)dir=new T.Vector3(k===0?s:0,k===1?s:0,k===2?s:0).applyQuaternion(h.object.quaternion);
  else{dir=h.point.clone().sub(h.object.position);if(p.kind!=='sphere'){const ax=new T.Vector3(0,0,1).applyQuaternion(h.object.quaternion);dir.addScaledVector(ax,-dir.dot(ax));}dir.normalize();}
- return {id:p.id,k,s,point:h.point.clone(),dir};
+ return {id:p.id,k,s,point:h.point.clone(),dir,n:n.clone().applyQuaternion(h.object.quaternion).normalize()};
 }
 function near(vals,v,lim){let best=null;for(const c of vals)if(Math.abs(c-v)<=lim&&(best===null||Math.abs(c-v)<Math.abs(best-v)))best=c;return best;}
 function half(p){if(p.kind==='sphere')return p.size[0]/2;const q=new T.Quaternion(...p.quat);let h=0;for(let i=0;i<3;i++)h+=Math.abs(new T.Vector3(i===0?1:0,i===1?1:0,i===2?1:0).applyQuaternion(q).z)*p.size[i]/2;return h;}
@@ -871,6 +903,41 @@ function pull(d,p,q){
  if(k<0||(k<2&&round(p.kind))){const D=Math.max(C.snap,snapTo(s0[0]+2*mm));size[0]=size[1]=D;if(p.kind==='sphere')size[2]=D;p.size=size;p.pos=d.start.pos.slice();C.tag='Ø '+D+' MM';return;}
  size[k]=Math.max(C.snap,snapTo(s0[k]+mm));const g=(size[k]-s0[k])/2*h.s,ax=new T.Vector3(k===0?1:0,k===1?1:0,k===2?1:0).applyQuaternion(new T.Quaternion(...p.quat));
  p.size=size;p.pos=[ax.x,ax.y,ax.z].map((u,i)=>+(d.start.pos[i]+u*g).toFixed(4));C.tag='XYZ'[k]+' '+size[k]+' MM';
+}
+// ── Fingers in the clay ──
+// The skin near the pinch follows the hand in the plane of the screen; a spot that looks
+// straight at the user comes out when the hand goes up and in when it goes down.
+function soften(p){if(p.kind==='free')return true;const k=skinOf(p.kind);if(!k)return false;p.base=p.kind;p.kind='free';p.net=k.pts;const m=C.bodies.get(p.id);if(m){scene.remove(m);m.material.dispose();m.children[0].material.dispose();C.bodies.delete(p.id);}
+ const f=freeMesh(p);f.userData={id:p.id,kind:'free',base:p.base};scene.add(f);C.bodies.set(p.id,f);pose(p);paint(p);return true;}
+function reach(p){return Math.max(...p.size)*BRUSH[C.brush];}
+function weights(mm,c,r){const out=[];for(let i=0;i<mm.length;i+=3){const d=((mm[i]-c.x)**2+(mm[i+1]-c.y)**2+(mm[i+2]-c.z)**2)/(r*r);if(d<1)out.push([i,(1-d)**2]);}return out;}
+function touchAt(p,h){const m=C.bodies.get(p.id);return m.worldToLocal(h.point.clone());}
+function holdClay(p,h,q0){
+ const mm=C.bodies.get(p.id).userData.mm,c=touchAt(p,h),r=reach(p),view=cam.position.clone().sub(h.point).normalize();
+ return {q0,h,w:weights(mm,c,r),w2:C.mirror?weights(mm,new T.Vector3(-c.x,c.y,c.z),r):null,face:h.n.dot(view)>.85,plane:cam.getWorldDirection(new T.Vector3())};
+}
+function pulled(t,q){
+ if(t.face){const mm=(t.q0.y-q.y)*2*C.dist*Math.tan(cam.fov*Math.PI/360)/(cv.clientHeight*view.c);return t.h.n.clone().multiplyScalar(mm);}
+ const a=onPlane(t.q0,t.plane,t.h.point),b=onPlane(q,t.plane,t.h.point);return a&&b?b.sub(a):new T.Vector3();
+}
+function shapeClay(p,base,holds,qs){
+ const mm=base.slice(),inv=new T.Quaternion(...p.quat).invert();let far=0;
+ holds.forEach((t,i)=>{const by=pulled(t,qs[i]);far=Math.max(far,by.length());by.applyQuaternion(inv);
+  for(const [k,f] of t.w){mm[k]+=by.x*f;mm[k+1]+=by.y*f;mm[k+2]+=by.z*f;}
+  if(t.w2)for(const [k,f] of t.w2){mm[k]-=by.x*f;mm[k+1]+=by.y*f;mm[k+2]+=by.z*f;}});
+ fill(C.bodies.get(p.id),p,mm);C.tag=far.toFixed(far<10?1:0)+' MM';C.clayed=p.id;
+}
+function clay(d,p,q){if(!d.hold){if(!soften(p))return;d.base=C.bodies.get(p.id).userData.mm;d.hold=[holdClay(p,d.hit,d.q0)];}shapeClay(p,d.base,d.hold,[q]);}
+function smooth(d,p,q){
+ const h=pick(q);if(!h||h.id!==p.id||!soften(p))return;
+ const m=C.bodies.get(p.id),mm=m.userData.mm.slice(),src=m.userData.mm,near=skinOf(p.base).near,c=touchAt(p,h),sp=[weights(src,c,reach(p))];if(C.mirror)sp.push(weights(src,new T.Vector3(-c.x,c.y,c.z),reach(p)));
+ for(const w of sp)for(const [k,f] of w){const ns=near[k/3];for(let c2=0;c2<3;c2++){let s=0;for(const j of ns)s+=src[j*3+c2];mm[k+c2]+=(s/ns.length-src[k+c2])*f*.5;}}
+ fill(m,p,mm);C.tag='SMOOTH';C.clayed=p.id;
+}
+function skinOut(p){return Array.from(C.bodies.get(p.id).userData.mm,v=>Math.round(v*1000)/1000);}
+function sayMoving(p){
+ const t=performance.now();if(!p||C.link!=='live'||location.protocol.startsWith('http')||t-moved<110)return;moved=t;
+ out(C.clayed===p.id?{op:'moving',id:p.id,net:skinOut(p)}:{op:'moving',id:p.id,pos:p.pos,size:p.size,quat:p.quat});
 }
 function onPlane(q,n,at){return aimRay(q).ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(n,at),new T.Vector3());}
 function move(d,p,q){
@@ -894,14 +961,15 @@ function turn(d,p,q){
 }
 function dragging(){
  const d=C.drag,q=local(P.x,P.y);
- if(!d.live){if(Math.hypot(q.x-d.q0.x,q.y-d.q0.y)<7)return;d.live=true;}
+ if(!d.live){if(Math.hypot(q.x-d.q0.x,q.y-d.q0.y)<7&&!(C.tool==='smooth'&&d.hit))return;d.live=true;}
  if(!d.hit){C.yaw=d.yaw-(q.x-d.q0.x)*.007;C.pitch=clamp(d.pitch+(q.y-d.q0.y)*.007,-.2,1.5);C.dirty=true;return;}
  const p=byId(d.hit.id);if(!p){C.drag=null;return;}
- ({pull,move,lift,turn})[C.tool](d,p,q);pose(p);label();
+ ({clay,smooth,pull,move,lift,turn})[C.tool](d,p,q);if(C.tool!=='clay'&&C.tool!=='smooth')pose(p);label();sayMoving(p);
 }
 function same(a,b){return ['pos','size','quat'].every(k=>a[k].every((v,i)=>Math.abs(v-b[k][i])<1e-4));}
 function drop(p,start){
- C.tag='';const late=C.pend;C.pend=null;C.dirty=true;
+ C.tag='';const late=C.pend,clayed=C.clayed;C.pend=null;C.clayed='';C.dirty=true;
+ if(p&&clayed===p.id){out({op:'sculpt',id:p.id,net:skinOut(p)});return true;}
  if(p&&start&&!same(p,start)){out({op:'shape',id:p.id,pos:p.pos,size:p.size,quat:p.quat});return true;}
  if(late)take(late);return false;
 }
@@ -913,21 +981,33 @@ function letGo(){
 }
 // ── Two hands: apart sideways stretches across, apart up and down stretches up, on a slant scales everything ──
 function pair(v){
- if(!v){const t=C.two;C.two=null;if(t)drop(byId(t.id),t.start);return;}
+ if(!v){const t=C.two;C.two=null;if(t&&t.view){C.tag='';return;}if(t)drop(byId(t.id),t.start);return;}
  const a=local(v[0]*W,v[1]*900),b=local(v[2]*W,v[3]*900),dx=b.x-a.x,dy=b.y-a.y,len=Math.max(30,Math.hypot(dx,dy));
  if(!C.two){
-  const p=byId(C.sel)||(C.parts.length===1?C.parts[0]:null);if(!p||C.busy||!C.ready)return;
-  if(C.drag)letGo();
+  if(C.busy||!C.ready)return;if(C.drag)letGo();
+  const ha=pick(a),hb=pick(b),p=byId(C.sel)||(C.parts.length===1?C.parts[0]:null);
+  if(!p||!(ha||hb||beside(p,a)||beside(p,b))){C.two={view:true,len,x:(a.x+b.x)/2,y:(a.y+b.y)/2,dist:C.dist,mid:C.mid.slice()};}
+  else if(C.tool==='clay'&&ha&&hb&&ha.id===hb.id){const g=byId(ha.id);if(!soften(g))return;C.sel=g.id;C.two={id:g.id,clay:C.bodies.get(g.id).userData.mm,holds:[holdClay(g,ha,a),holdClay(g,hb,b)],start:JSON.parse(JSON.stringify(g))};}
+  else{
   const an=Math.atan2(Math.abs(dy),Math.abs(dx))*180/Math.PI,q=new T.Quaternion(...p.quat),e=cam.matrixWorld;let k=-1;
   if(an<30||an>60){const want=new T.Vector3().setFromMatrixColumn(e,an<30?0:1);let best=-1;for(let i=0;i<3;i++){const c=Math.abs(new T.Vector3(i===0?1:0,i===1?1:0,i===2?1:0).applyQuaternion(q).dot(want));if(c>best+1e-6){best=c;k=i;}}}
-  C.two={id:p.id,k,len,start:JSON.parse(JSON.stringify(p))};}
- const t=C.two,p=byId(t.id);if(!p){C.two=null;return;}
+  C.two={id:p.id,k,len,start:JSON.parse(JSON.stringify(p))};}}
+ const t=C.two;
+ if(t.view){t.a=a;t.b=b;const e=cam.matrixWorld,u=2*t.dist*Math.tan(cam.fov*Math.PI/360)/(cv.clientHeight*view.c),x=((a.x+b.x)/2-t.x)*u,y=((a.y+b.y)/2-t.y)*u,X=new T.Vector3().setFromMatrixColumn(e,0),Y=new T.Vector3().setFromMatrixColumn(e,1);
+  C.dist=clamp(t.dist*t.len/len,C.fitR*.8,C.fitR*12);C.mid=t.mid.map((m,i)=>m-X.getComponent(i)*x+Y.getComponent(i)*y);C.tag='VIEW';C.dirty=true;return;}
+ const p=byId(t.id);if(!p){C.two=null;return;}
+ if(t.clay){t.a=a;t.b=b;shapeClay(p,t.clay,t.holds,[a,b]);label();sayMoving(p);return;}
  const f=clamp(len/t.len,.1,10),s0=t.start.size,size=s0.slice(),S1=v=>Math.max(C.snap,snapTo(v*f));
  if(t.k<0||p.kind==='sphere'){for(let i=0;i<3;i++)size[i]=S1(s0[i]);C.tag='× '+f.toFixed(2);}
  else if(t.k<2&&round(p.kind)){size[0]=size[1]=S1(s0[0]);C.tag='Ø '+size[0]+' MM';}
  else{size[t.k]=S1(s0[t.k]);C.tag='XYZ'[t.k]+' '+size[t.k]+' MM';}
- p.size=size;t.a=a;t.b=b;pose(p);label();
+ p.size=size;t.a=a;t.b=b;pose(p);label();sayMoving(p);
 }
+function beside(p,q){const m=C.bodies.get(p.id);if(!m)return false;const b=new T.Box3().setFromObject(m);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(let i=0;i<8;i++){const s=screen(new T.Vector3(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z));x0=Math.min(x0,s.x);x1=Math.max(x1,s.x);y0=Math.min(y0,s.y);y1=Math.max(y1,s.y);}return q.x>x0-60&&q.x<x1+60&&q.y>y0-60&&q.y<y1+60;}
+function look(v){
+ if(v==='in'||v==='out')C.dist=clamp(C.dist*(v==='in'?.7:1.43),C.fitR*.8,C.fitR*12);
+ else{const a={front:[-Math.PI/2,0],back:[Math.PI/2,0],left:[Math.PI,0],right:[0,0],top:[-Math.PI/2,1.5],iso:[-.9,.5]}[v];if(a)[C.yaw,C.pitch]=a;if(C.ready)fit();}
+ C.dirty=true;}
 // ── Buttons and the pointer ──
 function under(){const r=stg.getBoundingClientRect(),e=document.elementFromPoint(P.x*view.c+view.ox+r.left,P.y*view.c+r.top);return e&&e.closest?e.closest('#clay'):null;}
 function btnAt(){if(!P.inside)return null;const x=P.x*view.c+view.ox+stg.getBoundingClientRect().left,y=P.y*view.c+stg.getBoundingClientRect().top,m=P.src==='hand'?6:0;
@@ -952,6 +1032,7 @@ function overlay(){
  const dot=(x,y,on)=>{o.beginPath();o.arc(x,y,on?11:16,0,TAU);o.strokeStyle=on?'#e0254b':'#fff';o.lineWidth=2.5;o.stroke();o.beginPath();o.arc(x,y,2.5,0,TAU);o.fillStyle='#fff';o.fill();};
  if(C.two&&C.two.a){const {a,b}=C.two;o.beginPath();o.moveTo(a.x,a.y);o.lineTo(b.x,b.y);o.strokeStyle='rgba(224,37,75,.8)';o.lineWidth=2;o.stroke();dot(a.x,a.y,true);dot(b.x,b.y,true);if(C.tag)tag(C.tag,(a.x+b.x)/2,(a.y+b.y)/2-30);return;}
  if(!P.inside)return;const q=local(P.x,P.y),hv=C.drag?null:C.hover;
+ if(P.inside&&(C.tool==='clay'||C.tool==='smooth')){const h=hv||(C.drag&&C.drag.hit),p=h&&byId(h.id);if(p){const px=reach(p)*cv.clientHeight*view.c/(2*C.dist*Math.tan(cam.fov*Math.PI/360));o.beginPath();o.arc(q.x,q.y,px,0,TAU);o.strokeStyle='rgba(255,209,102,.75)';o.lineWidth=2;o.setLineDash([6,6]);o.stroke();o.setLineDash([]);}}
  if(hv&&C.tool==='pull'){const a=screen(hv.point),b=screen(hv.point.clone().addScaledVector(hv.dir,C.dist*.09));if(Math.hypot(b.x-a.x,b.y-a.y)>6){const an=Math.atan2(b.y-a.y,b.x-a.x);o.beginPath();o.moveTo(a.x,a.y);o.lineTo(b.x,b.y);for(const s of [2.6,-2.6]){o.moveTo(b.x,b.y);o.lineTo(b.x+Math.cos(an+s)*13,b.y+Math.sin(an+s)*13);}o.strokeStyle='#ffd166';o.lineWidth=3;o.stroke();}}
  dot(q.x,q.y,P.down);if(C.tag)tag(C.tag,q.x,q.y-44);
 }
@@ -962,6 +1043,7 @@ function loop(){
  const w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
  const d=Math.min((window.devicePixelRatio||1)*view.c,1.5);
  if(cv.width!==Math.floor(w*d)||cv.height!==Math.floor(h*d)){ren.setPixelRatio(d);ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();C.dirty=true;}
+ if(C.look){look(C.look);C.look='';}
  if(C.drag)dragging();
  if(C.dirty){const c=Math.cos(C.pitch);cam.position.set(C.mid[0]+C.dist*c*Math.cos(C.yaw),C.mid[1]+C.dist*c*Math.sin(C.yaw),C.mid[2]+C.dist*Math.sin(C.pitch));cam.lookAt(...C.mid);cam.updateMatrixWorld(true);ren.render(scene,cam);C.dirty=false;C.px=NaN;}
  if(!C.drag&&!C.two&&(P.x!==C.px||P.y!==C.py||P.inside!==C.pi)){C.px=P.x;C.py=P.y;C.pi=P.inside;C.hover=P.inside?pick(local(P.x,P.y)):null;}
@@ -970,10 +1052,11 @@ function loop(){
 function take(c){C.parts=JSON.parse(JSON.stringify(c.parts||[]));C.sel=c.sel||'';sync();label();}
 const prev=apply;
 apply=function(s){
- prev(s);if(!s)return;const c=s.clay;
+ prev(s);if(!s)return;const c=s.clay;if(s.clay_skins)skins=s.clay_skins;
  if(c&&c.v!==C.v){
-  C.v=c.v;C.tool=c.tool||'pull';C.snap=c.snap||1;C.busy=c.busy||'';
-  if(!!c.open!==C.on){C.on=!!c.open;el.classList.toggle('on',C.on);C.drag=C.two=C.armed=C.pend=null;C.tag='';C.dirty=true;
+  C.v=c.v;C.tool=c.tool||'clay';C.snap=c.snap||1;C.busy=c.busy||'';C.name=c.name||'';C.brush=c.brush??1;C.mirror=!!c.mirror;C.link=c.link||'';
+  const cm=c.cam||[0,''];if(cm[0]!==C.camN){if(C.camN!==undefined&&cm[1])C.look=cm[1];C.camN=cm[0];}
+  if(!!c.open!==C.on){C.on=!!c.open;el.classList.toggle('on',C.on);C.drag=C.two=C.armed=C.pend=null;C.clayed='';C.tag='';C.dirty=true;
    if(C.on){if(R.menu)R.menu=null;if(!raf)raf=requestAnimationFrame(loop);}}
   if(c.key&&!H.HL.key)H.HL.key=c.key;
   if(C.drag||C.two){C.pend=c;label();}else take(c);}

@@ -56,7 +56,7 @@ class Rig:
         for m in self.page.evaluate("window.__sent.splice(0)"):
             if m.get("type") == "clay":
                 self.desk.touch(json.loads(json.dumps(m)))
-        self.apply(clay=STATE.get("clay"))
+        self.apply(clay=STATE.get("clay"), clay_skins=STATE.get("clay_skins"))
 
     def hand(self, x, y, down, end="release", cancel=False):
         self.apply(pointer={"x": x, "y": y, "down": down, "on": True, "end": end, "cancel": cancel})
@@ -95,6 +95,7 @@ def rig(browser_page, tmp_path, monkeypatch):
     monkeypatch.setattr(clay, "_DESK", d)
     d.show()
     d.add("box")
+    d.set_tool("pull")
     r = Rig(browser_page, d)
     r.sync()
     browser_page.wait_for_function("window.VORTIS.clay.C.ready")
@@ -254,3 +255,121 @@ def test_a_pinch_outside_the_desk_still_opens_the_menu(rig):
     assert rig.page.evaluate("window.VORTIS.menuState().open")
     rig.hand(0.03, 0.5, False)
     rig.page.evaluate("window.VORTIS.closeMenu()")
+
+
+# ── Sculpting ───────────────────────────────────────────────────────────────
+
+def _skin(rig, i=0):
+    p = rig.desk.parts[i]
+    return clay.skin(p) + p["pos"]
+
+
+def test_a_finger_pulls_clay_out_of_the_cube(rig):
+    rig.press("#clay [data-tool=clay]")
+    rig.drag(rig.at(0, 0, 40), rig.at(0, 0, 60))
+    p = rig.desk.parts[0]
+    assert p["kind"] == "free" and p["base"] == "box"
+    assert 52 <= p["size"][2] <= 66 and p["size"][:2] == pytest.approx([40, 40], abs=3)
+    s = _skin(rig)
+    assert s[:, 2].min() == pytest.approx(0, abs=.01)
+    corner = s[(abs(s[:, 0]) > 19.5) & (abs(s[:, 1]) > 19.5)]
+    assert corner[:, 2].max() < 41
+    rig.press("#clay [data-op=undo]")
+    assert rig.desk.parts[0]["kind"] == "box"
+
+
+def test_the_screen_shows_what_python_kept(rig):
+    rig.press("#clay [data-tool=clay]")
+    rig.drag(rig.at(0, -20, 20), rig.at(12, -20, 34))
+    p = rig.desk.parts[0]
+    shown = rig.page.evaluate("id=>Array.from(window.VORTIS.clay.C.bodies.get(id).userData.mm)", p["id"])
+    assert shown == pytest.approx(clay.skin(p).ravel().tolist(), abs=.01)
+
+
+def test_two_hands_stretch_the_clay_between_them(rig):
+    rig.press("#clay [data-tool=clay]")
+    a, b = rig.at(-16, -20, 20), rig.at(16, -20, 20)
+    rig.two(*a, *b)
+    rig.two(a[0] - .04, a[1], b[0] + .04, b[1])
+    rig.two()
+    rig.sync()
+    assert rig.desk.parts[0]["kind"] == "free" and rig.desk.parts[0]["size"][0] > 46
+
+
+def test_mirror_changes_both_sides_alike(rig):
+    rig.press("#clay [data-op=mirror]")
+    rig.press("#clay [data-tool=clay]")
+    rig.drag(rig.at(14, -14, 40), rig.at(14, -14, 58))
+    s = _skin(rig)
+    top = s[s[:, 2] > 50]
+    assert len(top) and top[:, 0].min() == pytest.approx(-top[:, 0].max(), abs=.01)
+
+
+def test_smooth_takes_the_edge_off(rig):
+    rig.press("#clay [data-tool=smooth]")
+    at = rig.at(20, -20, 40)
+    rig.hand(*at, False)
+    x, y = at[0], at[1] + .012
+    rig.hand(x, y, False)
+    rig.hand(x, y, True)
+    rig.page.wait_for_timeout(300)
+    rig.hand(x, y, False)
+    rig.sync()
+    p = rig.desk.parts[0]
+    assert p["kind"] == "free" and 0 < (abs(_skin(rig) - [20, -20, 40]).sum(axis=1)).min()
+
+
+def test_two_hands_beside_the_body_move_and_zoom_the_view(rig):
+    view = "[window.VORTIS.clay.C.dist,...window.VORTIS.clay.C.mid]"
+    before = rig.page.evaluate(view)
+    rig.two(.2, .2, .3, .2)
+    rig.two(.2, .25, .4, .25)
+    rig.two()
+    rig.sync()
+    after = rig.page.evaluate(view)
+    assert after[0] < before[0] * .7 and after[1:] != before[1:]
+    assert rig.desk.parts[0]["size"] == [40, 40, 40]
+
+
+def test_voice_view_turns_the_camera(rig):
+    rig.desk.look("top")
+    rig.sync()
+    rig.page.wait_for_timeout(80)
+    assert rig.page.evaluate("window.VORTIS.clay.C.pitch") == 1.5
+
+
+def test_a_hand_that_holds_clay_keeps_inventor_informed(rig):
+    told = []
+    rig.desk.follow = lambda parts, moving: told.append((moving, parts[0]["kind"]))
+    rig.desk.set_link("live")
+    rig.desk.set_tool("clay")
+    rig.sync()
+    rig.drag(rig.at(0, 0, 40), rig.at(0, 0, 55), steps=8)
+    rig.desk.follow = None
+    rig.desk.set_link("")
+    assert (True, "free") in told and told[-1] == (False, "free")
+
+
+def test_a_sculpted_body_still_moves_and_scales(rig):
+    rig.desk.form("", "bulge", .4)
+    rig.desk.set_tool("move")
+    rig.sync()
+    rig.drag(rig.at(0, -20, 20), rig.at(30, -20, 20))
+    p = rig.desk.parts[0]
+    assert p["kind"] == "free" and p["pos"][0] > 20
+    w = p["size"][0]
+    a, b = rig.at(p["pos"][0] - 15, 0, 20), rig.at(p["pos"][0] + 15, 0, 20)
+    rig.two(*a, *b)
+    rig.two(a[0] - .05, a[1], b[0] + .05, b[1])
+    rig.two()
+    rig.sync()
+    assert rig.desk.parts[0]["size"][0] > w * 1.1
+
+
+def test_fingers_sculpt_the_plate_and_leave_its_hole_alone(rig):
+    rig.desk.add("cylinder", "cut")
+    rig.desk.select("b1")
+    rig.desk.set_tool("clay")
+    rig.sync()
+    rig.drag(rig.at(0, 0, 40), rig.at(0, 0, 55))
+    assert [p["kind"] for p in rig.desk.parts] == ["free", "cylinder"]
