@@ -50,7 +50,7 @@ NETWORKS = {
     "x": Network(
         "x", "X", "https://console.x.com",
         "https://x.com/i/oauth2/authorize", "https://api.x.com/2/oauth2/token",
-        "tweet.read tweet.write users.read offline.access", f"http://127.0.0.1:{PORT}/callback",
+        "tweet.read tweet.write users.read bookmark.read offline.access", f"http://127.0.0.1:{PORT}/callback",
         "X_CLIENT_ID", "",
         "napravi aplikaciju tipa Native App sa dozvolom Read and write i dopuni kredit"),
 }
@@ -206,6 +206,10 @@ def person(net: str) -> str:
     return str(_settings().get(_keys(net)["person"]) or "")
 
 
+def remember_person(net: str, ident: str) -> None:
+    _store(**{_keys(net)["person"]: ident})
+
+
 def disconnect(net: str) -> None:
     _store(**{name: "" for name in _keys(net).values()})
 
@@ -248,7 +252,9 @@ def _finish(app: Network, flow: dict) -> str:
         data["client_secret"] = _env(app.secret_name)
     if flow["verifier"]:
         data["code_verifier"] = flow["verifier"]
-    _save_reply(app.name, _post(app.token, data), time.time())
+    reply = _post(app.token, data)
+    remember_person(app.name, "")           # it may be another account than before
+    _save_reply(app.name, reply, time.time())
     return f"{app.label} je povezan. Na kartici sa nacrtima sada postoji dugme Objavi direktno."
 
 

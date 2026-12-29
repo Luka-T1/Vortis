@@ -149,6 +149,12 @@ To connect, make your own app on the network's developer page and put its id in 
 - LinkedIn: products *Share on LinkedIn* and *Sign In with LinkedIn using OpenID Connect*, redirect URL `http://localhost:8917/callback`, `LINKEDIN_CLIENT_ID=...` and `LINKEDIN_CLIENT_SECRET=...`. The sign-in lasts 60 days.
 - X: app type *Native App*, *Read and write*, callback `http://127.0.0.1:8917/callback`, `X_CLIENT_ID=...`. X charges each post to your API credit (about 0.015 USD, 0.20 USD with a link, December 2026).
 
+### What you saved
+
+- "Read my X bookmarks" shows a card with the price and reads only after your click: the newest 20 by default, at most 100 at a time. A bookmark costs 0.001 USD when the X app is yours, otherwise up to 0.005 USD. Vortis counts the higher price and stops at 0.50 USD a month; `VORTIS_X_READ_LIMIT=1` in `~/.vortis/cloud-keys.env` changes the limit.
+- "Open the LinkedIn export" opens the page where you ask for your data; when the file is in Downloads, say "load the LinkedIn export". It holds only links and dates, so the topic comes from the words in the link, or you name it: "the topic of post 2 is aerodynamics".
+- "Process my saved posts" turns the texts into topics and ideas. Only the text of the posts goes to the model.
+
 If the answer from the network never arrives, Vortis says the outcome is unknown and does not try again; check the network first.
 
 ## Models
