@@ -103,6 +103,7 @@ from core                      import audio_devices
 from core                      import lifecycle
 from core                      import power
 from core                      import voicecmd
+from core                      import toolguard
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
 from core.self_echo            import SelfEcho, words as self_echo_words
@@ -2810,8 +2811,8 @@ class JarvisLive:
                 _ctx = {"player": self.ui, "speak": self.speak,
                         "response": None, "session_memory": None}
                 _job = self._tool_job
-                r = await loop.run_in_executor(
-                    None, lambda: lifecycle.within(_job, self._action_registry.run, name, args, _ctx))
+                r = await toolguard.bounded(name, args, loop.run_in_executor(
+                    None, lambda: lifecycle.within(_job, self._action_registry.run, name, args, _ctx)))
                 result = r or "Done."
                 # web_search: mirror results to the on-screen content panel
                 if (name == "web_search" and r

@@ -70,13 +70,18 @@ def _weather_fetch(url: str, headers: dict) -> tuple[int, dict, bytes]:
     import urllib.request
     req = urllib.request.Request(url, headers={"User-Agent": weather_ua(),
                                                "Accept": "application/json", **headers})
-    try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
-    except urllib.error.HTTPError as e:
-        if e.code == 304:
-            return 304, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
-        raise RuntimeError(f"the weather service answered {e.code}") from None
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 304:
+                return 304, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
+            raise RuntimeError(f"the weather service answered {e.code}") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt == 2:
+                raise
+            time.sleep(_GEO_GAP)
 
 
 def _weather_cache() -> dict:
