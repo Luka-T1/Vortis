@@ -1535,6 +1535,11 @@ class JarvisLive:
 
             duet_selftest.run()
             return
+        if name == "saved_videos":
+            from plugins import saved_videos
+
+            threading.Thread(target=saved_videos.weekly, args=(self.ui,), name="saved-videos", daemon=True).start()
+            return
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             raise RuntimeError("the assistant is not connected")
