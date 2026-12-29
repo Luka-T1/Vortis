@@ -41,6 +41,7 @@ import shutil
 import subprocess
 import threading
 import time
+from pathlib import Path
 from typing import Optional
 
 from core import appidentity, installed_apps, outcome
@@ -140,6 +141,11 @@ def _launch_windows(app_name: str) -> bool:
          without a command line for anything to be appended to.
       3. the Start Menu, typed like a person would.
     """
+    from core import send_guard
+    if re.search(r"[\\/]", app_name) and Path(app_name).suffix.lower() in send_guard.RUNS_WHEN_OPENED \
+            or app_name.lower().startswith(("file:", "search-ms:", "javascript:")):
+        print(f"[open_app] {app_name!r} is a file, not an app, and is not run")
+        return False
     resolved = shutil.which(app_name)
     if resolved:
         try:

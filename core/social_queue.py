@@ -471,7 +471,7 @@ def _result(ok: bool, message: str, **extra) -> dict:
     return dict({"ok": ok, "message": message}, **extra)
 
 
-def _gate(item_id, token, source, stamp: float) -> tuple[dict | None, str]:
+def _gate(item_id, token, source, stamp: float, direct: bool = False) -> tuple[dict | None, str]:
     """The checks every click goes through: (draft, "") or (None, why nothing happens)."""
     if source not in (None, "", "local"):
         return None, "Objava se pokreće samo klikom na ovom računaru, ništa nije otvoreno."
@@ -481,7 +481,10 @@ def _gate(item_id, token, source, stamp: float) -> tuple[dict | None, str]:
     if not _token_ok(token, item, stamp):
         return None, ("Dugme je zastarelo (tekst je izmenjen ili je dugme već iskorišćeno), "
                       "ništa nije otvoreno. Prikaži paket ponovo.")
-    if send_guard.switch_reason():
+    if direct and send_guard.social_reason(item["platform"]):
+        return None, (f"Objava na {PLATFORMS[item['platform']]['label']} je isključena "
+                      f"({send_guard.SOCIAL_FLAG}), ništa nije objavljeno.")
+    if not direct and send_guard.switch_reason():
         return None, f"Slanje je isključeno ({send_guard.FLAG} nije 1), ništa nije otvoreno."
     return item, ""
 
@@ -490,7 +493,7 @@ def publish_item(item_id, token, source=None, now: float | None = None, sender=N
     """Publish the draft on this card through the network's API. One click, one attempt."""
     stamp = time.time() if now is None else now
     with _lock:
-        item, refusal = _gate(item_id, token, source, stamp)
+        item, refusal = _gate(item_id, token, source, stamp, direct=True)
         if item is None:
             return _result(False, refusal)
         platform, label = item["platform"], PLATFORMS[item["platform"]]["label"]

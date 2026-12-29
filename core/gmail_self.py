@@ -51,6 +51,8 @@ def _store(**fields) -> None:
 
 
 def _request(method: str, url: str, **kw):
+    if send_guard.locked_reason("email"):
+        raise send_guard.SendBlocked("Gmail is locked")
     if send_guard.under_test():
         raise send_guard.SendBlocked("the network is disabled while tests run")
     import httpx
@@ -180,6 +182,9 @@ def recipients(raw: bytes) -> list[str]:
 
 
 def deliver(text: str, subject: str = "") -> str:
+    locked = send_guard.locked_reason("email")
+    if locked:
+        return outcome.failed("send_message", locked, platform="Gmail")
     cfg = _settings()
     if not (cfg.get(REFRESH) and account()):
         return outcome.failed("send_message", SETUP, platform="Gmail")

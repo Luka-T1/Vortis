@@ -1,7 +1,5 @@
-import os
 import random
 import re
-import sys
 import webbrowser
 from urllib.parse import quote
 
@@ -21,7 +19,6 @@ LI_SEND = "button.msg-form__send-button"
 LI_MESSAGING = "https://www.linkedin.com/messaging/"
 LI_COMPOSE = "https://www.linkedin.com/feed/?shareActive=true&text={text}"
 IG_HOME = "https://www.instagram.com/"
-EMAIL = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 USERNAME = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 TAIL = 30
 
@@ -200,9 +197,6 @@ def send_linkedin(to: str, text: str, subject: str = "", page=None) -> str:
 
 def _open_url(url: str) -> bool:
     try:
-        if sys.platform == "win32" and url.startswith("mailto:"):
-            os.startfile(url)
-            return True
         return bool(webbrowser.open(url))
     except Exception:
         return False
@@ -213,18 +207,7 @@ def send_email(to: str, text: str, subject: str = "") -> str:
 
     if send_guard.to_self("email", to):
         return gmail_self.deliver(text, subject)
-    address = to.strip()
-    if not EMAIL.match(address):
-        return outcome.failed("send_message", "that is not a single valid e-mail "
-                              "address", platform="e-mail", to=to)
-    url = f"mailto:{quote(address)}?subject={quote(subject)}&body={quote(text)}"
-    if not _open_url(url):
-        return outcome.failed("send_message", "no mail client could be opened",
-                              platform="e-mail", to=to)
-    return outcome.unverified(
-        "send_message", "the draft is open in the default mail client; nothing "
-        "was sent from here, the user has to press Send there",
-        platform="e-mail", to=to)
+    return outcome.failed("send_message", send_guard.recipient_reason("email", to), platform="e-mail", to=to)
 
 
 def prepare_post(platform: str, text: str) -> str:

@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from core import gmail_self, whatsapp_self
+from core import gmail_self, send_guard, whatsapp_self
 
 
 def whatsapp(ask=input) -> int:
@@ -48,6 +48,9 @@ def gmail(path: str) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv and send_guard.locked_reason({"gmail": "email"}.get(argv[0], argv[0])):
+        print("Ova mreža je još zaključana u kodu, ništa nije povezano ni sačuvano.")
+        return 1
     if argv == ["whatsapp"]:
         return whatsapp()
     if len(argv) == 2 and argv[0] == "gmail":

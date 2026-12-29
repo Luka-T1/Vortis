@@ -179,10 +179,25 @@ HANDS = {"type", "smart_type", "paste", "hotkey", "press", "clear_field", "click
          "right_click", "drag", "screen_click", "set_value", "back"}
 
 
+def _refuse_front() -> None:
+    """Right before a key: another window may have come to the front since the first check."""
+    from core import send_guard
+
+    reason = send_guard.never_touch_reason()
+    if reason:
+        raise send_guard.SendBlocked(reason)
+
+
+def _write(text: str, interval: float) -> None:
+    for start in range(0, len(text), 10):
+        _refuse_front()
+        pyautogui.typewrite(text[start:start + 10], interval=interval)
+
+
 def _type(text: str, interval: float = 0.03) -> str:
     _require_pyautogui()
     time.sleep(0.3)
-    pyautogui.typewrite(text, interval=interval)
+    _write(text, interval)
     return f"Typed: {text[:60]}{'…' if len(text) > 60 else ''}"
 
 
@@ -196,10 +211,11 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
         pyperclip.copy(text)
         time.sleep(0.1)
         paste_key = "command" if _get_os() == "mac" else "ctrl"
+        _refuse_front()
         pyautogui.hotkey(paste_key, "v")
         return f"Smart-typed (clipboard): {text[:60]}{'…' if len(text) > 60 else ''}"
 
-    pyautogui.typewrite(text, interval=0.04)
+    _write(text, 0.04)
     return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}"
 
 
@@ -226,12 +242,14 @@ def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
 
 def _hotkey(*keys) -> str:
     _require_pyautogui()
+    _refuse_front()
     pyautogui.hotkey(*keys)
     return f"Hotkey: {'+'.join(keys)}"
 
 
 def _press(key: str) -> str:
     _require_pyautogui()
+    _refuse_front()
     pyautogui.press(key)
     return f"Pressed: {key}"
 
@@ -276,6 +294,7 @@ def _clipboard_paste(text: str) -> str:
         pyperclip.copy(text)
         time.sleep(0.1)
         _require_pyautogui()
+        _refuse_front()
         paste_key = "command" if _get_os() == "mac" else "ctrl"
         pyautogui.hotkey(paste_key, "v")
         return f"Pasted: {text[:60]}{'…' if len(text) > 60 else ''}"
@@ -293,8 +312,10 @@ def _screenshot(save_path: str | None = None) -> str:
 def _clear_field() -> str:
     _require_pyautogui()
     select_key = "command" if _get_os() == "mac" else "ctrl"
+    _refuse_front()
     pyautogui.hotkey(select_key, "a")
     time.sleep(0.1)
+    _refuse_front()
     pyautogui.press("delete")
     return "Field cleared"
 

@@ -74,10 +74,10 @@ def _link(platform: str, reply) -> str:
 
 def publish(item: dict, sender=None) -> str:
     """Publish one draft and return its address ("" when the network did not give one)."""
-    reason = send_guard.switch_reason()
+    platform = item["platform"]
+    reason = send_guard.social_reason(platform)
     if reason:
         raise NotSent(reason)
-    platform = item["platform"]
     if not ready(item):
         raise NotSent("ovaj nacrt ne može direktno, otvori stranicu mreže")
     try:

@@ -149,6 +149,9 @@ def send(combo: str) -> bool:
             u32.ShowWindow(hwnd, 9)
         u32.SetForegroundWindow(hwnd)
         time.sleep(0.12)
+    # The window asked for may not have come to the front: the keys go to the one that has.
+    if any(send_guard.sends_things(p, t) for p, t in send_guard.windows_touched() or [("whatsapp", "")]):
+        return False
     for k in keys:
         u32.keybd_event(k, 0, 0, 0)
     for k in reversed(keys):

@@ -238,6 +238,8 @@ class Mouse:
             seen = self._probe()
         except Exception:
             return "could not tell which app is under the hand, nothing was clicked"
+        if not seen and _WIN and self._probe is windows_in_play:
+            return "could not tell which app is under the hand, nothing was clicked"
         for process, title in seen:
             reason = send_guard.messaging_reason(process, title)
             if reason:
@@ -299,6 +301,8 @@ class Mouse:
             pyautogui.scroll(int(amount / 120), _pause=False)
 
     def keys(self, codes: tuple) -> None:
+        if tuple(codes) == DESKTOP_KEYS["desk_paste"] and self.blocked():
+            return
         if not _WIN or not self._real("keys", codes):
             return
         import ctypes

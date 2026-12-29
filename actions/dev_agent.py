@@ -339,6 +339,14 @@ def _open_vscode(project_dir: Path) -> bool:
     return True
 
 def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
+    from core import send_guard
+
+    if send_guard.CODE_SENDS.search(run_command):
+        return "Refused: the command could send a message or a mail, it was not run."
+    skip = {"node_modules", ".venv", "venv", "__pycache__", ".git"}
+    refused = send_guard.code_reason(p for p in project_dir.rglob("*") if p.is_file() and not skip & set(p.parts))
+    if refused:
+        return refused
     print(f"[DevAgent] 🚀 Running: {run_command}")
     try:
         parts = run_command.split()

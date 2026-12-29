@@ -27,6 +27,11 @@ def _file_value(name: str = FLAG) -> str:
     return ""
 
 
+def switch_file(path) -> bool:
+    """A file that holds the switches: only the user writes it, never a tool."""
+    return Path(str(path)).name.lower() in {p.name for p in ENV_FILES} | {".env", "cloud-keys.env"}
+
+
 def under_test() -> bool:
     return "pytest" in sys.modules or bool(os.environ.get("PYTEST_CURRENT_TEST"))
 
@@ -35,6 +40,40 @@ def switch_reason() -> str:
     value = os.environ.get(FLAG) or _file_value()
     if value.strip() != "1":
         return f"sending is switched off ({FLAG} is not 1), nothing was sent"
+    return ""
+
+
+SOCIAL_FLAG = "VORTIS_SOCIAL_SEND"
+SOCIAL_NETWORKS = ("x", "linkedin")
+
+
+def social_reason(network: str) -> str:
+    """Why a click may not publish on this network, or "" when it may. SOCIAL_FLAG names the
+    networks (x, or x,linkedin) and opens nothing else: messages, mail and clicks in other
+    windows stay under FLAG."""
+    if network in SOCIAL_NETWORKS:
+        value = os.environ.get(SOCIAL_FLAG) or _file_value(SOCIAL_FLAG)
+        if network in {part.strip().lower() for part in value.split(",")}:
+            return ""
+    if switch_reason():
+        return f"publishing on {network} is switched off ({SOCIAL_FLAG} does not name it), nothing was sent"
+    return ""
+
+
+# Networks where a mistake is not acceptable. No switch, setting or click opens them: a name
+# leaves this list only by a change of this file, after the whole sending path has been proven
+# on the less important networks and the user has said so.
+LOCKED_NETWORKS = ("whatsapp", "email", "discord", "telegram", "signal", "messenger")
+
+
+def locked_reason(platform: str) -> str:
+    """Why nothing at all, not even a prepared text, goes to this network."""
+    from core import outbox
+
+    kind = outbox.canon(platform).replace(" ", "")
+    if any(name in kind for name in LOCKED_NETWORKS):
+        return ("sending there is locked in the code and no switch opens it, nothing was sent. Show the user "
+                "the text on the screen so he can copy it, and do not try another way")
     return ""
 
 
@@ -138,7 +177,6 @@ def require_ui() -> None:
         raise SendBlocked(reason)
 
 
-AUTOSEND_FLAG = "VORTIS_WHATSAPP_AUTOSEND"
 SELF_WORDS = frozenset({"ja", "meni", "mene", "sebi", "sebe", "samom sebi", "sam sebi", "licno", "licne beleske",
                         "beleske", "me", "myself", "self", "you", "personal notes", "notes to self", "note to self"})
 SELF_TITLE = re.compile(r"^\S.*\((?:you|ti|vi)\)$", re.IGNORECASE)
@@ -178,19 +216,14 @@ def recipient_reason(platform: str, to: str) -> str:
     """Why this recipient is refused, whatever the switch says."""
     from core import outbox
 
-    if "whatsapp" in outbox.canon(platform).replace(" ", "") and not to_self(platform, to):
-        return ("WhatsApp messages go only to the user's own chat with himself, every other contact is "
-                "blocked, nothing was sent. Show him the text on the screen so he can copy it")
+    locked = locked_reason(platform)
+    if locked:
+        return locked
+    kind = outbox.canon(platform).replace(" ", "")
+    if ("whatsapp" in kind or kind == "email") and not to_self(platform, to):
+        return ("WhatsApp and mail go only to the user himself, everybody else is blocked, nothing was sent. "
+                "Show him the text on the screen so he can copy it")
     return ""
-
-
-def autosend_reason() -> str:
-    """Pressing Enter in WhatsApp automatically is against its terms, so it has
-    its own switch on top of the sending one and stays off until both are 1."""
-    value = os.environ.get(AUTOSEND_FLAG) or _file_value(AUTOSEND_FLAG)
-    if value.strip() != "1":
-        return f"automatic sending in WhatsApp is switched off ({AUTOSEND_FLAG} is not 1)"
-    return ui_reason()
 
 
 UNVERIFIED_PLATFORMS = {"telegram": "Telegram", "signal": "Signal", "discord": "Discord",
@@ -228,6 +261,31 @@ MESSAGE_HOSTS = ("whatsapp.com", "wa.me", "messenger.com", "telegram.org", "tele
 MESSAGE_COMMAND = re.compile(
     r"send-mailmessage|net\.mail|smtp|mailkit|outlook\.application|sendkeys|keybd_event|sendinput|pyautogui|"
     r"mailto:|whatsapp|wa\.me|gmail", re.IGNORECASE)
+
+
+CODE_SUFFIXES = (".py", ".pyw", ".js", ".mjs", ".cjs", ".ts", ".sh", ".ps1", ".psm1", ".bat", ".cmd", ".vbs", ".rb", ".php")
+CODE_SENDS = re.compile(
+    MESSAGE_COMMAND.pattern + r"|sendmail|nodemailer|twilio|pywinauto|pynput|pywhatkit|import\s+keyboard|robotjs|"
+    r"api\.telegram\.org|discord|slack", re.IGNORECASE)
+RUNS_WHEN_OPENED = frozenset(CODE_SUFFIXES) | {".exe", ".com", ".scr", ".msi", ".vbe", ".jse", ".wsf", ".wsh", ".hta",
+                                               ".lnk", ".url", ".reg", ".jar", ".ahk", ".au3", ".pif", ".cpl"}
+
+
+def code_reason(paths) -> str:
+    """Why these files are not run: one of them could send a message or a mail,
+    or press keys in other programs. A file that cannot be read counts as one."""
+    for path in paths:
+        path = Path(path)
+        if path.suffix.lower() not in CODE_SUFFIXES or not path.exists():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = "smtp"
+        if CODE_SENDS.search(text):
+            return (f"Refused: {path.name} could send a message or a mail, or press keys in other apps, so it was "
+                    "not run. The user can read it and run it himself.")
+    return ""
 
 
 def sends_things(process: str, title: str = "") -> bool:

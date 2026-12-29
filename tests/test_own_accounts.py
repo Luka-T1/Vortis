@@ -14,13 +14,15 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from actions import browser_control, browser_dm, computer_control, open_app, send_message
-from core import appmenu, chat_reader, confirm, gmail_self, outbox, screenact, send_guard, whatsapp_self
+from actions import (browser_control, browser_dm, code_helper, computer_control, computer_settings, dev_agent,
+                     file_controller, open_app, send_message)
+from core import appmenu, chat_reader, confirm, gesture_modes, gmail_self, outbox, screenact, send_guard, whatsapp_self
 from core.operate import connectors, linked, tools
 from memory import config_manager
 
 OWN, NUMBER = "ja@example.com", "381641234567"
 RECT = (0, 0, 1000, 800)
+REAL_LOCK = send_guard.LOCKED_NETWORKS
 
 
 @pytest.fixture(autouse=True)
@@ -31,12 +33,11 @@ def own(tmp_path, monkeypatch):
     monkeypatch.setattr(config_manager, "update_config", lambda **kw: cfg.update(kw))
     monkeypatch.setattr(send_guard, "ENV_FILES", ())
     monkeypatch.setenv(send_guard.FLAG, "1")            # the worst case: sending is on
-    monkeypatch.delenv(send_guard.AUTOSEND_FLAG, raising=False)
+    monkeypatch.setattr(send_guard, "LOCKED_NETWORKS", ())   # what holds even after a network is unlocked
     monkeypatch.setattr(outbox, "RATE_PATH", tmp_path / "rate.json")
     monkeypatch.setattr(outbox, "pause", lambda lo, hi: None)
     monkeypatch.setattr(outbox, "_pending", None)
     monkeypatch.setattr(outbox, "_report", None)
-    monkeypatch.setattr(whatsapp_self.time, "sleep", lambda s: None)
     monkeypatch.setattr(confirm, "_pending", None)
     shown = []
     confirm.bind(lambda t, d: shown.append((t, d)), lambda: None)
@@ -85,7 +86,7 @@ def test_reading_a_chat_looks_only_at_the_open_one(monkeypatch):
 
 def test_the_real_programs_are_never_reached_while_tests_run():
     assert "SendBlocked" in whatsapp_self.deliver("zdravo")
-    for call in (chat_reader._window, whatsapp_self._press_enter, lambda: gmail_self._request("GET", "https://x")):
+    for call in (chat_reader._window, lambda: whatsapp_self._open("whatsapp://x"), lambda: gmail_self._request("GET", "https://x")):
         with pytest.raises(send_guard.SendBlocked):
             call()
 
@@ -93,7 +94,6 @@ def test_the_real_programs_are_never_reached_while_tests_run():
 # ── WhatsApp, own chat ────────────────────────────────────────────────────────
 def test_own_chat_opens_by_own_number_and_nothing_is_pressed(opened, monkeypatch):
     monkeypatch.setenv(send_guard.FLAG, "0")
-    monkeypatch.setattr(whatsapp_self, "_press_enter", lambda: pytest.fail("Enter"))
     monkeypatch.setattr(outbox, "_senders", {"whatsapp": send_message._send_whatsapp})
     out = outbox._deliver(outbox.Draft("whatsapp", "meni", "kupi hleb&phone=381601112223"))
     assert out.startswith("status=unverified") and "until he presses Enter" in out
@@ -107,52 +107,9 @@ def test_without_a_usable_own_number_nothing_opens(own, opened, number):
     assert whatsapp_self.deliver("x").startswith("status=failed") and opened == []
 
 
-def test_automatic_enter_needs_both_switches(monkeypatch):
-    monkeypatch.setattr(send_guard, "under_test", lambda: False)
-    for send, auto, allowed in (("1", "0", False), ("0", "1", False), ("1", "", False), ("1", "1", True)):
-        monkeypatch.setenv(send_guard.FLAG, send)
-        monkeypatch.setenv(send_guard.AUTOSEND_FLAG, auto)
-        assert (send_guard.autosend_reason() == "") is allowed
-
-
-def window(monkeypatch, titles, front="whatsapp.exe", handle=7, front_handle=7):
-    titles = iter(titles)
-    pressed = []
-    monkeypatch.setattr(send_guard, "autosend_reason", lambda: "")
-    monkeypatch.setattr(send_guard, "windows_touched", lambda point=None: [(front, "whatsapp")] if front else [])
-    monkeypatch.setattr(whatsapp_self, "_front_handle", lambda: front_handle)
-    monkeypatch.setattr(whatsapp_self, "_press_enter", lambda: pressed.append(1))
-    monkeypatch.setattr(chat_reader, "_window", lambda: type("W", (), {"handle": handle})())
-
-    def collect(win):
-        rows = [{"text": t, "type": "Text", "left": 400, "top": top, "right": 600, "bottom": top + 20}
-                for t, top in next(titles)]
-        return rows, RECT
-    monkeypatch.setattr(chat_reader, "_collect", collect)
-    return pressed
-
-
-ME = [("Luka (You)", 20), ("Message yourself", 45)]
-
-
-def test_automatic_enter_only_in_the_confirmed_own_chat(monkeypatch, opened):
-    pressed = window(monkeypatch, [ME, ME])
-    assert whatsapp_self.deliver("zdravo").startswith("status=unverified") and pressed == [1]
-
-
-@pytest.mark.parametrize("kw", [
-    {"titles": [[("Marko Sekulic", 20)]] * 2},
-    {"titles": [[("Marko", 20), ("Luka (You)", 45)]] * 2},      # the mark is not in the title
-    {"titles": [[("Luka (You) i Marko", 20)]] * 2},
-    {"titles": [[]] * 2},
-    {"titles": [ME, [("Marko", 20)]]},                          # the chat changed between the checks
-    {"titles": [ME, ME], "front": "chrome.exe"},
-    {"titles": [ME, ME], "front": ""},
-    {"titles": [ME, ME], "front_handle": 8},
-])
-def test_automatic_enter_is_refused_when_unsure(monkeypatch, opened, kw):
-    pressed = window(monkeypatch, **kw)
-    assert whatsapp_self.deliver("zdravo").startswith("status=failed") and pressed == []
+def test_no_code_presses_a_key_in_whatsapp():
+    code = inspect.getsource(whatsapp_self)
+    assert all(word not in code for word in ("pyautogui", "keybd_event", "SendInput", "press("))
 
 
 # ── Gmail ─────────────────────────────────────────────────────────────────────
@@ -217,14 +174,13 @@ def test_sign_in_stores_the_address_google_confirms(own, monkeypatch):
     assert own[gmail_self.ACCOUNT] == "novi@example.com" and own[gmail_self.REFRESH] == "r2"
 
 
-def test_mail_to_self_uses_the_api_and_mail_to_others_only_opens_a_draft(monkeypatch):
-    added, drafts = [], []
+def test_mail_to_others_does_not_even_open_a_draft(monkeypatch):
+    added = []
     monkeypatch.setattr(gmail_self, "deliver", lambda text, subject="": added.append(text) or "status=done x")
-    monkeypatch.setattr(browser_dm, "_open_url", lambda url: drafts.append(url) or True)
+    monkeypatch.setattr(browser_dm, "_open_url", lambda url: pytest.fail("opened"))
     browser_dm.send_email("meni", "a")
     browser_dm.send_email(OWN.upper(), "b")
-    out = browser_dm.send_email("ana@example.com", "c")
-    assert added == ["a", "b"] and len(drafts) == 1 and "nothing was sent" in out
+    assert browser_dm.send_email("ana@example.com", "c").startswith("status=failed") and added == ["a", "b"]
 
 
 def test_the_operator_mails_only_the_user(monkeypatch, own):
@@ -345,3 +301,123 @@ def test_the_app_search_types_only_when_windows_search_is_open(monkeypatch):
     monkeypatch.setattr(open_app, "pyautogui", type("K", (), {"press": keys.append, "write": lambda *a, **k: keys.append(a)}))
     monkeypatch.setattr(send_guard, "windows_touched", lambda point=None: [("whatsapp.exe", "whatsapp")])
     assert open_app._desktop_search("Spotify") is False and keys == ["win"]
+
+
+# ── the lock: no switch opens the networks where a mistake is not acceptable ──
+@pytest.fixture
+def locked(monkeypatch):
+    monkeypatch.setattr(send_guard, "LOCKED_NETWORKS", REAL_LOCK)
+    monkeypatch.setenv(send_guard.SOCIAL_FLAG, "x,linkedin,whatsapp,email,discord")
+    for name in ("under_test", "ui_reason", "switch_reason"):
+        monkeypatch.setattr(send_guard, name, lambda: "")     # as on the computer, with everything switched on
+
+
+RISKY = ["WhatsApp", "whats app", "wp", "WhatsApp Business", "Gmail", "e-mail", "mejl", "outlook", "Discord",
+         "Telegram", "Signal", "Messenger", "facebook"]
+
+
+@pytest.mark.parametrize("platform", RISKY)
+@pytest.mark.parametrize("to", ["meni", NUMBER, OWN, "Marko"])
+def test_locked_networks_send_nothing_even_to_the_user_himself(locked, own, monkeypatch, platform, to):
+    used = []
+    monkeypatch.setattr(outbox, "_senders", {k: lambda *a: used.append(a) or "status=done" for k in outbox.ALIASES})
+    assert outbox.propose(platform, to, "x").startswith("status=failed")
+    assert outbox._deliver(outbox.Draft(outbox.canon(platform), to, "x")).startswith("status=failed")
+    assert used == [] and own["shown"] == [] and send_guard.social_reason("x") == ""
+
+
+def test_the_last_step_of_each_locked_network_refuses_by_itself(locked, own, monkeypatch):
+    from scripts import connect_own
+
+    monkeypatch.setattr("httpx.request", lambda *a, **k: pytest.fail("network"))
+    monkeypatch.setattr("os.startfile", lambda *a: pytest.fail("opened"), raising=False)
+    assert whatsapp_self.deliver("x").startswith("status=failed")
+    assert gmail_self.deliver("x").startswith("status=failed")
+    for call in (lambda: whatsapp_self._open("whatsapp://x"), lambda: gmail_self._request("GET", "https://x")):
+        with pytest.raises(send_guard.SendBlocked):
+            call()
+    assert connectors.mail_send({"subject": "s", "body": "b"}).startswith("Refused") and own["shown"] == []
+    assert connect_own.main(["whatsapp"]) == 1 and connect_own.main(["gmail", "x.json"]) == 1
+
+
+def test_less_important_networks_are_not_locked(locked):
+    assert all(send_guard.locked_reason(p) == "" for p in ("instagram", "linkedin", "x", "twitter"))
+
+
+# ── a chat that comes to the front in the middle of the work ──────────────────
+def test_typing_stops_when_a_chat_comes_to_the_front(monkeypatch):
+    typed, front = [], iter(["", "", "stop"])
+    monkeypatch.setattr(send_guard, "never_touch_reason", lambda point=None, windows=None: next(front))
+    monkeypatch.setattr(computer_control, "_require_pyautogui", lambda: None)
+    monkeypatch.setattr(computer_control.time, "sleep", lambda s: None)
+    monkeypatch.setattr(computer_control, "pyautogui", type("K", (), {"typewrite": lambda t, interval: typed.append(t)}))
+    with pytest.raises(send_guard.SendBlocked):
+        computer_control._type("prvih deset pa jos dvadeset\n")
+    assert "".join(typed) == "prvih deset pa jos d"
+
+
+def test_keys_are_checked_again_right_before_they_leave(monkeypatch):
+    monkeypatch.setattr(send_guard, "never_touch_reason", lambda point=None, windows=None: "stop")
+    monkeypatch.setattr(computer_control, "_require_pyautogui", lambda: None)
+    monkeypatch.setattr(computer_control, "pyautogui", object())
+    for call in (lambda: computer_control._press("enter"), lambda: computer_control._hotkey("ctrl", "enter"),
+                 computer_control._clear_field):
+        with pytest.raises(send_guard.SendBlocked):
+            call()
+    monkeypatch.setattr(screenact, "available", lambda: (True, ""))
+    monkeypatch.setattr(screenact, "_self_has_keyboard", lambda: False)
+    assert not screenact.press("enter").ok and screenact._deliver_text("x\n") == ("", "stop")
+    for action in ("pause_video", "paste", "enter"):
+        monkeypatch.setitem(computer_settings.ACTION_MAP, action, lambda: pytest.fail("pressed"))
+        assert "stop" in computer_settings.computer_settings({"action": action})
+
+
+def test_a_gesture_does_not_paste_into_a_chat():
+    done = []
+    mouse = gesture_modes.Mouse(probe=lambda: [("whatsapp.exe", "whatsapp")], sink=lambda *a: done.append(a))
+    mouse.keys(gesture_modes.DESKTOP_KEYS["desk_paste"])
+    assert done == []
+
+
+# ── code written here is not a way around the rule ────────────────────────────
+@pytest.mark.parametrize("code", ["import smtplib", "import pyautogui", "from pynput import keyboard",
+                                  "os.startfile('whatsapp://send?phone=1')", "import discord"])
+def test_code_that_could_send_is_not_run(monkeypatch, tmp_path, own, code):
+    script = tmp_path / "a.py"
+    script.write_text(code, encoding="utf-8")
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: pytest.fail("ran"))
+    assert code_helper._run_file(script, [], 5).startswith("Refused")
+    assert dev_agent._run_project("python a.py", tmp_path).startswith("Refused")
+    assert tools.run_command({"command": f'python "{script}"'}).startswith("Refused") and own["shown"] == []
+
+
+def test_ordinary_code_still_runs(tmp_path):
+    script = tmp_path / "a.py"
+    script.write_text("print(2 + 2)", encoding="utf-8")
+    assert "4" in code_helper._run_file(script, [], 60)
+
+
+@pytest.mark.parametrize("name", ["a.py", "a.ps1", "a.bat", "a.vbs", "a.lnk", "a.url", "a.EXE"])
+def test_opening_a_file_never_runs_it(monkeypatch, tmp_path, name):
+    path = tmp_path / name
+    path.write_text("x", encoding="utf-8")
+    monkeypatch.setattr("subprocess.Popen", lambda *a, **k: pytest.fail("ran"))
+    monkeypatch.setattr("os.startfile", lambda *a: pytest.fail("ran"), raising=False)
+    assert tools.open_target({"target": str(path)}).startswith("Refused")
+    assert open_app._launch_windows(str(path)) is False
+
+
+def test_no_tool_writes_the_switches(tmp_path, monkeypatch):
+    monkeypatch.setattr(file_controller, "_is_safe_path", lambda p: True)
+    for name in (".env", "cloud-keys.env"):
+        assert tools.write_file({"path": str(tmp_path / name), "content": "VORTIS_SEND_ENABLED=1"}).startswith("Refused")
+        assert "status=failed" in file_controller.write_file(str(tmp_path), name, "VORTIS_SEND_ENABLED=1")
+        assert not (tmp_path / name).exists()
+
+
+@pytest.mark.parametrize("change", ["podeli fajl sa ana@example.com", "share it with Ana", "pošalji poruku Marku"])
+def test_no_connected_app_reaches_another_person(monkeypatch, own, change):
+    monkeypatch.setattr(linked, "connected", lambda refresh=False: ["Google_Drive", "Google_Calendar"])
+    assert linked.linked_change({"app": "Google Drive", "change": change}).startswith("Refused")
+    assert "calendar_write" in linked.linked_change({"app": "Google Calendar", "change": "novi događaj"})
+    assert own["shown"] == []

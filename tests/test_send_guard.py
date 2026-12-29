@@ -34,10 +34,10 @@ def test_spoken_posalji_never_delivers(monkeypatch, tmp_path):
     monkeypatch.setattr(send_guard, "switch_reason", lambda: "")
     monkeypatch.setattr(outbox, "RATE_PATH", tmp_path / "rate.json")
     used = []
-    monkeypatch.setattr(outbox, "_senders", {"whatsapp": lambda *a: used.append(a) or "status=done"})
+    monkeypatch.setattr(outbox, "_senders", {"instagram": lambda *a: used.append(a) or "status=done"})
     confirm.bind(lambda t, d: None, lambda: None)
     try:
-        outbox.propose("whatsapp", "meni", "test")
+        outbox.propose("instagram", "marko", "test")
         last_utterance.record("pošalji")
         assert "CONFIRM" in outbox.answer("pošalji")
         assert used == [] and outbox.pending() is not None

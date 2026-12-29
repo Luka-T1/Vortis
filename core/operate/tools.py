@@ -311,6 +311,11 @@ def run_command(args: dict) -> str:
         return _run_shell(command, cwd)
     if send_guard.MESSAGE_COMMAND.search(command):
         return "Refused: commands that could send a message or a mail, or press keys in other apps, are not run."
+    base = Path(cwd) if cwd else HOME
+    named = [base / os.path.expandvars(w) for w in re.findall(r"\"([^\"]+)\"|'([^']+)'|([^\s;|&\"']+)", command) for w in w if w]
+    refused = send_guard.code_reason(named)
+    if refused:
+        return refused
     return confirm.request(
         "operator-command", "Run command", f"{command}\n\n{args.get('reason', '')}".strip(),
         lambda: _run_shell(command, cwd))
@@ -319,6 +324,8 @@ def run_command(args: dict) -> str:
 def write_file(args: dict) -> str:
     path = Path(os.path.expandvars(str(args.get("path", "")))).expanduser()
     content = str(args.get("content", ""))
+    if send_guard.switch_file(path):
+        return "Refused: this file holds the switches and keys, only the user changes it."
 
     def write() -> str:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -344,6 +351,8 @@ def open_target(args: dict) -> str:
     path = Path(os.path.expandvars(target)).expanduser()
     if not path.exists():
         return f"No such path: {path}"
+    if path.suffix.lower() in send_guard.RUNS_WHEN_OPENED:
+        return "Refused: opening this file would run it. Ask the user to open it."
     if sys.platform == "win32":
         os.startfile(str(path))
     else:

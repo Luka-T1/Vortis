@@ -250,7 +250,7 @@ def test_registered_senders_cover_the_gated_platforms(monkeypatch):
     assert {"whatsapp", "instagram", "linkedin", "email", "telegram"} <= set(outbox._senders)
 
 
-def test_email_opens_the_draft_only_after_confirmation(gate, monkeypatch):
+def test_email_to_somebody_else_opens_nothing_even_after_confirmation(gate, monkeypatch):
     opened = []
     monkeypatch.setattr(browser_dm, "_open_url", lambda url: opened.append(url) or True)
     outbox.register("email", browser_dm.send_email)
@@ -259,7 +259,7 @@ def test_email_opens_the_draft_only_after_confirmation(gate, monkeypatch):
     assert opened == []
     click_confirm()
     settle()
-    assert len(opened) == 1 and opened[0].startswith("mailto:ana%40example.com?subject=Pitanje")
+    assert opened == []
 
 
 def test_email_refuses_a_second_address(gate):

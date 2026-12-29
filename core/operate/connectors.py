@@ -121,6 +121,9 @@ def mail_draft(args: dict) -> str:
 def mail_send(args: dict) -> str:
     from core import gmail_self, send_guard
 
+    locked = send_guard.locked_reason("email")
+    if locked:
+        return f"Refused: {locked}"
     to = str(args.get("to") or "").strip()
     if args.get("reply_thread") or (to and not send_guard.to_self("email", to)):
         return ("Refused: mail goes only to the user's own mailbox. Save it with mail_draft and tell him to "

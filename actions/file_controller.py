@@ -402,6 +402,9 @@ def write_file(path: str, name: str = "", content: str = "",
         target = (base / name) if name else base
         if not _is_safe_path(target):
             return f"Access denied: {target}"
+        from core import send_guard
+        if send_guard.switch_file(target):
+            return "status=failed: this file holds the switches and keys, only the user changes it"
         target.parent.mkdir(parents=True, exist_ok=True)
 
         # Snapshot before writing. None means "did not exist", which is a

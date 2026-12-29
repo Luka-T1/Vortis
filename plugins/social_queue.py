@@ -79,7 +79,9 @@ def _status() -> str:
     lines = [social_auth.status(net) for net in social_auth.NETWORKS]
     lines += ["Instagram i Facebook: tekst se kopira i otvara se stranica", "GitHub: otvara se stranica sa tekstom"]
     if send_guard.switch_reason():
-        lines.append(f"Slanje je isključeno ({send_guard.FLAG} nije 1): dugmad za objavu ne rade ništa")
+        lines.append(f"Slanje je isključeno ({send_guard.FLAG} nije 1): otvaranje stranica i poruke ne rade")
+    on = [n.label for n in social_auth.NETWORKS.values() if not send_guard.social_reason(n.name)]
+    lines.append(f"Objavi direktno je uključeno za: {', '.join(on) or 'nijednu mrežu'}")
     return "\n".join(lines)
 
 

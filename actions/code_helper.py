@@ -223,6 +223,11 @@ def _run_file(path: Path, args: list, timeout: int) -> str:
     interp = interpreters.get(path.suffix.lower())
     if not interp:
         return f"No interpreter for {path.suffix}."
+    from core import send_guard
+
+    refused = send_guard.code_reason([path])
+    if refused:
+        return refused
 
     try:
         result = subprocess.run(
