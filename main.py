@@ -1311,17 +1311,22 @@ class JarvisLive:
         elif action in ("confirm", "cancel"):
             from core import confirm as _confirm
 
-            from core import outbox as _outbox
+            from core import send_guard as _guard
 
             if _confirm.pending_title():
-                if action == "confirm" and _confirm.pending_key() == _outbox.KEY:
-                    self.ui.write_log("SYS: messages are sent only by clicking CONFIRM")
+                if action == "confirm" and not _guard.gesture_may_confirm(_confirm.pending_key()):
+                    self.ui.write_log("SYS: this is confirmed only by clicking CONFIRM")
                 else:
                     _confirm.resolve(action == "confirm")
         elif action == "click":
             if self._gestures and self._gestures.pointer and self._gestures.router.mode != "desktop":
                 import pyautogui
 
+                from core import send_guard as _guard
+
+                if _guard.never_touch_reason(tuple(pyautogui.position())):
+                    self.ui.write_log("SYS: no gesture clicks in a messaging or mail app")
+                    return
                 pyautogui.click()
         elif action in ("window_big", "window_small"):
             self.ui.gesture_action(action)

@@ -302,6 +302,9 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
         if not _on_screen(target.x, target.y):
             return None, _fail(action, "that point is off the screen",
                                origin=target.origin, point=(target.x, target.y))
+        blocked = _over_messages(target)
+        if blocked:
+            return None, _fail(action, blocked, origin=target.origin, point=(target.x, target.y))
         return target, None
 
     el = target
@@ -331,7 +334,24 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
             "first",
             target=el.label, origin="element", point=(cx, cy))
 
-    return Point.from_element(el), None
+    point = Point.from_element(el)
+    blocked = _over_messages(point)
+    if blocked:
+        return None, _fail(action, blocked, target=el.label, origin="element", point=(cx, cy))
+    return point, None
+
+
+def _front_sends() -> str:
+    """Asked again right before keys leave: another window may have come to the front."""
+    from core import send_guard
+
+    return send_guard.never_touch_reason()
+
+
+def _over_messages(point: Point) -> str:
+    from core import send_guard
+
+    return send_guard.never_touch_reason((point.x, point.y))
 
 
 # A control this large is a container wearing a control's role: a page body, a
@@ -717,6 +737,9 @@ def press(keys: str, *, presses: int = 1) -> Act:
     presses = max(1, min(50, int(presses or 1)))
     try:
         for _ in range(presses):
+            blocked = _front_sends()
+            if blocked:
+                return _fail("press", blocked, target="+".join(parts))
             if len(parts) == 1:
                 pyautogui.press(parts[0])
             else:
@@ -827,6 +850,9 @@ def _deliver_text(text: str) -> tuple[str, str]:
     """(how it was delivered, "") or ("", why it could not be)."""
     if not text:
         return "nothing to type", ""
+    blocked = _front_sends()
+    if blocked:
+        return "", blocked
     reasons: list[str] = []
     native = {"windows": _type_windows, "mac": _type_mac,
               "linux": _type_linux}.get(_OS)
@@ -839,6 +865,9 @@ def _deliver_text(text: str) -> tuple[str, str]:
             return "unicode input", ""
         reasons.append(problem)
 
+    blocked = _front_sends()
+    if blocked:
+        return "", blocked
     problem = _paste(text)
     if problem is None:
         return "clipboard", ""
@@ -847,6 +876,9 @@ def _deliver_text(text: str) -> tuple[str, str]:
     # The last resort, and only for plain ASCII: key presses, which are right
     # on a US layout and may alter symbols on others. Said in the result.
     if _is_ascii(text):
+        blocked = _front_sends()
+        if blocked:
+            return "", blocked
         pyautogui.write(text, interval=ASCII_INTERVAL)
         return "key presses (symbols may differ on non-US keyboard layouts)", ""
     return "", "; ".join(reasons)
@@ -916,6 +948,9 @@ def _type_windows(text: str) -> Optional[str]:
     # message queue slowly drops characters from one enormous burst.
     batch = 64
     for start in range(0, len(records), batch):
+        blocked = _front_sends()
+        if blocked:
+            return blocked
         chunk = records[start:start + batch]
         array = (INPUT * len(chunk))(*chunk)
         sent = user32.SendInput(len(chunk), array, ctypes.sizeof(INPUT))

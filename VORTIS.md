@@ -144,7 +144,7 @@ The limits come from the FIA 2027 F1 Regulations, Section C, Issue 05 of 10 Dece
 
 ## Social networks
 
-"Make a LinkedIn and X post about ..." puts a draft on the HUD card. "Change post 2: ...", "drop post 1", "remind me on Friday at 18 to publish 1", "what have I published" work by voice too. A planned time only brings the card back; nothing is ever published without your click on that exact text, and every button does nothing while `VORTIS_SEND_ENABLED` is not `1`.
+"Make a LinkedIn and X post about ..." puts a draft on the HUD card. "Change post 2: ...", "drop post 1", "remind me on Friday at 18 to publish 1", "what have I published" work by voice too. A planned time only brings the card back; nothing is ever published without your click on that exact text, and every button does nothing while `VORTIS_SEND_ENABLED` is not `1`. To publish on X alone, leave that at `0` and put `VORTIS_SOCIAL_SEND=x` in `~/.vortis/cloud-keys.env` (`x,linkedin` for both): it opens only *Objavi direktno* on the named networks, while messages, mail and clicks in other windows stay blocked.
 
 | Network | What the click does |
 |---|---|
@@ -164,6 +164,16 @@ To connect, make your own app on the network's developer page and put its id in 
 - "Process my saved posts" turns the texts into topics and ideas. Only the text of the posts goes to the model.
 
 If the answer from the network never arrives, Vortis says the outcome is unknown and does not try again; check the network first.
+
+## WhatsApp and mail
+
+**Locked for now.** WhatsApp, mail, Discord, Telegram, Signal and Messenger are on a list in the code (`LOCKED_NETWORKS` in `core/send_guard.py`). No switch or click opens them; they stay there until sending has been proven on the less important networks and you say so. Vortis never types or clicks in a messaging or mail window, whatever the switches say.
+
+After a network is taken off that list, Vortis can still reach only you: WhatsApp only in your own chat with yourself, mail only in your own mailbox.
+
+- WhatsApp, one time: `python -m scripts.connect_own whatsapp` and enter your number. After that "write to myself on WhatsApp" opens your own chat with the text ready, and you press Enter.
+- Gmail, one time: in Google Cloud make a project, turn on the Gmail API and make an OAuth client of the type Desktop app; then `python -m scripts.connect_own gmail <downloaded file>`. Google gives Vortis only the permission to add a mail to your mailbox (`gmail.insert`), which cannot send or read.
+- Vortis has no code that presses Enter in WhatsApp.
 
 ## Models
 

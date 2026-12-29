@@ -934,6 +934,9 @@ _VALUE_ACTIONS = {"volume_set", "type_text", "press_key", "reload_n",
 # `value` is how far these move, not how many times to call them.
 _STEP_ACTIONS = {"volume_up", "volume_down", "brightness_up", "brightness_down"}
 
+# Keys that change something in the window in front.
+_KEYS_INTO_WINDOW = {"pause_video", "play_pause", "paste", "cut", "undo", "redo", "save", "enter", "select_all"}
+
 # A key press worth repeating: "zoom in three times", "back two pages".
 _REPEATABLE = {"zoom_in", "zoom_out", "next_tab", "prev_tab", "go_back", "go_forward",
                "page_up", "page_down", "undo", "redo", "enter", "escape", "close_tab",
@@ -1191,6 +1194,13 @@ def computer_settings(
     func = ACTION_MAP.get(action)
     if not func:
         return _suggest(raw_action or description)
+    if action in _KEYS_INTO_WINDOW:
+        # Space or a paste in a chat or a mail can press Send there.
+        from core import send_guard
+
+        blocked = send_guard.never_touch_reason()
+        if blocked:
+            return blocked
 
     # ── Capture "before" so the change can be taken back ─────────────────────
     # Read-then-write is the whole mechanism for settings: there is no clever

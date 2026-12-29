@@ -46,11 +46,13 @@ def test_other_apps_click_normally_and_moving_is_never_blocked():
     assert [e[0] for e in seen2] == ["move", "wheel"]
 
 
-def test_sending_on_lifts_the_block(monkeypatch):
+@pytest.mark.parametrize("front", [("whatsapp.exe", "whatsapp"), ("chrome.exe", "inbox - gmail - google chrome")])
+def test_sending_on_does_not_lift_the_block(monkeypatch, front):
     monkeypatch.setenv(send_guard.FLAG, "1")
-    m, seen = mouse(("whatsapp.exe", "whatsapp"))
+    m, seen = mouse(front)
     m.press(True)
-    assert m.down and ("press", True) in seen
+    m.right_click()
+    assert not m.down and m.refused and seen == []
 
 
 def test_a_probe_that_fails_blocks_while_sending_is_off():

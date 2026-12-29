@@ -66,6 +66,7 @@ def gate(tmp_path, monkeypatch):
     monkeypatch.setattr(outbox, "STYLE_DIR", tmp_path / "style")
     monkeypatch.setattr(duet_context, "brand_note", lambda: "")
     monkeypatch.setattr(send_guard, "switch_reason", lambda: "")
+    monkeypatch.setattr(send_guard, "recipient_reason", lambda platform, to: "")  # the rule has its own tests
     monkeypatch.setattr(outbox, "pause", lambda lo, hi: None)
     monkeypatch.setattr(outbox, "_pending", None)
     monkeypatch.setattr(outbox, "_report", None)
@@ -243,29 +244,13 @@ def test_linkedin_name_only_opens_nothing_to_type(gate, monkeypatch):
     assert page.typed == [] and opened == [browser_dm.LI_MESSAGING]
 
 
-def test_whatsapp_never_types_blind_without_the_driver(gate, monkeypatch):
-    import sys
-
-    monkeypatch.setitem(sys.modules, "plugins._whatsapp_core", None)
-    blind = []
-    monkeypatch.setattr(send_message, "_desktop_send", lambda *a: blind.append(a) or "x")
-    from core import chat_reader
-    checked = []
-    monkeypatch.setattr(chat_reader, "send_message_to",
-                        lambda to, text: checked.append(to) or (False, "chat not confirmed"))
-    assert send_message._send_whatsapp("Marko", "zdravo").startswith("status=failed")
-    assert blind == [] and checked == ["Marko"]
-    monkeypatch.setattr(chat_reader, "send_message_to", lambda to, text: (True, ""))
-    assert send_message._send_whatsapp("Marko", "zdravo").startswith("status=done")
-
-
 def test_registered_senders_cover_the_gated_platforms(monkeypatch):
     monkeypatch.setattr(outbox, "_senders", {})
     send_message._register()
     assert {"whatsapp", "instagram", "linkedin", "email", "telegram"} <= set(outbox._senders)
 
 
-def test_email_opens_the_draft_only_after_confirmation(gate, monkeypatch):
+def test_email_to_somebody_else_opens_nothing_even_after_confirmation(gate, monkeypatch):
     opened = []
     monkeypatch.setattr(browser_dm, "_open_url", lambda url: opened.append(url) or True)
     outbox.register("email", browser_dm.send_email)
@@ -274,7 +259,7 @@ def test_email_opens_the_draft_only_after_confirmation(gate, monkeypatch):
     assert opened == []
     click_confirm()
     settle()
-    assert len(opened) == 1 and opened[0].startswith("mailto:ana%40example.com?subject=Pitanje")
+    assert opened == []
 
 
 def test_email_refuses_a_second_address(gate):

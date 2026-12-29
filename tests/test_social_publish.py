@@ -27,6 +27,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(sq, "_tokens", {})
     monkeypatch.setattr(sq, "_shown_mem", set())
     monkeypatch.setattr(send_guard, "switch_reason", lambda: "")
+    monkeypatch.delenv(send_guard.SOCIAL_FLAG, raising=False)
     cfg = {"linkedin_post_token": "li-tok", "linkedin_post_expires": 4e9, "linkedin_post_person": "abc_1",
            "x_post_token": "x-tok", "x_post_expires": 4e9}
     keys = {"X_CLIENT_ID": "xid", "LINKEDIN_CLIENT_ID": "lid", "LINKEDIN_CLIENT_SECRET": "lsecret"}
@@ -279,3 +280,30 @@ def test_tokens_are_stored_as_secrets():
     for net in auth.NETWORKS:
         keys = auth._keys(net)
         assert secretstore.is_secret_name(keys["access"]) and secretstore.is_secret_name(keys["refresh"])
+
+
+def test_publishing_on_x_can_be_switched_on_alone(tmp_path, monkeypatch):
+    keys = tmp_path / "cloud-keys.env"
+    keys.write_text("VORTIS_SEND_ENABLED=0\nVORTIS_SOCIAL_SEND=x\n", encoding="utf-8")
+    monkeypatch.undo()
+    monkeypatch.setattr(send_guard, "ENV_FILES", (keys,))
+    for name in (send_guard.FLAG, send_guard.SOCIAL_FLAG):
+        monkeypatch.delenv(name, raising=False)
+    assert send_guard.social_reason("x") == ""
+    for other in ("linkedin", "whatsapp", "discord", "gmail", "instagram", ""):
+        assert send_guard.social_reason(other)
+    assert send_guard.switch_reason() and send_guard.strict_hands_reason()
+    assert send_guard.messaging_reason("whatsapp.exe") and send_guard.hands_reason(windows=[("discord.exe", "chat")])
+    keys.write_text("VORTIS_SOCIAL_SEND=whatsapp, discord\n", encoding="utf-8")
+    assert all(send_guard.social_reason(n) for n in ("x", "whatsapp", "discord"))
+
+
+def test_x_switch_opens_the_direct_button_and_not_the_page(monkeypatch):
+    monkeypatch.setattr(send_guard, "switch_reason", lambda: "off")
+    monkeypatch.setenv(send_guard.SOCIAL_FLAG, "x")
+    x, li = sq.create("x,linkedin", "Hello")
+    calls, send = recorder(Reply(201, {"data": {"id": "1"}}))
+    assert not click(li, send)["ok"] and calls == []
+    page = {"op": "open", "id": x["id"], "token": sq.issue_token(sq.find(x["id"]))}
+    assert not sq.handle_click(page, opener=lambda u: pytest.fail("opened"))["ok"]
+    assert click(x, send)["ok"] and len(calls) == 1

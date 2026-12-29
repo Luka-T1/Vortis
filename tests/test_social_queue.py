@@ -423,9 +423,8 @@ def test_blind_platforms_are_blocked(env, monkeypatch):
     for name in ("whatsapp", "x", ""):
         assert send_guard.blind_platform_reason(name) == ""
     monkeypatch.setattr(send_guard, "ui_reason", lambda: "")
-    monkeypatch.setattr(send_message, "_open_app", lambda name: pytest.fail("app opened"))
-    for app in ("Telegram", "Signal", "Discord"):
-        assert send_message._desktop_send(app, "Marko", "zdravo").startswith("status=failed")
+    for app in ("Telegram", "Signal", "Discord", "Messenger"):
+        assert send_message._blocked_sender(app)("Marko", "zdravo").startswith("status=failed")
     used = []
     monkeypatch.setattr(outbox, "RATE_PATH", env.tmp / "outbox_rate.json")
     monkeypatch.setattr(outbox, "pause", lambda lo, hi: None)
