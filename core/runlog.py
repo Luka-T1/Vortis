@@ -21,6 +21,7 @@ FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 _SECRET = re.compile(
     r"(AIza[0-9A-Za-z_\-]{20,}|sk-[A-Za-z0-9_\-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abp]-[A-Za-z0-9\-]{10,}"
+    r"|\b[A-Za-z0-9_\-]{23,28}\.[A-Za-z0-9_\-]{6}\.[A-Za-z0-9_\-]{27,}"
     r"|(?i:bearer)\s+[A-Za-z0-9._\-]{16,}|(?i:(?:api[_-]?key|token|secret|password|hud_key)\s*[=:]\s*)[^\s,;'\"}]{6,})")
 
 

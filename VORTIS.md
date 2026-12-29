@@ -113,6 +113,14 @@ Once: turn on Network debugging on the TV (Developer options), run `winget insta
 
 After that: "put this on the TV", "take it off the TV", "is the TV connected?". Vortis says the HUD is on the TV only after the TV has loaded the page; otherwise it names what is missing. "Show the HUD on my phone" opens the phone link. Without any setup, `Win+K` mirrors the whole screen of the computer to the TV.
 
+## Discord
+
+"What is new on Discord" reads the servers where your own bot was added and shows a short summary with a button to each message. It only reads: the code has no call that sends, replies or reacts. It does not see your private messages; those, like mentions, are known only from Windows notifications.
+
+Once: at discord.com/developers/applications make an application, on the *Bot* page turn on *Message Content Intent* and copy the token, put `DISCORD_BOT_TOKEN=...` in `~/.vortis/cloud-keys.env`, then say "connect Discord" and pick a server. That needs the *Manage Server* permission there. For a server that is not yours, make a small private server, add the bot to it, and press *Follow* on the other server's announcement channel (megaphone icon): its posts then arrive in your server and Vortis reads them.
+
+The first reading covers the last 24 hours, later ones everything since. "Skip the channel general", "follow the word hackathon on Discord" shape what counts. Texts go to Claude without author names, e-mails, phone numbers and keys, and never to a free model, because Discord forbids training on them; without Claude the strongest messages are shown as they are. Vortis stores only the reading position, not the messages.
+
 ## F1 rules
 
 Open a part and say what it is, for example "this is a front brake disc, check the F1 rules". Vortis measures it, names the article for each limit, and lists what it could not check. It remembers the part and checks it again after every change, also one made by hand in Inventor (once Vortis has connected to Inventor in that session). It speaks up only when the list of broken rules changes; every result is shown on the HUD. "Stop checking the F1 rules for this part" turns it off.

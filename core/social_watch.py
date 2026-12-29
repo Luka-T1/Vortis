@@ -1,4 +1,4 @@
-"""Read-only monitoring of X, Instagram, LinkedIn, Facebook and GitHub.
+"""Read-only monitoring of X, Instagram, LinkedIn, Facebook, Discord and GitHub.
 
 Sources: the official API when the user stored a token (X, Instagram), GitHub through gh,
 and the Windows notifications already cached (core/notify_cache). Nothing is scraped.
@@ -14,17 +14,18 @@ from datetime import datetime
 from core import notify_cache, readonly_guard, social_state
 
 STATE = social_state.HOME / "social_watch.json"
-NETWORKS = ("x", "instagram", "linkedin", "facebook", "github")
-LABELS = {"x": "X", "instagram": "Instagram", "linkedin": "LinkedIn", "facebook": "Facebook", "github": "GitHub"}
+NETWORKS = ("x", "instagram", "linkedin", "facebook", "discord", "github")
+LABELS = {"x": "X", "instagram": "Instagram", "linkedin": "LinkedIn", "facebook": "Facebook", "discord": "Discord", "github": "GitHub"}
 HOMES = {"x": "https://x.com/notifications", "instagram": "https://www.instagram.com/",
          "linkedin": "https://www.linkedin.com/notifications/", "facebook": "https://www.facebook.com/notifications",
-         "github": "https://github.com/notifications"}
+         "discord": "https://discord.com/channels/@me", "github": "https://github.com/notifications"}
 TOKEN_KEYS = {"x": "x_access_token", "instagram": "instagram_access_token"}
 NO_API = {
     "linkedin": "LinkedIn nema zvanični API za čitanje obaveštenja i poruka ličnog naloga "
                 "(pristup traži odobrenje, a poruke su moguće samo u EU/EEA): samo Windows obaveštenja.",
     "facebook": "Facebook Graph API ne daje čitanje obaveštenja ni poruka ličnog naloga "
                 "(samo stranice koje vodiš, uz pregled aplikacije): samo Windows obaveštenja.",
+    "discord": "Direktne poruke i pomeni: samo Windows obaveštenja. Servere gde je tvoj bot sažima „sažmi Discord“.",
 }
 NO_TOKEN = {
     "x": "Nema tokena x_access_token. X API je plaćen (krediti po upotrebi), pa su za sada samo Windows obaveštenja.",

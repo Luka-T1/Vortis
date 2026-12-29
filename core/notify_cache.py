@@ -34,6 +34,7 @@ APPS = {
     "linkedin": ("linkedin",),
     "facebook": ("facebook", "messenger"),
     "x": ("twitter", "x corp"),
+    "discord": ("discord",),
     "browser": ("chrome", "msedge", "microsoft edge", "firefox", "brave", "opera", "vivaldi"),
 }
 SITES = {
@@ -41,10 +42,11 @@ SITES = {
     "linkedin": ("linkedin",),
     "facebook": ("facebook", "messenger"),
     "x": ("x.com", "twitter"),
+    "discord": ("discord",),
     "gmail": ("gmail", "mail.google.com"),
 }
 LABELS = {"whatsapp": "WhatsApp", "instagram": "Instagram", "linkedin": "LinkedIn",
-          "facebook": "Facebook", "x": "X", "gmail": "Gmail"}
+          "facebook": "Facebook", "x": "X", "discord": "Discord", "gmail": "Gmail"}
 REPLY_WORDS = ("replied to you", "replied to your", "mentioned you", "tagged you", "odgovorio",
                "odgovorila", "spomenuo", "spomenula", "oznacio", "oznacila")
 MESSAGE_WORDS = ("poslao vam je poruku", "poslala vam je poruku", "poslao ti je poruku", "poslala ti je poruku",
@@ -151,6 +153,8 @@ def _kind(app: str, title: str, body: str) -> str:
         if GROUP_BODY.match(body.strip()) or re.search(r"\b\d+ (new )?(messages|poruka|poruke)\b", blob):
             return "group"
         return "dm"
+    if app == "discord" and not re.search(r"\(#.+\)\s*$", title.strip()):
+        return "dm"         # a server message is titled "Name (#channel, category)"
     if app == "gmail":
         return "dm"
     if any(w in blob for w in REPLY_WORDS):
