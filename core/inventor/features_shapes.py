@@ -315,7 +315,11 @@ def combine(k, p: dict, rep: Report) -> dict:
                      f"{v_after:.6g} between {max(vols.values()):.6g} and {total_before:.6g}"))
         rep.add(flag(f"combine {name} merged bodies", len(after) < len(solids)))
     elif op_name == "cut":
-        rep.add(flag(f"combine {name} cut volume bounds", 0 <= v_after <= vb + 1e-6, f"{v_after:.6g} <= {vb:.6g}"))
+        # bodies that take no part in the cut stay in the total
+        rest = total_before - vb - (0 if p.get("keep_tools") else sum(vols[int(t)] for t in tools))
+        slack = max(1e-6, 2e-6 * total_before)      # what body_volume may be off by
+        rep.add(flag(f"combine {name} cut volume bounds", rest - slack <= v_after <= vb + rest + slack,
+                     f"{v_after:.6g} between {rest:.6g} and {vb + rest:.6g}"))
     else:
         rep.add(flag(f"combine {name} intersection volume bounds", 0 < v_after <= min(vols.values()) + 1e-6))
     return {"summary": f"combine {name} {op_name}", "feature": name, "volume_before_mm3": total_before,

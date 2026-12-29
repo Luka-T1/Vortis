@@ -1,6 +1,7 @@
 """Free sculpting: the skin of a body, changes by voice, the starting model, and Inventor keeping up."""
 import json
 import math
+import os
 import threading
 import time
 from unittest.mock import MagicMock
@@ -10,7 +11,7 @@ import pytest
 
 from core import clay, clay_net, clay_plan
 from core.inventor import clay as inv_clay
-from core.inventor import clay_live
+from core.inventor import clay_live, clay_sat
 
 
 @pytest.fixture()
@@ -198,6 +199,7 @@ def app(monkeypatch):
 def test_a_sculpted_body_is_handed_over_as_spline_faces(app, desk):
     desk.add("box")
     p = desk.form("", "round")
+    app.TransientBRep.ReadFromFile.side_effect = RuntimeError("not today")      # the way without a file
     clay_live.transient(app, p)
     d = app.TransientBRep.CreateSurfaceBodyDefinition.return_value
     assert d.VertexDefinitions.Add.call_count == 8 and d.EdgeDefinitions.Add.call_count == 12
@@ -232,6 +234,113 @@ def test_one_feature_is_redefined_instead_of_piling_up(app, desk):
     assert m.index.PutIndices.call_count == 1 and m.coords.PutCoordinates.call_count == 2
     m.build([])
     assert m.feature is None
+
+
+def _records(text):
+    return " ".join(text.split("\n", 3)[3].split()).split(" # ")[:-1]
+
+
+@pytest.mark.parametrize("base", clay_net.BASES)
+def test_the_file_of_a_body_is_one_closed_net_of_records(desk, base):
+    desk.add(base)
+    p = desk.form("", "twist", 20)
+    s = clay_net.solid(base, clay.skin(p) / 10)
+    rec = _records(clay_sat.text(s))
+    kind = [r.split()[0] for r in rec]
+    F, E, V = len(s["faces"]), len(s["edges"]), len(s["corners"])
+    assert [kind.count(k) for k in ("face", "loop", "spline-surface", "coedge", "pcurve", "edge", "intcurve-curve",
+                                    "vertex", "point")] == [F, F, F, 4 * F, 4 * F, E, E, V, V]
+    points = [[float(v) for v in r.split()[4:]] for r in rec if r.startswith("point")]
+    assert np.allclose(points, s["corners"])
+
+    def to(r, i):
+        return int(rec[r].split()[i][1:])
+
+    for c in (i for i, k in enumerate(kind) if k == "coedge"):
+        after, before, other, edge, loop, curve = (to(c, i) for i in (4, 5, 6, 7, 9, 10))
+        assert to(after, 5) == c and to(before, 4) == c and to(other, 6) == c and to(other, 7) == edge
+        assert [kind[i] for i in (edge, loop, curve)] == ["edge", "loop", "pcurve"]
+        assert rec[c].split()[8] != rec[other].split()[8]       # neighbours walk a shared edge both ways
+        ends = [to(edge, 4), to(edge, 6)][::1 if rec[c].split()[8] == "forward" else -1]
+        there = to(after, 7)
+        start = [to(there, 4), to(there, 6)][0 if rec[after].split()[8] == "forward" else 1]
+        assert ends[1] == start
+    assert all(kind[to(i, 4)] == "edge" and kind[to(i, 5)] == "point" for i, k in enumerate(kind) if k == "vertex")
+
+
+def _reads(app, body):
+    seen = []
+
+    def read(path):
+        seen.append((path, open(path, encoding="ascii").read()))
+        return MagicMock(Count=1, Item=lambda i: body)
+    app.TransientBRep.ReadFromFile.side_effect = read
+    return seen
+
+
+def test_a_sculpted_body_is_read_from_a_file_that_is_gone_afterwards(app, desk):
+    desk.add("box", at={"x": 100, "y": 0, "z": 20})
+    p = desk.form("", "round")
+    body = MagicMock(IsSolid=True)
+    body.Volume.return_value = clay_live.volume_mm3(p) / 1000
+    seen = _reads(app, body)
+    assert clay_live.transient(app, p) is body
+    assert seen[0][1].endswith("End-of-ACIS-data\n") and not os.path.exists(seen[0][0])
+    app.TransientBRep.CreateSurfaceBodyDefinition.assert_not_called()
+    xs = [float(r.split()[4]) for r in _records(seen[0][1]) if r.startswith("point")]
+    assert sum(xs) / len(xs) == pytest.approx(10, abs=.01)      # it stands in place already, in cm
+
+
+@pytest.mark.parametrize("solid, share", [(False, 1), (True, 1.01)])
+def test_a_file_that_gives_a_wrong_body_is_not_trusted(app, desk, solid, share):
+    desk.add("box")
+    p = desk.form("", "round")
+    body = MagicMock(IsSolid=solid)
+    body.Volume.return_value = clay_live.volume_mm3(p) / 1000 * share
+    _reads(app, body)
+    assert clay_live.transient(app, p) is not body
+    app.TransientBRep.CreateSurfaceBodyDefinition.assert_called_once()
+
+
+def test_only_the_changed_body_is_made_again_and_the_kept_ones_stay_whole(app, desk, monkeypatch):
+    desk.add("box")
+    desk.add("sphere", at={"x": 60, "y": 0, "z": 20})
+    made = []
+    monkeypatch.setattr(clay_live, "transient", lambda app, p: made.append(p["name"]) or f"body {len(made)}")
+    m = clay_live.Mirror(app)
+    m.build(desk.scene())
+    m.build(desk.scene())
+    assert made == ["Box 1", "Sphere 1"]
+    desk.move("Sphere 1", {"x": 70})
+    m.build(desk.scene())
+    assert made == ["Box 1", "Sphere 1", "Sphere 1"] and len(m.made) == 2
+    brep = app.TransientBRep
+    assert [c[0] for c in brep.Copy.call_args_list] == [("body 1",)] * 3
+    assert all(c[0][0] is brep.Copy.return_value for c in brep.DoBoolean.call_args_list)
+
+
+def test_a_picture_costs_two_calls_once_the_hand_holds(app, desk):
+    desk.add("box")
+    m = clay_live.Mirror(app)
+    m.build(desk.scene())
+    m.show(desk.scene())
+    app.reset_mock()
+    m.show(desk.scene())
+    assert [c[0].rsplit(".", 1)[-1] for c in app.mock_calls] == ["PutCoordinates", "Update"]
+
+
+def test_after_a_failed_picture_everything_is_set_again(app, desk):
+    desk.add("box")
+    m = clay_live.Mirror(app)
+    m.show(desk.scene())
+    old, m.view = m.view, MagicMock()
+    m.view.Update.side_effect = RuntimeError("window closed")
+    with pytest.raises(RuntimeError):
+        m.show(desk.scene())
+    m.show(desk.scene())
+    assert m.view is old and m.drawn is True
+    m.build(desk.scene())
+    assert m.drawn is False and m.node.Visible is False
 
 
 class Slow:

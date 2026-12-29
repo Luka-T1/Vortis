@@ -38,7 +38,7 @@ def sculpted() -> list:
         d.add(kind, at={"x": i * 60, "y": 0, "z": 20})
         d.form("", "push", 8, "right")
         d.form("", "twist", 20)
-    return d.scene()
+    return [dict(p, name=f"Free {p['name']}") for p in d.scene()]     # both desks count from 1
 
 
 def step(what: str, fn) -> bool:
@@ -75,6 +75,8 @@ def main() -> int:
     if good[-1]:
         good.append(step("solid", lambda: call(lambda app: hold["m"].build(free))))
         good.append(step("moving picture", lambda: call(frames)))
+        changed = [dict(free[0], net=[v * 1.02 for v in free[0]["net"]])] + free[1:]
+        good.append(step("solid, one of four changed", lambda: call(lambda app: hold["m"].build(changed))))
         good.append(step("solid again", lambda: call(lambda app: hold["m"].build(free[:2]))))
         good.append(step("one feature", lambda: call(lambda app: f"{hold['m'].cd.Features.Count} feature(s)")))
     text = service().run("from_clay", {"parts": parts + free, "name": "clay test"})

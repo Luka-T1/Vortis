@@ -27,6 +27,12 @@ def solids(cd) -> list:
     return out
 
 
+def pieces(body) -> int:
+    """How many separate lumps one body has: a join of bodies apart gives one body all the same."""
+    shells = body.FaceShells
+    return sum(not shells.Item(i).IsVoid for i in range(1, shells.Count + 1))
+
+
 def body_box(cd) -> dict:
     """Tight bounding box of all solid bodies."""
     bodies = solids(cd)

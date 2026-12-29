@@ -122,7 +122,7 @@ def _make(k, p: dict) -> bool:
 
 
 def _join(k) -> int:
-    """Join every solid that touches another one; how many separate solids are left."""
+    """Join the solids; how many separate pieces are left, in one body or in more."""
     base = 1
     while base < len(measure.solids(k.cd)):
         n = len(measure.solids(k.cd))
@@ -131,7 +131,7 @@ def _join(k) -> int:
                 break
         else:
             base += 1
-    return len(measure.solids(k.cd))
+    return sum(measure.pieces(b) for b in measure.solids(k.cd))
 
 
 def _index(k, volume: float, last: int, tol: float = VOLUME_TOL) -> int:
@@ -143,11 +143,28 @@ def _index(k, volume: float, last: int, tol: float = VOLUME_TOL) -> int:
     return last if last in near else near[-1]
 
 
+def _meet(k, a, b) -> bool:
+    """Inventor refuses to cut a body the cutter does not reach."""
+    from core.inventor.clay_live import constant
+
+    brep = k.app.TransientBRep
+    both = brep.Copy(a)
+    try:
+        brep.DoBoolean(both, brep.Copy(b), constant(k.app, "kBooleanTypeIntersect"))
+        return measure.body_volume(both) > 1e-3
+    except Exception:       # nothing in common leaves no body to measure
+        return False
+
+
 def _cut(k, p: dict) -> bool:
     """Take the last made body away from every other solid. False when it touched none of them."""
     n = len(measure.solids(k.cd))
     tool = _index(k, volume_of(p), n, _tolerance(p))
-    targets = [i for i in range(1, n + 1) if i != tool]
+    bodies = measure.solids(k.cd)
+    targets = [i for i in range(1, n + 1) if i != tool and _meet(k, bodies[i - 1], bodies[tool - 1])]
+    if not targets:
+        k.cd.Features.Item(k.cd.Features.Count).Delete()     # the cutter was made last
+        return False
     before = _total(k) - volume_of(p)
     for left, base in reversed(list(enumerate(reversed(targets)))):
         res = k.run("feature", {"type": "combine", "base": base, "tools": tool, "operation": "cut",

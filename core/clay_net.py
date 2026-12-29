@@ -179,10 +179,15 @@ def _gauss(n: int) -> tuple:
     return (*_basis(n, t), np.concatenate([(b - a) / 2 * w for a, b in zip(k, k[1:])]))
 
 
+def _spread(rows, cols, c) -> np.ndarray:
+    """Both directions of a patch one after the other: the same sum as in one go, for far less work."""
+    return cols @ np.tensordot(rows, c, 1)
+
+
 def poles(base: str, mm: np.ndarray) -> list:
     """Control points per patch, rows of v by u. Borders depend on border points only, so they agree."""
     inv = _solve(CELLS[base])
-    return [np.einsum("ia,jb,abk->ijk", inv, inv, mm[p]) for p in skin(base)[1]]
+    return [_spread(inv, inv, mm[p]) for p in skin(base)[1]]
 
 
 def volume(base: str, mm: np.ndarray) -> float:
@@ -190,10 +195,8 @@ def volume(base: str, mm: np.ndarray) -> float:
     b, d, w = _gauss(CELLS[base])
     total = 0.0
     for c in poles(base, mm):
-        s = np.einsum("ia,jb,abk->ijk", b, b, c)
-        su = np.einsum("ia,jb,abk->ijk", b, d, c)
-        sv = np.einsum("ia,jb,abk->ijk", d, b, c)
-        total += float(np.einsum("i,j,ijk,ijk->", w, w, s, np.cross(su, sv))) / 3
+        s, su, sv = _spread(b, b, c), _spread(b, d, c), _spread(d, b, c)
+        total += float(w @ (s * np.cross(su, sv)).sum(-1) @ w) / 3
     return total
 
 

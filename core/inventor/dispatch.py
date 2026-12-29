@@ -15,8 +15,13 @@ from win32com.client import build
 from win32com.client.dynamic import CDispatch
 
 PLAIN = {"Faces", "Face", "Edges", "Edge", "EdgeCollection", "FaceCollection", "SurfaceEvaluator", "CurveEvaluator",
-         "Point", "Point2d", "Vector", "UnitVector", "Box", "Vertex"}
+         "Point", "Point2d", "Vector", "UnitVector", "Box", "Vertex",
+         "Matrix", "BSplineCurve", "BSplineSurface", "TransientGeometry", "TransientBRep", "TransientObjects",
+         "SurfaceBodyDefinition", "LumpDefinitions", "LumpDefinition", "FaceShellDefinitions", "FaceShellDefinition",
+         "FaceDefinitions", "FaceDefinition", "EdgeLoopDefinitions", "EdgeLoopDefinition", "EdgeUseDefinitions",
+         "EdgeUseDefinition", "EdgeDefinitions", "EdgeDefinition", "VertexDefinitions", "VertexDefinition"}
 _TYPES: dict = {}
+_CODE: dict = {}        # compiled methods, by type and name
 _PLAIN: dict = {}
 _LIBS: dict = {}
 
@@ -99,11 +104,17 @@ class Remote(CDispatch):
 
     def _make_method_(self, name):
         public = build.MakePublicAttributeName(name)
-        code = "\n".join(self._olerepr_.MakeFuncMethod(self._olerepr_.mapFuncs[name], public, 0))
-        space = {"Dispatch": wrap, "pythoncom": pythoncom, "LCID": 0}
-        exec(compile(code, f"<Inventor {name}>", "exec"), space)
-        self._builtMethods_[public] = space[public]
-        return MethodType(space[public], self)
+        kind = self._lazydata_ and str(self._lazydata_[0].GetTypeAttr()[0])
+        made = _CODE.get((kind, name)) if kind else None
+        if made is None:
+            code = "\n".join(self._olerepr_.MakeFuncMethod(self._olerepr_.mapFuncs[name], public, 0))
+            space = {"Dispatch": wrap, "pythoncom": pythoncom, "LCID": 0}
+            exec(compile(code, f"<Inventor {name}>", "exec"), space)
+            made = space[public]
+            if kind:
+                _CODE[kind, name] = made
+        self._builtMethods_[public] = made
+        return MethodType(made, self)
 
 
 def wrap(ob, name=None, declared=None):
