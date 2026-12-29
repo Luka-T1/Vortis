@@ -102,7 +102,25 @@ def default_language() -> str:
         lang = str(load_api_keys().get("language") or "").strip()
     except Exception:
         lang = ""
-    return lang or DEFAULT_LANGUAGE
+    return normalize(lang) or DEFAULT_LANGUAGE
+
+
+def normalize(lang: str | None) -> str:
+    """A language given as a code ("sr", "de-DE") or any known name becomes its
+    English name ("Serbian", "German"); anything unknown is kept as typed."""
+    lang = " ".join(str(lang or "").split())
+    if not lang:
+        return ""
+    try:
+        from core import speech_languages as sl
+        c = sl.from_name(lang)
+        if c:
+            got = sl.english_name(c)
+            if got and got != c:
+                return got
+    except Exception:
+        pass
+    return lang
 
 
 def language() -> str:
@@ -110,12 +128,38 @@ def language() -> str:
 
 
 def is_serbian(lang: str | None = None) -> bool:
-    return (lang if lang is not None else language()).strip().lower() in (
-        "serbian", "srpski", "sr", "sr-rs", "српски")
+    text = (lang if lang is not None else language()).strip().lower()
+    if text in ("serbian", "srpski", "sr", "sr-rs", "српски"):
+        return True
+    try:
+        from core import speech_languages as sl
+        return sl.from_name(text) == "sr"
+    except Exception:
+        return False
 
 
 def speech_code(lang: str | None = None) -> str:
-    return "sr-RS" if is_serbian(lang) else ""
+    """The Gemini Live speech language code for the session language, "" for
+    English (the model's default) or a language Live has no code for."""
+    lang = lang if lang is not None else language()
+    if lang.strip().lower() in ("", "english", "en"):
+        return ""
+    try:
+        from core import speech_languages as sl
+        return sl.gemini_locale(lang)
+    except Exception:
+        return "sr-RS" if is_serbian(lang) else ""
+
+
+def set_default_language(lang: str) -> str:
+    """Make `lang` the standing language (config `language`), kept across
+    restarts. English / empty / default clears it. Returns the stored name."""
+    name = normalize(lang)
+    if name.lower() in ("", "default", "english", "en"):
+        name = ""
+    from memory.config_manager import update_config
+    update_config(language=name)
+    return name or DEFAULT_LANGUAGE
 
 
 def quiet() -> bool:
@@ -171,7 +215,7 @@ def set_quiet(on: bool) -> None:
 
 
 def set_language(lang: str) -> None:
-    lang = " ".join(str(lang or "").split())[:40]
+    lang = normalize(lang)[:40]
     with _lock:
         data = _load()
         data["language"] = "" if lang.lower() in ("", "default") else lang
