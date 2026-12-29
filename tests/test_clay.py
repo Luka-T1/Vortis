@@ -1,12 +1,13 @@
 """The hand modelling desk: the scene, the voice tool, the two-hand grip and the
 steps that turn the scene into an Inventor part."""
 import math
+from types import SimpleNamespace
 
 import pytest
 
 from core import clay, clay_hands
 from core.hud_state import STATE
-from core.inventor import clay as to_part
+from core.inventor import clay as to_part, clay_live
 from core.inventor.ops import ModelError
 
 
@@ -254,11 +255,28 @@ def test_the_profile_of_round_bodies_turns_into_their_volume():
 
 
 class Kernel:
-    """Bodies as sets of grid cells: enough to follow joins, cuts and volumes."""
+    """Bodies as sets of grid cells: enough to follow joins, cuts and volumes.
+    Inventor joins bodies that do not touch into one body with two lumps; "apart" in `fail` refuses that."""
 
     def __init__(self, fail=()):
         self.bodies, self.next, self.fail, self.log = [], None, fail, []
-        self.cd = self
+        self.cd = self.Features = self
+        self.app = self.TransientBRep = self
+
+    Count = 1
+    Copy = staticmethod(set)
+
+    def Item(self, i):
+        return self
+
+    def Delete(self):
+        self.log.append(("delete", self.bodies.pop()))
+
+    def DoBoolean(self, a, b, kind):
+        assert kind == "kBooleanTypeIntersect"
+        a &= b
+        if not a:
+            raise RuntimeError("nothing in common")
 
     def run(self, action, p):
         self.log.append((action, p))
@@ -270,10 +288,12 @@ class Kernel:
         elif p.get("type") == "combine":
             a, b = self.bodies[p["base"] - 1], self.bodies[p["tools"] - 1]
             if p["operation"] == "join":
-                if not a & b:
+                if not a & b and "apart" in self.fail:
                     return bad
                 a |= b
             else:
+                if not a & b:
+                    return bad
                 a -= b
             if not p.get("keep_tools"):
                 self.bodies.pop(p["tools"] - 1)
@@ -284,6 +304,8 @@ class Kernel:
 def cells(monkeypatch):
     monkeypatch.setattr(to_part.measure, "solids", lambda k: k.bodies)
     monkeypatch.setattr(to_part.measure, "body_volume", lambda b: float(len(b)))
+    monkeypatch.setattr(to_part.measure, "pieces", lambda b: sum(c - 1 not in b for c in b))
+    monkeypatch.setattr(clay_live, "constant", lambda app, name: name)
     monkeypatch.setattr(to_part, "volume_of", lambda p: float(p["cells"][1] - p["cells"][0]))
 
     def go(parts, **kw):
@@ -306,13 +328,26 @@ def test_touching_bodies_become_one_and_the_cut_is_taken_away(cells):
 
 
 def test_separate_bodies_stay_separate_and_are_all_cut(cells):
-    k, done = cells([_cells("A", 0, 10), _cells("B", 20, 30), _cells("Bar", 5, 25, "cut")])
+    k, done = cells([_cells("A", 0, 10), _cells("B", 20, 30), _cells("Bar", 5, 25, "cut")], fail=("apart",))
     assert k.bodies == [set(range(0, 5)), set(range(25, 30))]
     assert done["pieces"] == 2 and "2 separate solids" in to_part.report(done)
 
 
+def test_separate_bodies_joined_into_one_still_count_as_two(cells):
+    k, done = cells([_cells("A", 0, 10), _cells("B", 20, 30), _cells("Bar", 5, 25, "cut")])
+    assert k.bodies == [set(range(0, 5)) | set(range(25, 30))]
+    assert done["pieces"] == 2 and "2 separate solids" in to_part.report(done)
+
+
+def test_pieces_are_outer_shells_and_a_hollow_is_not_one():
+    shells = [SimpleNamespace(IsVoid=v) for v in (False, True, False)]
+    body = SimpleNamespace(FaceShells=SimpleNamespace(Count=3, Item=lambda i: shells[i - 1]))
+    assert to_part.measure.pieces(body) == 2
+
+
 def test_a_cut_beside_the_part_is_reported(cells):
-    _, done = cells([_cells("A", 0, 10), _cells("Hole", 50, 55, "cut")])
+    k, done = cells([_cells("A", 0, 10), _cells("Hole", 50, 55, "cut")])
+    assert k.bodies == [set(range(0, 10))] and k.log[-1] == ("delete", set(range(50, 55)))
     assert done["missed"] == ["Hole"] and "touch nothing: Hole" in to_part.report(done)
 
 

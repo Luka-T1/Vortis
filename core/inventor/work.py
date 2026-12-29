@@ -100,6 +100,8 @@ def sketch_target(k, p: dict):
             wp.Visible = False
             return wp, f"{name} offset {off:g}"
         return base, name
+    own = str(p["plane"])       # work geometry keeps the letters it was named with
+    name = own if own in k.work else name
     return get(k, name), f"work plane {name}"
 
 

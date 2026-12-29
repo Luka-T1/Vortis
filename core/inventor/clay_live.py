@@ -12,6 +12,9 @@ sketches and dimensions is still what core/inventor/clay.py builds.
 """
 from __future__ import annotations
 
+import functools
+import os
+import tempfile
 import threading
 import time
 from typing import Optional
@@ -19,12 +22,12 @@ from typing import Optional
 import numpy as np
 
 from core import clay, clay_net
-from core.inventor import ops
+from core.inventor import clay_sat, ops
 from core.inventor.ops import ModelError
 
 GRAPHICS = "VortisClay"
 CALM = 0.25         # seconds without a change before the solid is rebuilt
-GAP = 0.06          # at least this long between two pictures
+GAP = 0.04          # at least this long between two pictures
 VOLUME_TOL = 5e-3
 
 
@@ -61,6 +64,11 @@ def _flat(a) -> list:
     return [float(v) for v in np.asarray(a).ravel()]
 
 
+def _curve(tg, poles: list, knots: list, weights: list):
+    c = tg.CreateBSplineCurve(4, poles, knots, weights, False)
+    return c[0] if isinstance(c, tuple) else c     # its lists are [in, out] and come back beside the curve
+
+
 def sculpted(app, p: dict):
     """The closed spline body, still around its own centre."""
     s = clay_net.solid(p["base"], clay.skin(p) / 10)
@@ -69,7 +77,7 @@ def sculpted(app, p: dict):
     d = app.TransientBRep.CreateSurfaceBodyDefinition()
     corners = [d.VertexDefinitions.Add(tg.CreatePoint(*map(float, c))) for c in s["corners"]]
     edges = [d.EdgeDefinitions.Add(corners[e["a"]], corners[e["b"]],
-                                   tg.CreateBSplineCurve(4, _flat(e["poles"]), k, [1.0] * count, False))
+                                   _curve(tg, _flat(e["poles"]), k, [1.0] * count))
              for e in s["edges"]]
     shell = d.LumpDefinitions.Add().FaceShellDefinitions.Add()
     for f in s["faces"]:
@@ -85,7 +93,37 @@ def sculpted(app, p: dict):
     return body
 
 
+def _standing(p: dict):
+    """The skin of a body where it stands, in cm."""
+    return (clay.skin(p) @ np.array(clay.axes_of(p["quat"])) + np.array(p["pos"])) / 10
+
+
+def loaded(app, p: dict):
+    """The same body where it stands, read from one small file. None when Inventor did not take it whole."""
+    fd, path = tempfile.mkstemp(".sat", "clay")
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as f:
+            f.write(clay_sat.text(clay_net.solid(p["base"], _standing(p))))
+        found = app.TransientBRep.ReadFromFile(path)
+        body = found.Item(1) if found.Count == 1 else None
+        want = volume_mm3(p)
+        good = body is not None and bool(body.IsSolid) and abs(_volume(body) - want) <= VOLUME_TOL * want
+        return body if good else None
+    except Exception as e:
+        print(f"[Clay] Inventor did not read {p['name']}, building it face by face: {e}")
+        return None
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
 def transient(app, p: dict):
+    if p["kind"] == clay.FREE:
+        body = loaded(app, p)
+        if body is not None:
+            return body
     brep, tg = app.TransientBRep, app.TransientGeometry
     sx, sy, sz = (cm(v) / 2 for v in p["size"])
     if p["kind"] == clay.FREE:
@@ -115,22 +153,37 @@ def _volume(body) -> float:
     return float(body.Volume(0.001)) * 1000
 
 
-def whole(app, parts: list, checked: Optional[list] = None):
-    """Every solid joined and every cut taken away, as one transient body."""
+def _looks(p: dict) -> tuple:
+    """Everything the transient body of a part depends on."""
+    net = tuple(map(float, np.asarray(p["net"]).ravel())) if p["kind"] == clay.FREE else ()
+    return p["kind"], p.get("base"), tuple(p["size"]), tuple(p["quat"]), tuple(p["pos"]), net
+
+
+def whole(app, parts: list, checked: Optional[list] = None, made: Optional[dict] = None):
+    """Every solid joined and every cut taken away, as one transient body.
+    `made` keeps the single bodies from one call to the next, so only changed ones are built."""
     union, minus = constant(app, "kBooleanTypeUnion"), None
-    out = None
+    out, used = None, {}
     for role in ("solid", "cut"):
         for p in (q for q in parts if q["role"] == role):
-            body = transient(app, p)
+            key = _looks(p) if made is not None else None
+            body = made.get(key) if made else None
+            if body is None:
+                body = transient(app, p)
+            if made is not None:
+                used[key] = body
             if checked is not None:
                 checked.append((p["name"], volume_mm3(p), _volume(body)))
-            if out is None:
-                out = body
+            if out is None:         # a boolean changes its first body, the kept one must stay as it is
+                out = body if made is None else app.TransientBRep.Copy(body)
             elif role == "solid":
                 app.TransientBRep.DoBoolean(out, body, union)
             else:
                 minus = minus or constant(app, "kBooleanTypeDifference")
                 app.TransientBRep.DoBoolean(out, body, minus)
+    if made is not None:
+        made.clear()
+        made.update(used)
     return out
 
 
@@ -147,19 +200,24 @@ def add_base(app, cd, body):
 
 # ── Triangles ─────────────────────────────────────────────────────────────
 
+@functools.lru_cache(maxsize=None)
+def _triangles(base: str):
+    return np.array(clay_net.triangles(base))
+
+
 def picture(parts: list) -> tuple[list, list]:
     """(coordinates in cm, 1-based corner numbers) of all solid bodies where they stand."""
     xyz, tri, base = [], [], 0
     for p in parts:
         if p["role"] == "cut":
             continue
-        pts = clay.skin(p) @ np.array(clay.axes_of(p["quat"])) + np.array(p["pos"])
-        xyz.append(pts / 10)
-        tri.append(np.array(clay_net.triangles(clay.made_as(p))) + base + 1)
+        pts = _standing(p)
+        xyz.append(pts)
+        tri.append(_triangles(clay.made_as(p)) + base + 1)
         base += len(pts)
     if not xyz:
         return [], []
-    return _flat(np.concatenate(xyz)), [int(i) for i in np.concatenate(tri)]
+    return np.concatenate(xyz).ravel().tolist(), np.concatenate(tri).tolist()
 
 
 class Mirror:
@@ -172,6 +230,9 @@ class Mirror:
         self.feature = None
         self.graphics = self.data = self.node = self.coords = self.index = None
         self.corners: list = []
+        self.made: dict = {}                    # transient bodies of the last solid
+        self.drawn: Optional[bool] = None       # the triangles are shown instead of the solid; None: not known
+        self.view = None
 
     def alive(self) -> bool:
         try:
@@ -204,9 +265,26 @@ class Mirror:
                 g = self.node.AddTriangleGraphics()
                 g.CoordinateSet, g.CoordinateIndexSet = self.coords, self.index
             self.corners = tri
-        self.node.Visible = True
-        self._solid_visible(False)
-        self.app.ActiveView.Update()
+        self._switch(True)
+        self._update()
+
+    def _switch(self, drawn: bool) -> None:
+        """Triangles or solid. Asking Inventor what is visible costs more than a picture, so only on a change."""
+        if self.drawn is drawn:
+            return
+        self.drawn = None
+        if self.node is not None:
+            self.node.Visible = drawn
+        self._solid_visible(not drawn)
+        self.view = self.app.ActiveView
+        self.drawn = drawn
+
+    def _update(self) -> None:
+        try:
+            self.view.Update()
+        except Exception:       # that window was closed: find the current one next time
+            self.drawn = None
+            raise
 
     def _solid_visible(self, on: bool) -> None:
         bodies = self.cd.SurfaceBodies
@@ -215,12 +293,13 @@ class Mirror:
                 bodies.Item(i).Visible = on
 
     def build(self, parts: list) -> None:
+        self.drawn = None       # a rebuilt body can come back hidden or shown
         if not any(p["role"] == "solid" for p in parts):
             if self.feature is not None:
                 self.feature.Delete()
                 self.feature = None
         else:
-            body = whole(self.app, parts)
+            body = whole(self.app, parts, made=self.made)
             if self.feature is None:
                 self.feature = add_base(self.app, self.cd, body)
                 try:
@@ -233,10 +312,8 @@ class Mirror:
                 except Exception:
                     self.feature.Delete()
                     self.feature = add_base(self.app, self.cd, body)
-        if self.node is not None:
-            self.node.Visible = False
-        self._solid_visible(True)
-        self.app.ActiveView.Update()
+        self._switch(False)
+        self._update()
 
 
 # ── Keeping up with the hands ─────────────────────────────────────────────

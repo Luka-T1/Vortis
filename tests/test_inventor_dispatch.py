@@ -21,6 +21,9 @@ def test_real_com_object_is_described_once_and_usable():
         b = dispatch.wrap(dynamic.Dispatch("Scripting.Dictionary"))
         assert a.Count == 1 and a.Exists("k") and b.Count == 0
         assert len(dispatch._TYPES) == known
+        b.Add("other", 6)
+        assert b.Add.__func__ is a.Add.__func__         # compiled once per type, bound to its own object
+        assert a.Exists("k") and not a.Exists("other") and b.Exists("other") and not b.Exists("k")
         with pytest.raises(AttributeError):
             a.NoSuchMember
     finally:

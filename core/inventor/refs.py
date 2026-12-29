@@ -229,6 +229,8 @@ class Topology:
                 face = Face(f, len(self.faces) + 1, b, tg)
                 self.faces.append(face)
                 for e in _items(f.Edges):
+                    if e.Evaluator is None:     # the tip of a cone is an edge without a curve
+                        continue
                     key = e.TransientKey
                     edge = seen.get(key)
                     if edge is None:
