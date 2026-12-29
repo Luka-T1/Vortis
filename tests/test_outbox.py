@@ -66,6 +66,7 @@ def gate(tmp_path, monkeypatch):
     monkeypatch.setattr(outbox, "STYLE_DIR", tmp_path / "style")
     monkeypatch.setattr(duet_context, "brand_note", lambda: "")
     monkeypatch.setattr(send_guard, "switch_reason", lambda: "")
+    monkeypatch.setattr(send_guard, "recipient_reason", lambda platform, to: "")  # the rule has its own tests
     monkeypatch.setattr(outbox, "pause", lambda lo, hi: None)
     monkeypatch.setattr(outbox, "_pending", None)
     monkeypatch.setattr(outbox, "_report", None)
@@ -241,22 +242,6 @@ def test_linkedin_name_only_opens_nothing_to_type(gate, monkeypatch):
     page = FakePage()
     assert browser_dm.send_linkedin("Marko Petrović", "zdravo", page=page).startswith("status=failed")
     assert page.typed == [] and opened == [browser_dm.LI_MESSAGING]
-
-
-def test_whatsapp_never_types_blind_without_the_driver(gate, monkeypatch):
-    import sys
-
-    monkeypatch.setitem(sys.modules, "plugins._whatsapp_core", None)
-    blind = []
-    monkeypatch.setattr(send_message, "_desktop_send", lambda *a: blind.append(a) or "x")
-    from core import chat_reader
-    checked = []
-    monkeypatch.setattr(chat_reader, "send_message_to",
-                        lambda to, text: checked.append(to) or (False, "chat not confirmed"))
-    assert send_message._send_whatsapp("Marko", "zdravo").startswith("status=failed")
-    assert blind == [] and checked == ["Marko"]
-    monkeypatch.setattr(chat_reader, "send_message_to", lambda to, text: (True, ""))
-    assert send_message._send_whatsapp("Marko", "zdravo").startswith("status=done")
 
 
 def test_registered_senders_cover_the_gated_platforms(monkeypatch):

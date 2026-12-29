@@ -302,6 +302,9 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
         if not _on_screen(target.x, target.y):
             return None, _fail(action, "that point is off the screen",
                                origin=target.origin, point=(target.x, target.y))
+        blocked = _over_messages(target)
+        if blocked:
+            return None, _fail(action, blocked, origin=target.origin, point=(target.x, target.y))
         return target, None
 
     el = target
@@ -331,7 +334,17 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
             "first",
             target=el.label, origin="element", point=(cx, cy))
 
-    return Point.from_element(el), None
+    point = Point.from_element(el)
+    blocked = _over_messages(point)
+    if blocked:
+        return None, _fail(action, blocked, target=el.label, origin="element", point=(cx, cy))
+    return point, None
+
+
+def _over_messages(point: Point) -> str:
+    from core import send_guard
+
+    return send_guard.never_touch_reason((point.x, point.y))
 
 
 # A control this large is a container wearing a control's role: a page body, a

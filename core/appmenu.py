@@ -28,7 +28,7 @@ SETS = {
     ],
     "mail": [
         ("NEW MAIL", "ctrl+shift+m"), ("SEARCH", "ctrl+e"), ("REPLY", "ctrl+r"),
-        ("FORWARD", "ctrl+f"), ("SEND", "ctrl+enter"), ("DELETE", "delete"),
+        ("FORWARD", "ctrl+f"), ("DELETE", "delete"),
     ],
     "media": [
         ("PLAY", "media_play"), ("NEXT", "media_next"), ("PREVIOUS", "media_prev"),
@@ -137,7 +137,11 @@ def send(combo: str) -> bool:
         return False
     import ctypes
 
+    from core import send_guard
+
     keys = parse(combo)
+    if _VK["enter"] in keys and send_guard.sends_things(_state["exe"]):
+        return False
     u32 = ctypes.windll.user32
     hwnd = _state["hwnd"]
     if hwnd:

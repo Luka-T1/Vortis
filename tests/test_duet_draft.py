@@ -26,6 +26,7 @@ def bridge(tmp_path, monkeypatch):
     monkeypatch.setattr(outbox, "_pending", None)
     monkeypatch.setattr(outbox, "RATE_PATH", tmp_path / "rate.json")
     monkeypatch.setattr(send_guard, "switch_reason", lambda: "")
+    monkeypatch.setattr(send_guard, "recipient_reason", lambda platform, to: "")  # the rule has its own tests
     monkeypatch.setattr(outbox, "STYLE_DIR", tmp_path / "style")
     monkeypatch.setattr(outbox, "_senders", {
         "whatsapp": lambda to, text, subject="": sent.append((to, text)) or outcome.done("send_message")})

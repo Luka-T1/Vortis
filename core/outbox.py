@@ -249,13 +249,23 @@ def pending() -> Optional[Draft]:
         return _pending
 
 
+def _to_self(draft: Draft) -> bool:
+    from core import send_guard
+
+    return send_guard.to_self(draft.platform, draft.to)
+
+
 def question(draft: Draft) -> str:
+    if _to_self(draft):
+        return (f"Ser, poruka je samo za tebe, preko {label(draft.platform)}. "
+                "Klikni CONFIRM, ili kaži ne šalji ili izmeni.")
     return (f"Ser, da li da pošaljem poruku za {names.display_name(draft.to)} preko {label(draft.platform)}? "
             f"Kaži pošalji, ne šalji ili izmeni.")
 
 
 def _card(draft: Draft) -> tuple[str, str]:
-    lines = [f"Primalac: {names.display_name(draft.to)}", f"Aplikacija: {label(draft.platform)}"]
+    who = "ti (samo tvoj nalog)" if _to_self(draft) else names.display_name(draft.to)
+    lines = [f"Primalac: {who}", f"Aplikacija: {label(draft.platform)}"]
     if draft.subject:
         lines.append(f"Naslov: {draft.subject}")
     lines.append(f"Tekst: {draft.text}")
@@ -278,6 +288,11 @@ def propose(platform: str, to: str, text: str, subject: str = "",
                               "allowed, bulk sending is refused", to=to)
     if not text:
         return outcome.failed("send_message", "no message text was given", to=to)
+    from core import send_guard
+
+    refused = send_guard.recipient_reason(platform, to)
+    if refused:
+        return outcome.failed("send_message", refused, platform=platform, to=to)
     blocked = rate_block(platform)
     if blocked:
         return outcome.failed("send_message", f"{blocked}, so no draft was prepared",
@@ -351,7 +366,10 @@ def _deliver(draft: Draft) -> str:
 
     clear()
     sender = _senders.get(draft.platform)
-    if send_guard.switch_reason():
+    refused = send_guard.recipient_reason(draft.platform, draft.to)
+    if refused:
+        result = outcome.failed("send_message", refused, platform=draft.platform, to=draft.to)
+    elif send_guard.switch_reason() and not _to_self(draft):
         result = outcome.failed("send_message", send_guard.switch_reason(),
                                 platform=draft.platform, to=draft.to)
     elif send_guard.blind_platform_reason(draft.platform):

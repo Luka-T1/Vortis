@@ -375,6 +375,10 @@ def _handle_install_dialog_pyautogui(game_name: str, best_drive: dict) -> str:
 
     wx, wy = install_win.left, install_win.top
     ww, wh = install_win.width, install_win.height
+    from core import send_guard
+
+    if any(send_guard.never_touch_reason((wx + int(ww * a), wy + int(wh * b))) for a, b in ((0.35, 0.45), (0.72, 0.88))):
+        return f"Please select '{drive_label}' and click Install in Steam for '{game_name}'."
     pyautogui.click(wx + int(ww * 0.35), wy + int(wh * 0.45))
     time.sleep(0.2)
     pyautogui.typewrite(best_drive["letter"], interval=0.05)

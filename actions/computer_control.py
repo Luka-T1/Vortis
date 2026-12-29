@@ -203,8 +203,20 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
     return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}"
 
 
+def _refuse_messages(x=None, y=None) -> None:
+    """The last check before a click: screen_click finds its point only after
+    the window in front was checked, and another window may lie there."""
+    from core import send_guard
+
+    point = (int(x), int(y)) if x is not None and y is not None else tuple(pyautogui.position())
+    reason = send_guard.never_touch_reason(point)
+    if reason:
+        raise send_guard.SendBlocked(reason)
+
+
 def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
     _require_pyautogui()
+    _refuse_messages(x, y)
     if x is not None and y is not None:
         pyautogui.click(x, y, button=button, clicks=clicks)
         return f"{'Double-c' if clicks == 2 else 'C'}licked ({x}, {y}) [{button}]"
@@ -244,6 +256,8 @@ def _move(x: int, y: int, duration: float = 0.3) -> str:
 
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
     _require_pyautogui()
+    _refuse_messages(x1, y1)
+    _refuse_messages(x2, y2)
     pyautogui.moveTo(x1, y1, duration=0.2)
     pyautogui.dragTo(x2, y2, duration=duration, button="left")
     return f"Dragged ({x1},{y1}) → ({x2},{y2})"

@@ -209,6 +209,10 @@ def _open_url(url: str) -> bool:
 
 
 def send_email(to: str, text: str, subject: str = "") -> str:
+    from core import gmail_self, send_guard
+
+    if send_guard.to_self("email", to):
+        return gmail_self.deliver(text, subject)
     address = to.strip()
     if not EMAIL.match(address):
         return outcome.failed("send_message", "that is not a single valid e-mail "

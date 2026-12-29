@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from core import confirm
+from core import confirm, send_guard
 from core.operate import apps, connectors, linked
 
 MAX_OUT = 8000
@@ -309,6 +309,8 @@ def run_command(args: dict) -> str:
     cwd = args.get("cwd") or None
     if is_read_only(command):
         return _run_shell(command, cwd)
+    if send_guard.MESSAGE_COMMAND.search(command):
+        return "Refused: commands that could send a message or a mail, or press keys in other apps, are not run."
     return confirm.request(
         "operator-command", "Run command", f"{command}\n\n{args.get('reason', '')}".strip(),
         lambda: _run_shell(command, cwd))
@@ -332,7 +334,7 @@ def write_file(args: dict) -> str:
 
 def open_target(args: dict) -> str:
     target = str(args.get("target", "")).strip()
-    if target.startswith(("http://", "https://")) and apps.blocked(target):
+    if send_guard.message_link(target) or (target.startswith(("http://", "https://")) and apps.blocked(target)):
         return "That is not opened automatically. Ask the user to open it."
     if target.startswith(("http://", "https://")):
         import webbrowser

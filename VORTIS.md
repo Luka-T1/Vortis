@@ -143,6 +143,14 @@ To connect, make your own app on the network's developer page and put its id in 
 
 If the answer from the network never arrives, Vortis says the outcome is unknown and does not try again; check the network first.
 
+## WhatsApp and mail
+
+Vortis can reach only you. WhatsApp: only your own chat with yourself. Mail: only your own mailbox. Any other recipient is refused in the code, whatever the switches say (`core/send_guard.py`), and Vortis never types or clicks in a messaging or mail window.
+
+- WhatsApp, one time: `python -m scripts.connect_own whatsapp` and enter your number. After that "write to myself on WhatsApp" opens your own chat with the text ready, and you press Enter.
+- Gmail, one time: in Google Cloud make a project, turn on the Gmail API and make an OAuth client of the type Desktop app; then `python -m scripts.connect_own gmail <downloaded file>`. Google gives Vortis only the permission to add a mail to your mailbox (`gmail.insert`), which cannot send or read.
+- Pressing Enter in WhatsApp automatically is against WhatsApp's terms and can cost you the account. It exists, but is off unless both `VORTIS_SEND_ENABLED=1` and `VORTIS_WHATSAPP_AUTOSEND=1` are set.
+
 ## Models
 
 Every job goes first to the cheapest model that fits: Gemini, then DeepSeek, then local Ollama. Claude comes last and only for hard tasks (analysis, design, proofs, comparisons), or when you ask for "deep". An empty answer or a call to a tool that does not exist goes straight to the next model; a model that returns an error rests for 45 s, and after a rate limit (429, quota) for 10 min. On the HUD, the MODELS panel shows which model is working and on what, and the MIND satellite shows the same in brief.

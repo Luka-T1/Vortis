@@ -1239,7 +1239,10 @@ def browser_control(
     # opens here. The only exception: if an automation flow is already running,
     # navigation continues in that window (so multi-step tasks aren't split).
     if action in ("go_to", "new_tab") and params.get("url"):
-        from core import mailguard
+        from core import mailguard, send_guard
+
+        if send_guard.message_link(str(params.get("url"))):
+            return outcome.failed("browser_control", "links that open a message to somebody are not opened from here")
 
         blocked = mailguard.check_nav(str(params.get("url")))
         if blocked:
@@ -1307,6 +1310,12 @@ def browser_control(
                 here = sess.run(sess.get_url())
             except Exception:
                 here = ""
+            if action in mailguard.WRITE:
+                from core import send_guard
+
+                if not here or send_guard.message_site(here):
+                    _log(player, send_guard.NEVER_TOUCH)
+                    return send_guard.NEVER_TOUCH
             detail = " ".join(str(params.get(k) or "") for k in ("description", "text", "selector", "key"))
             if params.get("fields"):
                 detail += " " + ", ".join(map(str, dict(params.get("fields")).keys()))

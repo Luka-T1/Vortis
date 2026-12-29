@@ -104,6 +104,10 @@ def _desktop_search(app_name: str) -> bool:
         else:
             pyautogui.press("win")
         time.sleep(_SEARCH_SETTLE)
+        from core import send_guard
+        if _SYSTEM == "Windows" and not send_guard.search_is_open():
+            print("[open_app] the Windows search did not open, nothing was typed")
+            return False
         # Characters, not US-layout key presses: pyautogui.write sends the key
         # a US keyboard would use, so on another layout "-", ":" and others
         # arrive as different characters. core/screenact types Unicode on
@@ -113,6 +117,9 @@ def _desktop_search(app_name: str) -> bool:
         if not typed.ok:
             pyautogui.write(app_name, interval=0.05)
         time.sleep(_SEARCH_SETTLE)
+        if _SYSTEM == "Windows" and not send_guard.search_is_open():
+            print("[open_app] the Windows search closed, Enter was not pressed")
+            return False
         pyautogui.press("enter")
         return True
     except Exception as exc:
@@ -336,6 +343,9 @@ def open_app(parameters=None, response=None, player=None,
     spoken = ((parameters or {}).get("app_name") or "").strip()
     if not spoken:
         return outcome.failed("open_app", "no application name was given")
+    from core import send_guard
+    if send_guard.message_link(spoken):
+        return outcome.failed("open_app", "links that open a message to somebody are not opened from here")
 
     if _SYSTEM not in _LAUNCHERS:
         return outcome.failed(

@@ -77,7 +77,7 @@ def run(area: str, seed: int | None = None, runner=subprocess.run) -> Outcome:
     if area != "all" and area not in AREAS:
         raise ValueError(f"unknown test area {area}")
     seed = int(time.time()) % 1_000_000 if seed is None else seed
-    env = {**os.environ, "VORTIS_SEND_ENABLED": "0", "VORTIS_SEND_TEST": "1", "PYTHONIOENCODING": "utf-8"}
+    env = {**os.environ, "VORTIS_SEND_ENABLED": "0", "PYTHONIOENCODING": "utf-8"}
     REPORTS.mkdir(parents=True, exist_ok=True)
     path = REPORTS / f"{time.strftime('%Y%m%d-%H%M%S')}-{area}.txt"
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)

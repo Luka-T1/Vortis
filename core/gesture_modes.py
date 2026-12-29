@@ -234,12 +234,10 @@ class Mouse:
         return not send_guard.under_test()
 
     def blocked(self) -> str:
-        if not send_guard.switch_reason():
-            return ""
         try:
             seen = self._probe()
         except Exception:
-            return "could not tell which app is under the hand and sending is off, nothing was clicked"
+            return "could not tell which app is under the hand, nothing was clicked"
         for process, title in seen:
             reason = send_guard.messaging_reason(process, title)
             if reason:

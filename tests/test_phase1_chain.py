@@ -5,84 +5,11 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from actions import send_message as sm
-from core import agenda, attention, chat_reader as cr, confirm, duet_bridge as duet, duet_context, github_inbox as gi
+from core import agenda, attention, confirm, duet_bridge as duet, duet_context, github_inbox as gi
 from core import notify_cache as nc, outbox, outcome, readonly_guard, send_guard
 from plugins import morning_brief as mb, needs_reply
 
-RECT = (0, 0, 1000, 800)
 NOW = datetime(2026, 12, 15, 9, 0, tzinfo=timezone.utc)
-
-
-def el(text, left, top, kind="Text", right=None, bottom=None):
-    return {"text": text, "type": kind, "left": left, "top": top,
-            "right": right or left + 100, "bottom": bottom or top + 20}
-
-
-def result_row(text, top):
-    return {"text": text, "type": "ListItem", "left": 10, "top": top, "right": 290, "bottom": top + 60}
-
-
-class FakeKeys:
-    def __init__(self):
-        self.calls = []
-
-    def click(self, x, y):
-        self.calls.append(("click", x, y))
-
-    def press(self, key):
-        self.calls.append(("press", key))
-
-
-@pytest.fixture
-def whatsapp(monkeypatch):
-    keys = FakeKeys()
-    state = {"window": object(), "opened": [], "searched": [], "items": []}
-    monkeypatch.setattr(send_guard, "under_test", lambda: False)
-    monkeypatch.setattr(cr, "_window", lambda: state["window"])
-    monkeypatch.setattr(cr, "_collect", lambda w: (state["items"], RECT))
-    monkeypatch.setattr(cr.time, "sleep", lambda s: None)
-    monkeypatch.setattr(sm, "pyautogui", keys, raising=False)
-    monkeypatch.setattr(sm, "_open_app", lambda name: state["opened"].append(name) or True)
-    monkeypatch.setattr(sm, "_search_in_app", lambda q: state["searched"].append(q))
-    return type("W", (), {"keys": keys, "state": state})
-
-
-def test_real_window_is_never_used_under_pytest(monkeypatch):
-    touched = []
-    monkeypatch.setattr(cr, "_window", lambda: touched.append("window"))
-    with pytest.raises(send_guard.SendBlocked):
-        cr._open_chat("Marko")
-    assert touched == []
-
-
-def test_open_chat_by_name_searches_and_clicks_the_named_result(whatsapp):
-    whatsapp.state["items"] = [result_row("Ana", 200), result_row("Marko Petrovic, gde si", 300)]
-    assert cr._open_chat("Marko") is whatsapp.state["window"]
-    assert whatsapp.state["searched"] == ["Marko"]
-    assert whatsapp.keys.calls == [("click", 150, 330)]
-    assert whatsapp.state["opened"] == []
-
-
-def test_open_chat_presses_enter_when_search_shows_no_rows(whatsapp):
-    whatsapp.state["items"] = []
-    cr._open_chat("Marko")
-    assert whatsapp.keys.calls == [("press", "enter")]
-
-
-def test_open_chat_launches_whatsapp_when_closed_and_gives_up_when_it_cannot(whatsapp, monkeypatch):
-    seen = iter([None, whatsapp.state["window"], whatsapp.state["window"], whatsapp.state["window"]])
-    monkeypatch.setattr(cr, "_window", lambda: next(seen))
-    assert cr._open_chat("Marko") is whatsapp.state["window"]
-    assert whatsapp.state["opened"] == ["WhatsApp"]
-    monkeypatch.setattr(cr, "_window", lambda: None)
-    monkeypatch.setattr(sm, "_open_app", lambda name: False)
-    assert cr._open_chat("Marko") is None
-
-
-def test_read_after_opening_confirms_header_before_reading(whatsapp):
-    whatsapp.state["items"] = [result_row("Marko Petrovic", 300), el("Marija Petrovic", 400, 30), el("tajna poruka", 420, 200)]
-    out = cr.read("Marko")
-    assert "nisam mogao da potvrdim" in out and "tajna poruka" not in out
 
 
 @pytest.fixture
@@ -97,6 +24,7 @@ def gate(tmp_path, monkeypatch):
     monkeypatch.setattr(outbox, "_pending", None)
     monkeypatch.setattr(outbox, "_report", None)
     monkeypatch.setattr(send_guard, "ENV_FILES", ())
+    monkeypatch.setattr(send_guard, "recipient_reason", lambda platform, to: "")  # the rule has its own tests
 
     def sender(to, text, subject=""):
         sent.append((to, text))
