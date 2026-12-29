@@ -7,7 +7,9 @@ PLUGIN = {
         "'explain step by step', 'answer only when I ask'. Write the rule as one clear sentence "
         "in English. Set quiet true when the rule means staying silent until asked. Action "
         "language for 'let's work in Serbian this session' or 'switch back to English' (language: "
-        "Serbian, English, ...). Action remove when a rule is dropped ('you can talk again' "
+        "Serbian, English, ...). Add permanent true when the user wants the language kept "
+        "from now on ('speak Serbian from now on', 'switch language to German', 'always speak "
+        "Serbian'); then the choice survives restarts. Action remove when a rule is dropped ('you can talk again' "
         "also sets quiet false through action quiet_off), clear to drop all rules, list to read "
         "them. Rules last for this session only."
     ),
@@ -18,7 +20,8 @@ PLUGIN = {
                                                   "quiet_on", "quiet_off"]},
             "rule": {"type": "STRING", "description": "For add: the rule. For remove: its number or a word from it"},
             "quiet": {"type": "BOOLEAN", "description": "For add: true when the rule means stay silent until asked"},
-            "language": {"type": "STRING", "description": "For language: the language to speak this session"},
+            "language": {"type": "STRING", "description": "For language: the language to speak (name or code, e.g. Serbian, sr, German)"},
+            "permanent": {"type": "BOOLEAN", "description": "For language: true to keep it as the standing language across restarts"},
         },
         "required": ["action"],
     },
@@ -54,6 +57,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             lang = str(p.get("language") or "").strip()
             if not lang:
                 return "Which language?"
+            if p.get("permanent") is True:
+                stored = sr.set_default_language(lang)
+                sr.set_language("default")
+                return f"From now on speak {stored}, kept across restarts. Confirm in a few words."
             sr.set_language(lang)
             return f"From now on speak {sr.language()} for this session."
         if action == "list":
