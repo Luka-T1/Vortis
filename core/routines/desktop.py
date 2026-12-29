@@ -90,6 +90,10 @@ def attach(host, log=print):
                         trigger={"type": "time", "rule": {"type": "weekly", "time": "21:00",
                                                           "days": [1, 2, 3, 4, 5, 6, 7]}},
                         system=True, quiet=True)
+            if eng.find_builtin("saved_videos") is None:
+                eng.add(name="Saved videos", kind="builtin", builtin="saved_videos",
+                        trigger={"type": "time", "rule": {"type": "weekly", "time": "10:00", "days": [7]}},
+                        system=True, quiet=True)
             eng.start()
             _engine = eng
             try:

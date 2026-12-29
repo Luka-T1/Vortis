@@ -121,6 +121,14 @@ Once: at discord.com/developers/applications make an application, on the *Bot* p
 
 The first reading covers the last 24 hours, later ones everything since. "Skip the channel general", "follow the word hackathon on Discord" shape what counts. Texts go to Claude without author names, e-mails, phone numbers and keys, and never to a free model, because Discord forbids training on them; without Claude the strongest messages are shown as they are. Vortis stores only the reading position, not the messages.
 
+## Saved videos and suggestions
+
+Instagram has no API for saved posts and does not allow automated access, so Vortis reads the official export instead. Say "open the Instagram export" and confirm it once: only *Saved*, JSON, weekly, to Google Drive. Vortis finds the file in the Drive folder next to the Duet folder or in Downloads (`INSTAGRAM_EXPORT_DIR` in `~/.vortis/cloud-keys.env` names another one). "Process my saved videos" takes topics and ideas from the captions of the five newest posts and sends them to Duet. The video itself is not in the export.
+
+"Suggest videos" adds two YouTube videos to the private playlist *Vortis predlozi*. Removing one from the playlist lowers its topic. Once: make a Google Cloud project, enable YouTube Data API v3, make an OAuth client of type *Desktop app*, add yourself as a test user, put `YOUTUBE_CLIENT_ID=...` and `YOUTUBE_CLIENT_SECRET=...` in `~/.vortis/cloud-keys.env`, then say "connect YouTube". While the Google app is in testing the sign-in lasts seven days.
+
+"Do this every week" turns on both steps on Sundays at 10:00; until then only the export is read, on this computer.
+
 ## F1 rules
 
 Open a part and say what it is, for example "this is a front brake disc, check the F1 rules". Vortis measures it, names the article for each limit, and lists what it could not check. It remembers the part and checks it again after every change, also one made by hand in Inventor (once Vortis has connected to Inventor in that session). It speaks up only when the list of broken rules changes; every result is shown on the HUD. "Stop checking the F1 rules for this part" turns it off.
