@@ -14,7 +14,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 TIMEOUT = 25
-HOSTS = ("api.github.com", "api.x.com", "api.twitter.com", "graph.instagram.com")
+HOSTS = ("api.github.com", "api.x.com", "api.twitter.com", "graph.instagram.com", "discord.com")
 GH_SEARCH = ("repos", "issues", "prs", "code", "commits")
 FIELD_FLAGS = ("-f", "-F", "--field", "--raw-field")
 MUTATION = re.compile(r"\bmutation\b", re.I)
@@ -42,6 +42,8 @@ def check_request(method, url, body=None) -> str:
     parts = urlsplit(str(url or ""))
     if parts.scheme != "https" or (parts.hostname or "") not in HOSTS:
         raise ReadOnlyViolation(f"host not allowed: {(parts.hostname or '')[:40]!r}")
+    if parts.hostname == "discord.com" and not parts.path.startswith("/api/v10/"):
+        raise ReadOnlyViolation("only the bot API of Discord is allowed")
     if "graphql" in parts.path.lower():
         raise ReadOnlyViolation("GraphQL goes only through gh and only as a query")
     return str(url)

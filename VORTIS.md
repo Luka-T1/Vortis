@@ -113,6 +113,14 @@ Once: turn on Network debugging on the TV (Developer options), run `winget insta
 
 After that: "put this on the TV", "take it off the TV", "is the TV connected?". Vortis says the HUD is on the TV only after the TV has loaded the page; otherwise it names what is missing. "Show the HUD on my phone" opens the phone link. Without any setup, `Win+K` mirrors the whole screen of the computer to the TV.
 
+## Discord
+
+"What is new on Discord" reads the servers where your own bot was added and shows a short summary with a button to each message. It only reads: the code has no call that sends, replies or reacts. It does not see your private messages; those, like mentions, are known only from Windows notifications.
+
+Once: at discord.com/developers/applications make an application, on the *Bot* page turn on *Message Content Intent* and copy the token, put `DISCORD_BOT_TOKEN=...` in `~/.vortis/cloud-keys.env`, then say "connect Discord" and pick a server. That needs the *Manage Server* permission there. For a server that is not yours, make a small private server, add the bot to it, and press *Follow* on the other server's announcement channel (megaphone icon): its posts then arrive in your server and Vortis reads them.
+
+The first reading covers the last 24 hours, later ones everything since. "Skip the channel general", "follow the word hackathon on Discord" shape what counts. Texts go to Claude without author names, e-mails, phone numbers and keys, and never to a free model, because Discord forbids training on them; without Claude the strongest messages are shown as they are. Vortis stores only the reading position, not the messages.
+
 ## Saved videos and suggestions
 
 Instagram has no API for saved posts and does not allow automated access, so Vortis reads the official export instead. Say "open the Instagram export" and confirm it once: only *Saved*, JSON, weekly, to Google Drive. Vortis finds the file in the Drive folder next to the Duet folder or in Downloads (`INSTAGRAM_EXPORT_DIR` in `~/.vortis/cloud-keys.env` names another one). "Process my saved videos" takes topics and ideas from the captions of the five newest posts and sends them to Duet. The video itself is not in the export.

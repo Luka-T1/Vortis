@@ -21,7 +21,7 @@ STATE = social_state.HOME / "social_pack.json"
 AT_ENV = "VORTIS_SOCIAL_PACK_AT"
 WINDOW_HOURS = 6
 TOKEN_TTL = 1800.0
-SITES = ("github.com", "x.com", "www.instagram.com", "www.linkedin.com", "www.facebook.com")
+SITES = ("github.com", "x.com", "www.instagram.com", "www.linkedin.com", "www.facebook.com", "discord.com")
 NOTE = "Samo pregled: zvezdica, praćenje, odgovor ili poruka se rade tek tvojim klikom na samoj stranici."
 
 _lock = threading.RLock()

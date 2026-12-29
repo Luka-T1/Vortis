@@ -1,7 +1,7 @@
 PLUGIN = {
     "name": "social_watch",
     "description": (
-        "Read-only overview of X, Instagram, LinkedIn, Facebook and GitHub: what is new, the user's own GitHub "
+        "Read-only overview of X, Instagram, LinkedIn, Facebook, Discord and GitHub: what is new, the user's own GitHub "
         "account changes (stars, followers, issues, PRs, mentions), repo suggestions by his interests and the "
         "draft queue. It only reads. It never posts, likes, stars, follows, replies or messages; the user does "
         "that himself with a click on the card. Use it for 'šta ima novo na mrežama', 'pregled mreža', "
