@@ -91,8 +91,17 @@ def allowed(drafts: bool) -> tuple:
     return READ + (("WebSearch",) + ((GMAIL + "create_draft",) if drafts else ()))
 
 
-def _prompt(language: str, drafts: bool, day: date | None = None) -> str:
+def _country() -> str:
+    try:
+        from core import region
+        return region.country_name(region.home_country())
+    except Exception:
+        return ""
+
+
+def _prompt(language: str, drafts: bool, day: date | None = None, country: str | None = None) -> str:
     today = (day or date.today()).strftime("%A %d %B %Y")
+    place = _country() if country is None else country
     priorities = PRIORITIES.read_text(encoding="utf-8").strip() if PRIORITIES.exists() else ""
     mail = ("For each email that clearly needs a reply from the user, save a short reply "
             "as a Gmail DRAFT with create_draft. Never send, reply, forward or delete anything."
@@ -105,9 +114,15 @@ def _prompt(language: str, drafts: bool, day: date | None = None) -> str:
         f"3. Rank the top three priorities for {today} using the user's profile, the priorities list and "
         "that day's calendar.",
         "4. Find one thing worth knowing today that fits the user's work (one web search at most).",
+        (f"5. Search the news in {language} for {place} (one web search, the query is just the word "
+         f"'news' in {language}) and list the three main headlines of {today} with their sources."
+         if place else
+         f"5. Search the news in {language} (one web search) and list the three main headlines of "
+         f"{today} with their sources."),
         "Reply with two or three short spoken sentences that give the essence, then a line with "
         "three dashes, then the full brief in Markdown with the headings Schedule, Mail, "
-        "Priorities and One thing to know. Name each draft you saved. Do not invent events or mail.",
+        "Priorities, One thing to know and News. Name each draft you saved. Do not invent events, "
+        "mail or headlines.",
     ]
     if profile.load():
         parts.append("User profile:\n" + profile.load())
