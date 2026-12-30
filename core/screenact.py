@@ -104,6 +104,8 @@ DRAG_HOLD_S = 0.12     # held still at the end of a drag before letting go
 AFTER_KEY_S = 0.03
 CLIPBOARD_S = 0.07     # the clipboard is asynchronous on every platform
 ASCII_INTERVAL = 0.012
+CHORD_GAP_S = 0.025    # between the keys of a chord, going down and coming up
+KEY_HOLD_S = 0.05      # how long the last key is held
 
 
 # ---------------------------------------------------------------------------
@@ -275,6 +277,21 @@ def _lands_on_self(x: int, y: int) -> bool:
         from core import screenview
         pid = screenview.window_pid_at(int(x), int(y))
         return bool(pid) and screenview.is_own_pid(pid)
+    except Exception:
+        return False
+
+
+ADMIN = ("that window runs as administrator, and Windows does not let the assistant "
+         "click or type there; the user has to do it")
+
+
+def _above_us(point: Any = None) -> bool:
+    """Is the window under `point` (or the one in front) above our rights?"""
+    try:
+        from core import screenview
+        pid = screenview.window_pid_at(int(point.x), int(point.y)) if point is not None \
+            else screenview.foreground_pid()
+        return bool(pid) and screenview.outranks_us(pid)
     except Exception:
         return False
 
@@ -470,8 +487,8 @@ def _move_to(point: Point) -> None:
 # Pointer
 # ---------------------------------------------------------------------------
 def click(target: Target, *, button: str = "left", clicks: int = 1,
-          expect_process: str = "") -> Act:
-    """Click a control.
+          expect_process: str = "", hold: tuple = ()) -> Act:
+    """Click a control, with the modifier keys in `hold` (HOLDABLE) kept down.
 
     `expect_process` is the executable the caller believes owns this control.
     When given, and when the platform can answer, the process actually at that
@@ -499,6 +516,9 @@ def click(target: Target, *, button: str = "left", clicks: int = 1,
             return _fail(action, SELF_POINT, target=point.label,
                          origin=point.origin, point=(point.x, point.y))
 
+        if _above_us(point):
+            return _fail(action, ADMIN, target=point.label, origin=point.origin, point=(point.x, point.y))
+
         if expect_process:
             actual = _occluding_process(point)
             if actual and _differs(actual, expect_process):
@@ -506,8 +526,12 @@ def click(target: Target, *, button: str = "left", clicks: int = 1,
                     f"the window at that point belongs to {actual}, not "
                     f"{expect_process}; something may be covering it")
 
-        pyautogui.click(button=button, clicks=max(1, clicks),
-                        interval=0.06 if clicks > 1 else 0.0)
+        held = _hold_keys(hold)
+        try:
+            pyautogui.click(button=button, clicks=max(1, clicks),
+                            interval=0.06 if clicks > 1 else 0.0)
+        finally:
+            _release_keys(held)
         time.sleep(AFTER_CLICK_S)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
@@ -722,6 +746,120 @@ def normalise_key(name: str) -> str:
     return key
 
 
+# The key helpers below, and minimize_window_at, _layout_keys and text_landed, are adapted from
+# MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
+
+# Keys that sit in the extended block: without the flag their scan code is the
+# number pad's (an arrow would arrive as 4, 6, 8, 2 with Num Lock on).
+_EXTENDED_VK = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E,
+                0x5B, 0x5C, 0x5D, 0x6F, 0x90, 0xA3, 0xA5}
+
+
+# Keys a click may be made with: Ctrl adds an item to a selection, Shift
+# selects a range, Alt (Option) and the platform key change what a click does.
+# Measured (2026-10-14): the plan was "hold Ctrl and click the other two
+# files", the click could not hold anything, and each click replaced the
+# selection instead.
+HOLDABLE = ("ctrl", "shift", "alt", "cmd", "win")
+
+
+def _hold_keys(keys) -> list:
+    """Press and keep down the given modifier keys; returns what to release."""
+    held = []
+    for raw in keys or ():
+        key = normalise_key(str(raw))
+        name = {"control": "ctrl", "command": "cmd", "option": "alt", "winleft": "win"}.get(key, key)
+        if name not in HOLDABLE:
+            continue
+        # "ctrl" is the platform's selection key: Command on macOS.
+        pkey = {"ctrl": "command" if _OS == "mac" else "ctrl", "shift": "shift",
+                "alt": "option" if _OS == "mac" else "alt",
+                "cmd": "command" if _OS == "mac" else "winleft", "win": "winleft"}[name]
+        pyautogui.keyDown(pkey)
+        held.append(pkey)
+    if held:
+        time.sleep(0.05)
+    return held
+
+
+def _release_keys(held: list) -> None:
+    for pkey in reversed(held or []):
+        try:
+            pyautogui.keyUp(pkey)
+        except Exception:
+            pass
+
+
+def _send_keys(events: list) -> bool:
+    """Windows SendInput for [(vk, scan, flags), ...]; True when all went in."""
+    import ctypes
+    from ctypes import wintypes
+
+    class KI(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class MI(ctypes.Structure):
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class U(ctypes.Union):
+        _fields_ = [("ki", KI), ("mi", MI)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", U)]
+
+    for vk, scan, flags in events:
+        one = INPUT(type=1, u=U(ki=KI(wVk=vk, wScan=scan, dwFlags=flags, time=0, dwExtraInfo=0)))
+        if ctypes.windll.user32.SendInput(1, ctypes.byref(one), ctypes.sizeof(INPUT)) != 1:
+            return False
+        time.sleep(CHORD_GAP_S if not (flags & 2) else CHORD_GAP_S / 2)
+    return True
+
+
+def _scan_of(vk: int) -> int:
+    import ctypes
+    return int(ctypes.windll.user32.MapVirtualKeyW(vk, 0)) & 0xFF   # MAPVK_VK_TO_VSC
+
+
+def _chord_windows(parts: list) -> bool:
+    """A key or a chord as a keyboard sends it, on Windows. False = not handled
+    here (another OS, or a key this cannot name), and pyautogui does it.
+
+    WHY (beta 2026-10-12): Shift+A did not open Blender's Add menu; the user
+    holding the same keys did. pyautogui sends each key with scan code 0 and no
+    pause, so a program reading the keyboard itself (raw input: 3-D tools,
+    games) cannot tell which Shift that was and sees a bare "a". Here every key
+    carries its scan code, modifiers go down first with a short gap, the last
+    key is held a moment, and all come up in reverse order. The key is still
+    named by its virtual key, so the user's keyboard layout decides the letter.
+    """
+    from core import send_guard
+    if _OS != "windows" or send_guard.under_test():
+        return False
+    try:
+        from pyautogui import _pyautogui_win as W
+        vks = []
+        for k in parts:
+            code = W.keyboardMapping.get(k)
+            if code is None:
+                return False
+            mods, vk = divmod(int(code), 0x100)
+            if mods or not vk:
+                return False            # a character that needs Shift itself: keep pyautogui's way
+            vks.append(vk)
+        down = [(vk, _scan_of(vk), 1 if vk in _EXTENDED_VK else 0) for vk in vks]
+        up = [(vk, scan, flags | 2) for vk, scan, flags in reversed(down)]   # KEYEVENTF_KEYUP
+        if not _send_keys(down):
+            _send_keys(up)              # never leave a modifier held down
+            return False
+        time.sleep(KEY_HOLD_S)
+        _send_keys(up)
+        return True                     # it was pressed: never press it a second time
+    except Exception:
+        return False
+
+
 def press(keys: str, *, presses: int = 1) -> Act:
     """A key or a chord: "enter", "esc", "ctrl+s", "alt+tab", "ctrl+shift+n"."""
     ok, why = available()
@@ -737,13 +875,14 @@ def press(keys: str, *, presses: int = 1) -> Act:
     presses = max(1, min(50, int(presses or 1)))
     try:
         for _ in range(presses):
-            blocked = _front_sends()
+            blocked = _front_sends() or (ADMIN if _above_us() else "")
             if blocked:
                 return _fail("press", blocked, target="+".join(parts))
-            if len(parts) == 1:
-                pyautogui.press(parts[0])
-            else:
-                pyautogui.hotkey(*parts)
+            if not _chord_windows(parts):
+                if len(parts) == 1:
+                    pyautogui.press(parts[0])
+                else:
+                    pyautogui.hotkey(*parts, interval=CHORD_GAP_S)
             time.sleep(AFTER_KEY_S)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
@@ -884,6 +1023,45 @@ def _deliver_text(text: str) -> tuple[str, str]:
     return "", "; ".join(reasons)
 
 
+def _layout_keys():
+    """ch -> (virtual key, scan code, needs Shift) on the keyboard layout of the
+    window in front, or None when the character is better sent as Unicode:
+    not on this layout, needs AltGr/Ctrl/Alt (those combinations are shortcuts
+    in many programs), is a dead key (it would wait for the next character),
+    or is a letter while Caps Lock is on (it would come out in the other case).
+    Asking the layout keeps every language right - the old failure was
+    assuming a US keyboard."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.WinDLL("user32")
+        user32.VkKeyScanExW.argtypes = (wintypes.WCHAR, ctypes.c_void_p)
+        user32.VkKeyScanExW.restype = ctypes.c_short
+        user32.MapVirtualKeyExW.argtypes = (wintypes.UINT, wintypes.UINT, ctypes.c_void_p)
+        user32.MapVirtualKeyExW.restype = wintypes.UINT
+        user32.GetKeyboardLayout.restype = ctypes.c_void_p
+        thread = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+        hkl = user32.GetKeyboardLayout(thread)
+        caps = bool(user32.GetKeyState(0x14) & 1)
+    except Exception:
+        return lambda ch: None
+
+    def as_key(ch: str):
+        if len(ch) != 1 or ord(ch) > 0xFFFF or (caps and ch.isalpha()):
+            return None
+        code = user32.VkKeyScanExW(ch, hkl)
+        if code == -1:
+            return None
+        vk, mods = code & 0xFF, (code >> 8) & 0xFF
+        if mods & ~1:                     # anything but Shift: AltGr, Ctrl, Alt
+            return None
+        if user32.MapVirtualKeyExW(vk, 2, hkl) & 0x80000000:      # a dead key
+            return None
+        scan = user32.MapVirtualKeyExW(vk, 0, hkl) & 0xFF
+        return vk, scan, bool(mods & 1)
+    return as_key
+
+
 def _type_windows(text: str) -> Optional[str]:
     """SendInput with KEYEVENTF_UNICODE. None on success, else why not.
 
@@ -918,13 +1096,15 @@ def _type_windows(text: str) -> Optional[str]:
         _fields_ = [("type", wintypes.DWORD), ("u", _UNION)]
 
     INPUT_KEYBOARD, KEYUP, UNICODE = 1, 0x0002, 0x0004
-    VK_RETURN, VK_TAB = 0x0D, 0x09
+    VK_RETURN, VK_TAB, VK_SHIFT, SCAN_SHIFT = 0x0D, 0x09, 0x10, 0x2A
+    as_key = _layout_keys()
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     user32.SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
     user32.SendInput.restype = wintypes.UINT
 
     records: list[INPUT] = []
+    whole: list[int] = []            # where a character ends: a batch never splits one
 
     def key(vk: int = 0, scan: int = 0, flags: int = 0) -> None:
         record = INPUT(type=INPUT_KEYBOARD)
@@ -933,25 +1113,42 @@ def _type_windows(text: str) -> Optional[str]:
         records.append(record)
 
     for ch in text.replace("\r\n", "\n").replace("\r", "\n"):
+        whole.append(len(records))
         if ch == "\n" or ch == "\t":
             vk = VK_RETURN if ch == "\n" else VK_TAB
             key(vk=vk)
             key(vk=vk, flags=KEYUP)
+            continue
+        found = as_key(ch)
+        if found is not None:
+            # The key this layout has for the character, as a person presses
+            # it: some programs ignore Unicode-only input.
+            vk, scan, shift = found
+            if shift:
+                key(vk=VK_SHIFT, scan=SCAN_SHIFT)
+            key(vk=vk, scan=scan)
+            key(vk=vk, scan=scan, flags=KEYUP)
+            if shift:
+                key(vk=VK_SHIFT, scan=SCAN_SHIFT, flags=KEYUP)
             continue
         data = ch.encode("utf-16-le")
         for i in range(0, len(data), 2):
             unit = int.from_bytes(data[i:i + 2], "little")
             key(scan=unit, flags=UNICODE)
             key(scan=unit, flags=UNICODE | KEYUP)
+    whole.append(len(records))
 
     # In batches, with a breath between them: an application reading its
     # message queue slowly drops characters from one enormous burst.
     batch = 64
-    for start in range(0, len(records), batch):
+    start = 0
+    while start < len(records):
         blocked = _front_sends()
         if blocked:
             return blocked
-        chunk = records[start:start + batch]
+        end = max(n for n in whole if n <= start + batch)
+        chunk = records[start:end]
+        start = end
         array = (INPUT * len(chunk))(*chunk)
         sent = user32.SendInput(len(chunk), array, ctypes.sizeof(INPUT))
         if sent != len(chunk):
@@ -1017,6 +1214,14 @@ def _type_linux(text: str) -> Optional[str]:
         return (result.stderr or b"").decode("utf-8", "replace").strip() \
             or f"xdotool exited with {result.returncode}"
     return None
+
+
+def text_landed(wanted: str, field: str) -> bool:
+    """Is what was typed in the field? Spaces and case aside, and as a part of
+    it: a search box or an address bar may hold more than was typed."""
+    def norm(s: str) -> str:
+        return " ".join(str(s).split()).casefold()
+    return bool(norm(wanted)) and norm(wanted) in norm(field)
 
 
 def _paste(text: str) -> Optional[str]:
@@ -1109,6 +1314,43 @@ def _hands_block(injected: bool = False) -> str:
     if send_guard.under_test() and not injected:
         return "real windows are never touched while tests run, nothing was changed"
     return ""
+
+
+def minimize_window_at(x: Optional[int] = None, y: Optional[int] = None) -> bool:
+    """Minimize the top-level window under a point (or the front window): what
+    a person does with a window in the way. Reversible - it stays open, on the
+    taskbar. Never the assistant's own window, an administrator's, or one
+    without a minimize button (a dialog). True when it was minimized.
+    Windows only; elsewhere False."""
+    if _OS != "windows" or _hands_block():
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        from core import screenview
+        user32 = ctypes.WinDLL("user32")
+        user32.WindowFromPoint.restype = wintypes.HWND
+        user32.WindowFromPoint.argtypes = (wintypes.POINT,)
+        user32.GetAncestor.restype = wintypes.HWND
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        if x is None or y is None:
+            hwnd = user32.GetForegroundWindow()
+        else:
+            hwnd = user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(int(x), int(y))), 2)
+        if not hwnd or user32.IsIconic(hwnd):
+            return False
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if screenview.is_own_pid(int(pid.value)) or screenview.outranks_us(int(pid.value)):
+            return False
+        user32.GetWindowLongW.restype = ctypes.c_long
+        if not user32.GetWindowLongW(hwnd, -16) & 0x00020000:        # WS_MINIMIZEBOX
+            return False
+        user32.ShowWindow(hwnd, 6)                                    # SW_MINIMIZE
+        time.sleep(0.3)
+        return bool(user32.IsIconic(hwnd))
+    except Exception:
+        return False
 
 
 def set_value_by_name(name: str, value: float) -> Act:

@@ -1,3 +1,5 @@
+import os as _os
+_os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")   # core/cameras.open_fast
 import platform as _platform
 import subprocess as _subprocess
 
@@ -744,6 +746,7 @@ class JarvisLive:
         self._resume_handle: str | None = None
         from core import session_rules as _sr
         _sr.on_change(self._session_rules_changed)
+        _sr.warm()
         from core import modes as _modes
         _modes.on_change(self._session_rules_changed)
         self._turn_done_event: asyncio.Event | None = None
@@ -822,6 +825,10 @@ class JarvisLive:
         # The input lock (core/inputlock): Face Lock holds this computer's own
         # input while the owner is away. Let go = the owner is back.
         inputlock.on_change(self._on_input_lock)
+        try:
+            inputlock.restore()
+        except Exception as e:
+            print(f"[Lock] could not be restored: {e}")
 
         # Routines (core/routines): the opening briefing, the check-in, the news
         # watch and every scheduled thing the user sets up. If they cannot load,
@@ -2041,7 +2048,7 @@ class JarvisLive:
 
     def _on_text_command(self, text: str):
         if inputlock.held():
-            self.ui.write_log("SYS: input is locked until Face Lock sees you.")
+            self.ui.write_log("SYS: input is locked.")
             return
         # Respect wake-word sleep: a typed command must not be answered while
         # asleep either (the sleep gate is not just for the mic). Wake first with
@@ -2058,6 +2065,10 @@ class JarvisLive:
     def _send_command(self, text: str) -> bool:
         if not self._loop or not self.session:
             return False
+        from core import session_rules as _sr
+        from core.basics import service
+        if service.EXACT not in text:
+            text = _sr.named(text)
         try:
             asyncio.run_coroutine_threadsafe(self._send_text(text), self._loop).result(timeout=5.0)
             return True
@@ -3284,6 +3295,7 @@ class JarvisLive:
                                 _recall_add("user", full_in)
                                 from core import session_rules as _sr
                                 _sr.touch()
+                                _sr.used(full_in)
                                 if self._dashboard:
                                     asyncio.create_task(self._dashboard.broadcast({
                                         "type": "log", "speaker": "user",
@@ -3847,8 +3859,9 @@ class JarvisLive:
                     # has no desktop WAKE button — so it wakes JARVIS if asleep.
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
+                    from core import session_rules as _sr
                     await self.session.send_client_content(
-                        turns={"role": "user", "parts": [{"text": text}]},
+                        turns={"role": "user", "parts": [{"text": _sr.named(text)}]},
                         turn_complete=True,
                     )
                     self.ui.write_log(f"[Web]: {text}")

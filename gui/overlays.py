@@ -448,16 +448,20 @@ class CustomizeOverlay(QWidget):
                f"QCheckBox {{ color: {C.TEXT_MED}; background: transparent; }}")
         self._look_ctl: dict = {}
         row = QHBoxLayout(); row.setSpacing(6)
-        for key in ("motion", "backdrop"):
+        for key in ("motion", "backdrop", "centre", "glass"):
             box = QComboBox(); box.setFont(hud_font(9)); box.setStyleSheet(css)
             box.addItems([f"{key}: {c}" for c in UI_LOOK_CHOICES[key]])
             box.setCurrentIndex(UI_LOOK_CHOICES[key].index(look[key]))
             box.currentIndexChanged.connect(self._look_changed)
             self._look_ctl[key] = box
             row.addWidget(box)
+            if key == "backdrop":
+                lay.addLayout(row)
+                row = QHBoxLayout(); row.setSpacing(6)
         lay.addLayout(row)
         row2 = QHBoxLayout(); row2.setSpacing(6)
-        for key, text in (("glow", "Glow"), ("scanlines", "Scanlines"), ("boot_animation", "Boot animation")):
+        for key, text in (("glow", "Glow"), ("scanlines", "Scanlines"), ("boot_animation", "Boot animation"),
+                          ("parallax", "Parallax")):
             cb = QCheckBox(text); cb.setFont(hud_font(9)); cb.setStyleSheet(css)
             cb.setChecked(bool(look[key]))
             cb.toggled.connect(self._look_changed)

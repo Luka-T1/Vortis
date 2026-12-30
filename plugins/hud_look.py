@@ -1,4 +1,4 @@
-"""Change how the HUD looks by voice: backdrop, motion, glow, scanlines, boot animation."""
+"""Change how the HUD looks by voice: backdrop, centre, panel glass, motion, parallax, glow, scanlines, boot animation."""
 
 PLUGIN = {
     "name": "hud_look",
@@ -6,6 +6,7 @@ PLUGIN = {
         "Change the look of the Vortis HUD, live. Use when the user asks for a different HUD "
         "background or style, e.g. 'pozadina zvezde', 'stavi šestouglove', 'heks pozadina', "
         "'obična pozadina', 'smiri animacije', 'ugasi sjaj', 'uključi linije skeniranja', "
+        "'stavi jezgro u sredinu', 'skloni jezgro', 'providniji paneli', 'uključi paralaksu', "
         "'kakav je izgled HUD-a'. backdrop: grid (hexagons), stars, plain. "
         "Not for the camera backdrop (that is camera_backdrop) and not for Windows wallpaper."
     ),
@@ -14,6 +15,12 @@ PLUGIN = {
         "properties": {
             "backdrop": {"type": "STRING", "enum": ["grid", "stars", "plain"],
                          "description": "grid = hexagons, stars = star field, plain = none"},
+            "centre": {"type": "STRING", "enum": ["none", "arc"],
+                       "description": "The middle of the screen: arc = the Arc Core (jezgro) with "
+                                      "processor and memory, none = empty"},
+            "glass": {"type": "STRING", "enum": ["solid", "normal", "clear"],
+                      "description": "How see-through the panels are: solid = not, clear = most"},
+            "parallax": {"type": "BOOLEAN", "description": "Depth that follows the pointer, on or off"},
             "motion": {"type": "STRING", "enum": ["full", "calm", "off"],
                        "description": "How much the HUD moves"},
             "glow": {"type": "BOOLEAN", "description": "Glow on or off"},
@@ -24,8 +31,10 @@ PLUGIN = {
     },
 }
 
-KEYS = ("backdrop", "motion", "glow", "scanlines", "boot_animation")
+KEYS = ("backdrop", "centre", "glass", "motion", "parallax", "glow", "scanlines", "boot_animation")
 BACKDROP_WORDS = {"grid": "šestouglovi", "stars": "zvezde", "plain": "obična"}
+CENTRE_WORDS = {"none": "prazna", "arc": "jezgro"}
+GLASS_WORDS = {"solid": "neprovidni", "normal": "obični", "clear": "providni"}
 MOTION_WORDS = {"full": "puno", "calm": "smireno", "off": "bez pokreta"}
 
 
@@ -35,7 +44,10 @@ def _onoff(value: bool) -> str:
 
 def describe(look: dict) -> str:
     return (f"Pozadina: {BACKDROP_WORDS.get(look.get('backdrop'), look.get('backdrop'))}, "
+            f"sredina: {CENTRE_WORDS.get(look.get('centre'), look.get('centre'))}, "
+            f"paneli: {GLASS_WORDS.get(look.get('glass'), look.get('glass'))}, "
             f"pokret: {MOTION_WORDS.get(look.get('motion'), look.get('motion'))}, "
+            f"paralaksa {'uključena' if look.get('parallax') else 'isključena'}, "
             f"sjaj {_onoff(look.get('glow'))}, linije skeniranja {_onoff(look.get('scanlines'))}, "
             f"animacija pokretanja {_onoff(look.get('boot_animation'))}.")
 

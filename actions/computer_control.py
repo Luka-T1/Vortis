@@ -175,7 +175,7 @@ def _user_profile() -> dict:
         pass
     return {}
 
-HANDS = {"type", "smart_type", "paste", "hotkey", "press", "clear_field", "click", "left_click", "double_click",
+HANDS = {"minimize_at", "type", "smart_type", "paste", "hotkey", "press", "clear_field", "click", "left_click", "double_click",
          "right_click", "drag", "screen_click", "set_value", "back"}
 
 
@@ -188,7 +188,56 @@ def _refuse_front() -> None:
         raise send_guard.SendBlocked(reason)
 
 
+def _through_screenact() -> bool:
+    """Windows: characters as the layout in front has them (č, š, @), keys with
+    their scan codes, clicks whose landing place is read back. Never in tests."""
+    from core import send_guard
+
+    return sys.platform == "win32" and not send_guard.under_test()
+
+
+def _done(act) -> None:
+    if not act.ok:
+        raise RuntimeError(act.error)
+
+
+def _arrived(text: str, before: str | None, value=None) -> str:
+    """What the field says about text just typed into it: a note for the answer.
+    The field's own content is never repeated."""
+    from core import screenact, screenview
+
+    if value is None:
+        if not _through_screenact():
+            return ""
+        value = screenview.focused_field_value
+    for _ in range(8):
+        time.sleep(0.12)
+        now = value()
+        if now is not None and screenact.text_landed(text, now):
+            return " - confirmed in the field"
+    if now is None:
+        return " - unverified: this field cannot be read back"
+    if now == before:
+        return " - FAILED: the field did not change, the text did not arrive. Click the field and try again"
+    return " - unverified: the field changed but does not hold exactly this text"
+
+
+def _before() -> str | None:
+    if not _through_screenact():
+        return None
+    from core import screenview
+
+    return screenview.focused_field_value()
+
+
 def _write(text: str, interval: float) -> None:
+    if _through_screenact():
+        from core import screenact
+
+        _how, error = screenact._deliver_text(text)
+        if error:
+            raise RuntimeError(error)
+        return
     for start in range(0, len(text), 10):
         _refuse_front()
         pyautogui.typewrite(text[start:start + 10], interval=interval)
@@ -197,8 +246,9 @@ def _write(text: str, interval: float) -> None:
 def _type(text: str, interval: float = 0.03) -> str:
     _require_pyautogui()
     time.sleep(0.3)
+    before = _before()
     _write(text, interval)
-    return f"Typed: {text[:60]}{'…' if len(text) > 60 else ''}"
+    return f"Typed: {text[:60]}{'…' if len(text) > 60 else ''}" + _arrived(text, before)
 
 
 def _smart_type(text: str, clear_first: bool = True) -> str:
@@ -206,6 +256,7 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
     if clear_first:
         _clear_field()
         time.sleep(0.1)
+    before = _before()
 
     if len(text) > 20 and _require_pyperclip():
         pyperclip.copy(text)
@@ -213,10 +264,10 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
         paste_key = "command" if _get_os() == "mac" else "ctrl"
         _refuse_front()
         pyautogui.hotkey(paste_key, "v")
-        return f"Smart-typed (clipboard): {text[:60]}{'…' if len(text) > 60 else ''}"
+        return f"Smart-typed (clipboard): {text[:60]}{'…' if len(text) > 60 else ''}" + _arrived(text, before)
 
     _write(text, 0.04)
-    return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}"
+    return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}" + _arrived(text, before)
 
 
 def _refuse_messages(x=None, y=None) -> None:
@@ -230,9 +281,25 @@ def _refuse_messages(x=None, y=None) -> None:
         raise send_guard.SendBlocked(reason)
 
 
-def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
+def _held(raw) -> tuple:
+    from core import screenact
+
+    keys = raw if isinstance(raw, (list, tuple)) else str(raw or "").replace("+", " ").split()
+    return tuple(k for k in (str(k).strip().lower() for k in keys) if k in screenact.HOLDABLE)
+
+
+def _click(x=None, y=None, button: str = "left", clicks: int = 1, hold: tuple = ()) -> str:
     _require_pyautogui()
     _refuse_messages(x, y)
+    if _through_screenact() or hold:
+        from core import screenact
+
+        if x is None or y is None:
+            x, y = pyautogui.position()
+        act = screenact.click(screenact.Point(int(x), int(y)), button=button, clicks=clicks, hold=hold)
+        _done(act)
+        held = f" holding {'+'.join(hold)}" if hold else ""
+        return "; ".join([f"{'Double-c' if clicks == 2 else 'C'}licked ({x}, {y}) [{button}]{held}", *act.warnings])
     if x is not None and y is not None:
         pyautogui.click(x, y, button=button, clicks=clicks)
         return f"{'Double-c' if clicks == 2 else 'C'}licked ({x}, {y}) [{button}]"
@@ -243,14 +310,24 @@ def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
 def _hotkey(*keys) -> str:
     _require_pyautogui()
     _refuse_front()
-    pyautogui.hotkey(*keys)
+    if _through_screenact() and not any("+" in k or " " in k for k in keys):
+        from core import screenact
+
+        _done(screenact.press("+".join(keys)))
+    else:
+        pyautogui.hotkey(*keys)
     return f"Hotkey: {'+'.join(keys)}"
 
 
 def _press(key: str) -> str:
     _require_pyautogui()
     _refuse_front()
-    pyautogui.press(key)
+    if _through_screenact() and "+" not in key and " " not in key:
+        from core import screenact
+
+        _done(screenact.press(key))
+    else:
+        pyautogui.press(key)
     return f"Pressed: {key}"
 
 
@@ -296,8 +373,9 @@ def _clipboard_paste(text: str) -> str:
         _require_pyautogui()
         _refuse_front()
         paste_key = "command" if _get_os() == "mac" else "ctrl"
+        before = _before()
         pyautogui.hotkey(paste_key, "v")
-        return f"Pasted: {text[:60]}{'…' if len(text) > 60 else ''}"
+        return f"Pasted: {text[:60]}{'…' if len(text) > 60 else ''}" + _arrived(text, before)
     return "pyperclip not available"
 
 
@@ -590,6 +668,7 @@ def computer_control(
       clear_field   — select-all + delete
       focus_window  — bring window to foreground
       set_value     — set a slider by 'target' name and numeric 'value' (clamped, read back)
+      minimize_at   — minimize the window under x, y (one that is in the way)
       back          — return to the window the user was in before
       screen_find   — AI element finder (returns x,y)
       screen_click  — AI element finder + click
@@ -635,13 +714,13 @@ def computer_control(
             )
 
         if action in ("click", "left_click"):
-            return _click(params.get("x"), params.get("y"), "left", 1)
+            return _click(params.get("x"), params.get("y"), "left", 1, _held(params.get("hold")))
 
         if action == "double_click":
             return _click(params.get("x"), params.get("y"), "left", 2)
 
         if action == "right_click":
-            return _click(params.get("x"), params.get("y"), "right", 1)
+            return _click(params.get("x"), params.get("y"), "right", 1, _held(params.get("hold")))
 
         if action == "move":
             return _move(int(params.get("x", 0)), int(params.get("y", 0)))
@@ -699,6 +778,14 @@ def computer_control(
 
         if action == "focus_window":
             return _focus_window(params.get("title", ""))
+
+        if action == "minimize_at":
+            from core import screenact
+            try:
+                done = screenact.minimize_window_at(int(params["x"]), int(params["y"]))
+            except (KeyError, TypeError, ValueError):
+                return "minimize_at needs x and y of a point on the window in the way."
+            return "Minimized the window there." if done else "That window was not minimized."
 
         if action == "set_value":
             from core import screenact
@@ -772,7 +859,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | set_value | back | random_data | user_data"
+                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | set_value | minimize_at | back | random_data | user_data"
             },
             "app_name": {
                 "type": "STRING",
@@ -801,6 +888,10 @@ TOOL = {
             "y": {
                 "type": "INTEGER",
                 "description": "Y coordinate"
+            },
+            "hold": {
+                "type": "STRING",
+                "description": "For click/right_click: keys kept down, 'ctrl' adds to a selection, 'shift' selects a range"
             },
             "keys": {
                 "type": "STRING",

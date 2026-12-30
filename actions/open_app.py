@@ -557,7 +557,10 @@ TOOL = {
                     "Expand abbreviations and nicknames before passing them: "
                     "'wp' or 'whats' is 'WhatsApp', 'ig' is 'Instagram', 'vs "
                     "code' is 'Visual Studio Code'. A two-letter fragment "
-                    "matches the wrong program - 'wp' finds WPS Office. Any application on the machine works; there is no "
+                    "matches the wrong program - 'wp' finds WPS Office. A name "
+                    "said in the user's language is the program's own name on "
+                    "this system - usually its English name - not a translation "
+                    "of it. Any application on the machine works; there is no "
                     "fixed list."
                 ),
             }

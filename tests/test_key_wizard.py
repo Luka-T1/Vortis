@@ -118,7 +118,7 @@ def test_keys_go_to_disk_through_the_encrypting_writer(config, monkeypatch):
     for rung, key in KEYS.items():
         W.save(rung, key)
     text = config.read_text(encoding="utf-8")
-    assert text.count("dpapi1:") == 3
+    assert text.count(secretstore._PREFIX) == 3
     assert not any(key in text for key in KEYS.values())
 
 

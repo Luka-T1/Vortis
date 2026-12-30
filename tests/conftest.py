@@ -2,6 +2,14 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _no_real_settings_key(monkeypatch):
+    """Off Windows, tests neither make a key in the user's config folder nor ask their keyring."""
+    from core import secretstore
+
+    monkeypatch.setattr(secretstore, "os_key", False)
+
+
+@pytest.fixture(autouse=True)
 def _private_usage_log(tmp_path, monkeypatch):
     from core import usage
 
