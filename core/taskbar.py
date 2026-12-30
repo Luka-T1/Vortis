@@ -139,9 +139,10 @@ def taskbar_windows() -> list[dict]:
                 if pid not in exes:
                     try:
                         proc = psutil.Process(pid)
+                        exes[pid] = (proc.name(), "")
                         exes[pid] = (proc.name(), proc.exe())
                     except Exception:
-                        exes[pid] = ("", "")
+                        exes.setdefault(pid, ("", ""))
                 name, path = exes[pid]
                 out.append({"hwnd": int(hwnd), "pid": pid, "process": name, "title": title,
                             "product": product_name(path),

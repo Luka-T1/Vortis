@@ -343,6 +343,18 @@ def find(query: str) -> Optional[App]:
     return None
 
 
+def known(query: str) -> Optional[App]:
+    """The program `query` names in the list already read, or None. Never reads the list, so it never waits."""
+    ranked = [(score(part, app), -len(app.name), app) for part in _parts(query) for app in _cache[1]]
+    best = max(ranked, key=lambda r: (r[0], r[1]), default=None)
+    return best[2] if best and best[0] >= GOOD_ENOUGH else None
+
+
+def names_read() -> list[str]:
+    """The names in the list already read, [] before it was. Never reads the list."""
+    return [app.name for app in _cache[1]]
+
+
 def closest(query: str, n: int = 5) -> list[str]:
     """The names nearest to `query`, for telling a model what IS there."""
     apps = catalog()
