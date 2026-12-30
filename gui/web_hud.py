@@ -368,6 +368,7 @@ class Feeder:
     def __init__(self, win):
         self.win = win
         self._models_t = 0.0
+        self._readings_t = 0.0
         self._ollama = False
         self._cfg_t = 0.0
         self._cfg: dict = {}
@@ -515,6 +516,17 @@ class Feeder:
         self.errors()
         self.inbox()
         self.menu()
+        self.readings()
+
+    def readings(self) -> None:
+        """Processor and memory for the Arc Core. Nothing is sent while the middle is empty."""
+        if (STATE.get("ui_look") or {}).get("centre") != "arc" or time.time() - self._readings_t < 3:
+            return
+        self._readings_t = time.time()
+        from gui.metrics import _metrics
+
+        snap = _metrics.snapshot()
+        STATE.update(metrics={k: round(float(snap.get(k) or 0)) for k in ("cpu", "mem")})
 
     @staticmethod
     def dock() -> list:

@@ -264,9 +264,11 @@ def save_hud_style(style: str) -> None:
     _save_flag("hud_style", s if s in HUD_STYLES else "face")
 
 
-UI_LOOK_CHOICES = {"motion": ("full", "calm", "off"), "backdrop": ("grid", "stars", "plain")}
+UI_LOOK_CHOICES = {"motion": ("full", "calm", "off"), "backdrop": ("grid", "stars", "plain"),
+                   "centre": ("none", "arc"), "glass": ("solid", "normal", "clear")}
 UI_LOOK_DEFAULTS = {"motion": "full", "backdrop": "grid", "glow": True,
-                    "scanlines": False, "boot_animation": True}
+                    "scanlines": False, "boot_animation": True,
+                    "centre": "none", "glass": "normal", "parallax": False}
 
 
 def system_reduces_animations() -> bool:
@@ -288,14 +290,15 @@ def sanitize_ui_look(raw, motion_default: str = "full") -> dict:
         v = str(raw.get(k, "")).strip().lower()
         if v in choices:
             out[k] = v
-    for k in ("glow", "scanlines", "boot_animation"):
+    for k in ("glow", "scanlines", "boot_animation", "parallax"):
         if isinstance(raw.get(k), bool):
             out[k] = raw[k]
     return out
 
 
 def get_ui_look() -> dict:
-    """Appearance options for the web HUD: motion, backdrop, glow, scanlines, boot animation.
+    """Appearance options for the web HUD: motion, backdrop, glow, scanlines, boot animation,
+    the picture in the centre, panel glass and parallax.
 
     Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
     Unlike MARK, when no motion choice is saved it follows the Windows

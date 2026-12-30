@@ -19,7 +19,8 @@ def store(monkeypatch):
 
 def test_defaults(store):
     assert cm.get_ui_look() == {"motion": "full", "backdrop": "grid", "glow": True,
-                                "scanlines": False, "boot_animation": True}
+                                "scanlines": False, "boot_animation": True,
+                                "centre": "none", "glass": "normal", "parallax": False}
 
 
 def test_bad_values_fall_back(store):
