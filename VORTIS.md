@@ -33,6 +33,16 @@ Holding a click or a pinch opens the revolver of the foreground app (see "Revolv
 
 The same HUD is available on the network for a TV and a phone: `http://<computer-ip>:8766/?k=<key>` (the key is in `~/.vortis/hud_key`, and the link is shown in the "Phone" menu). To open it automatically on a Fox Android TV, enable network debugging on the TV and add `"tv_adb": "<tv-ip>"` to `config/api_keys.json`. The TV's camera and microphone are never used. `"hud_web": false` brings back the old screen.
 
+The look is changed in the settings under HUD LOOK or by voice: background, motion, glow, scanlines, and three options that are off or neutral until chosen. "Put the core in the middle" shows the Arc Core, with processor and memory as arcs and a voice line that follows the sound; it gives way to panels, cards, documents and the modelling desk. "Clearer panels" or "solid panels" sets how see-through the panels are. "Parallax on" makes the core lean towards the pointer, and with a graphics card the background moves too.
+
+### Lock and PIN
+
+SETUP, UNLOCK PIN sets a PIN of your own, and LOCK NOW (or "lock yourself") covers the window and stops the microphone, typing and commands from the dashboard until the PIN is entered or Face Lock sees you. The lock survives a restart. Only a salted hash of the PIN is kept; it is never entered by voice, and after five wrong tries each new one has to wait longer. Without a PIN nothing changes and Vortis never locks by itself at start. Forgotten PIN: close Vortis and delete `lock_pin` and `lock_on` from `config/api_keys.json`.
+
+### Language
+
+Vortis speaks the language you chose. Say "answer in the language I write" and it follows you instead: a typed message is recognised on this computer, the first answer is already in that language, and one foreign word does not move the conversation. Choosing a language turns this off.
+
 ### Code on the TV
 
 Say "show the code on the TV", then what you want: "write me a function that …", "make the button red", "undo". Vortis changes the file that is open in front in VS Code (or the one you name), the TV types the new lines out in large letters and then shows a live picture of the VS Code window.
@@ -179,7 +189,7 @@ After a network is taken off that list, Vortis can still reach only you: WhatsAp
 
 Every job goes first to the cheapest model that fits: Gemini, then DeepSeek, then local Ollama. Claude comes last and only for hard tasks (analysis, design, proofs, comparisons), or when you ask for "deep". An empty answer or a call to a tool that does not exist goes straight to the next model; a model that returns an error rests for 45 s, and after a rate limit (429, quota) for 10 min. On the HUD, the MODELS panel shows which model is working and on what, and the MIND satellite shows the same in brief.
 
-The easiest way to add a DeepSeek, Groq or OpenRouter key is the wizard: say "add an API key" or open SETUP, API KEYS. It opens the page where the key is made, checks the pasted key with the service itself and saves it, encrypted on Windows, in `config/api_keys.json`. The new model is used at once, without a restart. A key saved there wins over the file below.
+The easiest way to add a DeepSeek, Groq or OpenRouter key is the wizard: say "add an API key" or open SETUP, API KEYS. It opens the page where the key is made, checks the pasted key with the service itself and saves it, encrypted, in `config/api_keys.json`. The new model is used at once, without a restart. A key saved there wins over the file below.
 
 By hand, keys go in `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` and `MANUS_API_KEY=...`. Ollama uses the address and model from the existing settings (`llm_url`, `llm_model`). Everything else is optional, in `config/api_keys.json`:
 
@@ -194,6 +204,10 @@ By hand, keys go in `~/.vortis/cloud-keys.env`: `DEEPSEEK_API_KEY=...` and `MANU
 ```
 
 `claude` can be `hard` (default), `always` (Claude rescues easy tasks too when all the cheap models fail) or `never`. With `hard`, normal analyses (with their charts) and specialists still reach Claude when every cheaper model fails, for example on a Gemini 503; the daily Claude budget still applies. For hard steps DeepSeek uses `strong_model`.
+
+### Does it pick the right tool
+
+`python scripts/eval_tools.py` asks the real model 109 requests in eight languages, with the app's own prompt and tool list, and writes which tool it chose. No tool is run and nothing personal is sent. It uses your Gemini key and quota; `--only sr` or `--limit 20` asks fewer. The report goes to `~/.vortis/tests`, and requests that got no answer are listed separately, not counted as wrong.
 
 ## Claude
 

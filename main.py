@@ -3859,8 +3859,9 @@ class JarvisLive:
                     # has no desktop WAKE button — so it wakes JARVIS if asleep.
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
+                    from core import session_rules as _sr
                     await self.session.send_client_content(
-                        turns={"role": "user", "parts": [{"text": text}]},
+                        turns={"role": "user", "parts": [{"text": _sr.named(text)}]},
                         turn_complete=True,
                     )
                     self.ui.write_log(f"[Web]: {text}")

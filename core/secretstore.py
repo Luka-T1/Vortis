@@ -3,7 +3,7 @@ core/secretstore.py - API keys in the settings file, readable only here.
 
 config/api_keys.json is a plain JSON file. A key written there as-is is
 readable by anything that copies the file: a backup, a sync folder, a support
-zip, another account with access to the folder. So on Windows every secret in
+zip, another account with access to the folder. So every secret in
 it (gemini_api_key, a provider's api_key, a plugin's bot_token...) is stored
 encrypted, and opened again when the settings are read.
 
@@ -21,7 +21,10 @@ WINDOWS
     file from being enough.
 
 ELSEWHERE (Linux, macOS)
-    Values are stored as they are, exactly as before: available() is False.
+    AES-256-GCM with a random key of this program, which core/oskey keeps: in the
+    desktop's Secret Service, or in a private file in the user's config folder
+    (always the file on macOS). When no key can be had in this run,
+    available() is False and values are stored as they are.
 
 MIGRATION
     A plain key from an older version reads as it is, and is encrypted the next
@@ -30,16 +33,25 @@ MIGRATION
     the key has to be entered again, never sent anywhere.
 
 FORMAT
-    "dpapi1:<base64>" when protected; anything else is a plain value.
+    "dpapi1:<base64>" (Windows) or "aead1:<base64 nonce+ciphertext>" (elsewhere)
+    when protected; anything else is a plain value. A value from the other kind
+    of system does not open here and reads as "".
 
 Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
 """
 from __future__ import annotations
 
 import base64
+import os
 import sys
 
-_PREFIX = "dpapi1:"
+_DPAPI = "dpapi1:"
+_AEAD = "aead1:"
+_PREFIX = _DPAPI if sys.platform == "win32" else _AEAD   # what protect() writes here
+_NONCE = 12
+
+# Elsewhere than Windows: protect with the key core/oskey keeps. Tests turn it off.
+os_key = True
 # Bound into every value. Deliberately not the setting's name: settings get
 # renamed and moved between versions, and a moved value must still open.
 _ENTROPY = b"vortis|settings"
@@ -54,13 +66,20 @@ def is_secret_name(key) -> bool:
     return k in _SECRET_NAMES or k.endswith(_SECRET_ENDINGS)
 
 
+def _key() -> bytes | None:
+    if not os_key:
+        return None
+    from core import oskey
+    return oskey.key()
+
+
 def available() -> bool:
     """True when protect() really protects on this system."""
-    return sys.platform == "win32"
+    return sys.platform == "win32" or _key() is not None
 
 
 def is_protected(stored) -> bool:
-    return isinstance(stored, str) and stored.startswith(_PREFIX)
+    return isinstance(stored, str) and stored.startswith((_DPAPI, _AEAD))
 
 
 if sys.platform == "win32":
@@ -106,15 +125,23 @@ if sys.platform == "win32":
         return _call(_crypt32.CryptUnprotectData, data)
 
 else:
+    def _aead():
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        k = _key()
+        if k is None:
+            raise OSError("no key on this system")
+        return AESGCM(k)
+
     def _protect(data: bytes) -> bytes:
-        raise OSError("no DPAPI on this system")
+        nonce = os.urandom(_NONCE)
+        return nonce + _aead().encrypt(nonce, data, _ENTROPY)
 
     def _unprotect(data: bytes) -> bytes:
-        raise OSError("no DPAPI on this system")
+        return _aead().decrypt(data[:_NONCE], data[_NONCE:], _ENTROPY)
 
 
-def protect(value) -> str:
-    """The string to store for `value`. "" and non-strings stay as they are;
+def protect(value, name: str = "") -> str:
+    """The string to store for `value` (`name` is accepted for Academy plugins and not used). "" and non-strings stay as they are;
     a value already protected is returned unchanged."""
     if not isinstance(value, str) or not value or is_protected(value) or not available():
         return value
@@ -129,11 +156,13 @@ def protect(value) -> str:
 _opened: dict[str, str] = {}
 
 
-def reveal(stored) -> str:
+def reveal(stored, name: str = "", cache: bool = True) -> str:
     """The value behind `stored`; a plain value as it is; "" when a protected
     value does not open on this computer and account."""
     if not is_protected(stored):
         return stored
+    if not stored.startswith(_PREFIX):
+        return ""           # protected on another kind of system
     hit = _opened.get(stored)
     if hit is not None:
         return hit
@@ -141,6 +170,8 @@ def reveal(stored) -> str:
         value = _unprotect(base64.b64decode(stored[len(_PREFIX):], validate=True)).decode("utf-8")
     except Exception:
         return ""
+    if not cache:
+        return value
     if len(_opened) > 256:
         _opened.clear()
     _opened[stored] = value
@@ -170,8 +201,6 @@ def reveal_tree(data):
 def protect_tree(data):
     """A copy of `data` with every plain value under a secret name protected.
     Unchanged (the same object) where there is nothing to protect."""
-    if not available():
-        return data
     if isinstance(data, dict):
         out = None
         for k, v in data.items():
