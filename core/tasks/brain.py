@@ -92,7 +92,7 @@ def to_openai(turns: list, system: str) -> list:
 def _ask_gemini(model: str, system: str, turns: list, decls, timeout_ms: int = 40_000) -> dict:
     from google.genai import types
 
-    from core import gemini, latency
+    from core import gemini, latency, model_health
 
     cfg = {"system_instruction": system,
            "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True)}
@@ -113,6 +113,7 @@ def _ask_gemini(model: str, system: str, turns: list, decls, timeout_ms: int = 4
         latency.record("model", model, started, ok=False)
         raise
     latency.record("model", model, started)
+    model_health.answered(model)
     cand = (resp.candidates or [None])[0]
     text, calls = [], []
     for part in (getattr(getattr(cand, "content", None), "parts", None) or []):
@@ -154,7 +155,7 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
     """One model turn: {"text": str, "calls": [...]}. Raises NoModel."""
     from contextlib import nullcontext
 
-    from core import gemini, models
+    from core import gemini, model_health, models
     from core.action_loader import strip_meta
 
     decls = strip_meta(decls) if decls else None
@@ -166,7 +167,7 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
             if not alone:
                 raise NoModel("every Gemini model is resting after a 429 quota error", transient=True)
         else:
-            rungs = gemini.usable_rungs(ladder)
+            rungs = model_health.arrange(gemini.usable_rungs(ladder))
     provider = list(gemini._provider_rungs(gemini.SMART)) if providers else []
     rungs = rungs + provider
     if not rungs and not alone:
@@ -175,7 +176,9 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
     errors, transient = [], False
     began = time.monotonic()
     slow = False
-    for model in rungs:
+    pending = list(rungs)
+    while pending:
+        model = pending.pop(0)
         spent = time.monotonic() - began
         left = min(WALK_BUDGET_S, budget or WALK_BUDGET_S) - spent
         if budget is not None and budget - spent <= 1.0:
@@ -185,7 +188,7 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
         if slow and left <= 1.0 and not model.startswith(gemini.PROVIDER_PREFIX):
             errors.append(f"{model}: skipped, the walk spent its budget")
             continue
-        timeout_ms = int(min(SLOW_RUNG_S, left) * 1000) if slow else 40_000
+        timeout_ms = int(min(SLOW_RUNG_S, left) * 1000) if slow or model_health.doubtful(model) else 40_000
         if budget is not None:
             timeout_ms = min(timeout_ms, int((budget - spent) * 1000))
         try:
@@ -202,13 +205,15 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
             elif gemini.is_gone_error(msg):
                 gemini._cool(model, gemini._GONE_SECONDS)
             elif gemini.is_unavailable_error(msg):
-                gemini._cool(model, gemini._UNAVAILABLE_SECONDS)
+                gemini.rest_unavailable(model)
                 transient = True
                 slow = True
             elif _is_network(msg):
                 transient = True
                 slow = True
             print(f"[Tasks] {model} failed: {msg[:160]}")
+            if slow:
+                pending = model_health.proven_first(pending)
     if alone:
         try:
             return models.Cascade(label="task").turn(system, turns, decls, job="task", cheap_only=True,
