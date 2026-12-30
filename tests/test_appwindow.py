@@ -24,10 +24,12 @@ STORE = row(3, "ApplicationFrameHost.exe", "Calculator")
 class Screen:
     def __init__(self, monkeypatch, rows, front=0, obeys=True):
         self.rows, self.front, self.obeys, self.raised, self.clock = rows, front, obeys, [], 0.0
+        self.brief = set()
         self.minimized = {r["hwnd"] for r in rows if r["minimized"]}
         monkeypatch.setattr(A, "supported", lambda: True)
         monkeypatch.setattr(A, "windows", lambda: list(self.rows))
         monkeypatch.setattr(A, "foreground", lambda: self.front)
+        monkeypatch.setattr(A, "_brief", lambda hwnd: hwnd in self.brief)
         monkeypatch.setattr(A, "_exists", lambda hwnd: any(r["hwnd"] == hwnd for r in self.rows))
         monkeypatch.setattr(A, "_minimized", lambda hwnd: hwnd in self.minimized)
         monkeypatch.setattr(A, "_pid_of", lambda hwnd: next((r["pid"] for r in self.rows if r["hwnd"] == hwnd), 0))
@@ -139,7 +141,7 @@ def test_only_one_side_tells_the_ending():
 def test_a_slow_launch_reaches_the_user(opening):
     report = O._Report()
     report.wait(0.01)
-    O._finish(None, report, "status=done action=open_app in_front=true")
+    O._finish(None, report, "VS Code", "status=done action=open_app in_front=true")
     assert len(opening) == 1 and "in_front=true" in opening[0]
 
 
@@ -157,6 +159,81 @@ def test_check_says_where_the_program_is(monkeypatch):
     assert "in_front=true" in W.window_control({"action": "check", "app": "VS Code"}).lower()
     assert "window_open=false" in W.window_control({"action": "check", "app": "Spotify"}).lower()
     assert screen.raised == []
+
+
+def test_a_program_with_a_sign_in_its_name_is_another_one(monkeypatch):
+    plus = row(4, "notepad++.exe", "new 1 - Notepad++", "Notepad++")
+    plain = row(5, "Notepad.exe", "Untitled - Notepad", "Notepad")
+    Screen(monkeypatch, [plus, plain])
+    assert A.find(["Notepad"]) == [plain] and A.find(["Notepad++"]) == [plus]
+
+
+def test_a_web_app_is_not_the_browser(monkeypatch):
+    app = row(4, "chrome.exe", "YouTube", "Google Chrome")
+    page = row(5, "chrome.exe", "YouTube - Google Chrome", "Google Chrome")
+    Screen(monkeypatch, [app, page])
+    assert A.find(["Google Chrome"]) == [page] and A.find(["YouTube"]) == [app]
+
+
+def test_a_new_browser_page_is_not_the_program_it_names(monkeypatch):
+    page = row(4, "opera.exe", "Spotify - Web Player - Opera", "Opera GX Internet Browser")
+    Screen(monkeypatch, [page])
+    assert A.find(["Spotify"], before=set()) == []
+
+
+def test_a_system_folder_window_answers_to_its_title(monkeypatch):
+    panel = row(4, "explorer.exe", "Control Panel", "File Explorer")
+    Screen(monkeypatch, [panel])
+    assert A.find(["Control Panel"]) == [panel] and A.find(["File Explorer"]) == [panel]
+    assert A.label(panel) == "File Explorer"
+
+
+def test_an_older_window_the_launch_brought_forward_counts(monkeypatch):
+    tool = row(4, "javaw.exe", "Minecraft Launcher", "Java Platform")
+    screen = Screen(monkeypatch, [OPERA, tool], front=2)
+    assert A.show(["Minecraft"]) == (A.MISSING, None)
+    screen.later.append((1.0, lambda: setattr(screen, "front", 4)))
+    assert A.wait_for(["Minecraft"], {2, 4}, 2, 5.0) == (A.FRONT, tool)
+
+
+def test_a_splash_that_goes_away_does_not_end_the_wait(monkeypatch):
+    splash = row(8, "Code.exe", "Visual Studio Code", "Visual Studio Code")
+    screen = Screen(monkeypatch, [OPERA, splash], front=8)
+    screen.brief.add(8)
+    screen.later.append((1.0, lambda: screen.rows.remove(splash)))
+    screen.later.append((3.0, lambda: screen.rows.append(CODE)))
+    assert A.wait_for(["VS Code"], {2}, 2, 8.0)[1] == CODE
+
+
+def test_another_window_of_the_same_browser_keeps_the_focus(monkeypatch):
+    other = row(6, "opera.exe", "Mail - Opera", "Opera GX Internet Browser", pid=20)
+    screen = Screen(monkeypatch, [OPERA, other, CODE], front=6)
+    assert A.wait_for(["VS Code"], {2, 6}, 2, 1.0) == (A.BEHIND, CODE) and screen.raised == []
+
+
+def test_opening_the_assistant_shows_its_own_window(monkeypatch, opening):
+    screen = Screen(monkeypatch, [OPERA], front=2)
+    monkeypatch.setattr(A, "in_front", lambda rows=None: "Vortis" if screen.front == 99 else "Opera")
+    monkeypatch.setattr("core.instance.signal_running", lambda command: setattr(screen, "front", 99) or True)
+    answer = O.open_app({"app_name": "Vortis"})
+    assert "status=done" in answer and "in_front=true" in answer.lower() and "already_running=true" in answer.lower()
+
+
+def test_without_a_session_the_late_result_is_spoken_locally(opening):
+    class Player:
+        heard = []
+
+        def write_log(self, text):
+            pass
+
+        def say_offline(self, text):
+            self.heard.append(text)
+            return True
+
+    report = O._Report()
+    report.wait(0.01)
+    O._finish(Player(), report, "VS Code", "status=done action=open_app in_front=true")
+    assert Player.heard == ["Otvoreno je: VS Code, u prvom planu, ser."] and opening == []
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows window manager")
