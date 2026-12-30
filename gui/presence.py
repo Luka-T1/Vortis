@@ -61,11 +61,11 @@ class Presence(QObject):
         if QSystemTrayIcon.isSystemTrayAvailable():
             self._build_tray()
         try:
-            from core.instance import InstanceServer
+            from core import instance
 
-            self.server = InstanceServer(self.command.emit)
-            if not self.server.start():
-                self.server = None
+            self.server, waiting = instance.adopt(self.command.emit)
+            for cmd in dict.fromkeys("front" if c in ("show", "toggle") else c for c in waiting):
+                QTimer.singleShot(0, lambda c=cmd: self._handle(c))
         except Exception as e:
             print(f"[Presence] instance server: {e}")
 
