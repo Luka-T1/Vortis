@@ -354,6 +354,10 @@ class JarvisUI:
         """Thread-safe: open the API key wizard, at `service` or the first missing key."""
         self._win._key_wizard_sig.emit(str(service or ""))
 
+    def show_pin_setup(self) -> None:
+        """Thread-safe: open the window where the user types a new unlock PIN."""
+        self._win._pin_sig.emit()
+
     def show_camera_frame(self, img_bytes: bytes):
         """Thread-safe: show a webcam frame in the small overlay (screen captures)."""
         self._win._camera_sig.emit(img_bytes)

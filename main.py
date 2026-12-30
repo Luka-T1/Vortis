@@ -822,6 +822,10 @@ class JarvisLive:
         # The input lock (core/inputlock): Face Lock holds this computer's own
         # input while the owner is away. Let go = the owner is back.
         inputlock.on_change(self._on_input_lock)
+        try:
+            inputlock.restore()
+        except Exception as e:
+            print(f"[Lock] could not be restored: {e}")
 
         # Routines (core/routines): the opening briefing, the check-in, the news
         # watch and every scheduled thing the user sets up. If they cannot load,
@@ -2041,7 +2045,7 @@ class JarvisLive:
 
     def _on_text_command(self, text: str):
         if inputlock.held():
-            self.ui.write_log("SYS: input is locked until Face Lock sees you.")
+            self.ui.write_log("SYS: input is locked.")
             return
         # Respect wake-word sleep: a typed command must not be answered while
         # asleep either (the sleep gate is not just for the mic). Wake first with

@@ -879,6 +879,10 @@ def _holo() -> None:
 
 
 def on_action(win, payload: dict) -> None:
+    from core import inputlock
+
+    if inputlock.held() and inputlock.has_pin():
+        return
     kind = payload.get("type")
     if kind == "camera":
         camera_backdrop(payload.get("on"))

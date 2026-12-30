@@ -37,6 +37,7 @@ READS = {
     "reports": ("", "read", "list"),
     "away_mode": ("status",),
     "face_lock": ("status",),
+    "lock_vortis": ("status",),
     "phone_link": ("status",),
     "read_aloud": ("status",),
     "formula": ("", "command"),

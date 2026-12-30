@@ -6,7 +6,7 @@ PLUGIN = {
         "Face Lock with the PC webcam (never the TV camera). Action 'enroll' learns the user's face: "
         "tell them to look at the webcam for a few seconds. 'on' starts watching: when the user has "
         "been away for two minutes the assistant stops taking input from this PC (microphone, typing, "
-        "dashboard) until it sees them again, and when someone else sits at it the PC also locks. "
+        "dashboard) until it sees them again or they type their PIN (lock_vortis), and when someone else sits at it the PC also locks. "
         "'off' stops it and unlocks input. 'check' "
         "says whether the user is at the PC now. 'forget' deletes the stored face. Use for 'lock the "
         "PC when I leave', 'face lock on', 'learn my face'."),

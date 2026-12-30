@@ -19,22 +19,30 @@ WHAT IS HELD
     down).
 
 THE WAY BACK IN
-    There is no lock screen and no licence key. The owner is let back in by
-    Face Lock seeing their face; and Face Lock lets go by itself when it is
-    turned off, when Stop all is used, or when the camera stops giving
-    pictures - so a broken camera never locks the owner out of their own
-    assistant. Someone else at the keyboard is answered by Face Lock locking
-    the Windows session, as before.
+    Face Lock lets go when it sees the owner, and by itself when it is turned
+    off, when Stop all is used, or when the camera stops giving pictures - so a
+    broken camera never locks the owner out of their own assistant. Someone
+    else at the keyboard is answered by Face Lock locking the Windows session.
+
+    With a PIN set (SETUP, UNLOCK PIN) the lock screen (gui/lock_screen) covers
+    the window while anything holds the lock, and the PIN opens it. Only a
+    salted PBKDF2 hash is kept, wrong tries are slowed down, and the current
+    PIN is needed to change it. Without a PIN nothing is covered, because there
+    would be no sure way back in. lock_now() is the user's own lock; it needs a
+    PIN and survives a restart of the program.
 
 It is a lock against people at the keyboard, not against a program running
 as this user, which can do anything this one can.
 
-Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0 (without its
-lock screen and licence-key unlock).
+Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
 import threading
+import time
 from typing import Callable
 
 _lock = threading.RLock()
@@ -96,3 +104,134 @@ def on_change(fn: Callable[[bool], None]) -> None:
     with _lock:
         if fn not in _listeners:
             _listeners.append(fn)
+
+
+# ── the PIN ──────────────────────────────────────────────────────────────────
+
+MANUAL = "the user"
+_ROUNDS = 200_000
+_FREE_TRIES = 5
+_PAUSE_FIRST = 30.0
+_PAUSE_MOST = 300.0
+_tries = {"wrong": 0, "until": 0.0}
+_pin_opened = [0.0]
+
+
+def _saved() -> dict:
+    from memory.config_manager import load_api_keys
+
+    v = load_api_keys().get("lock_pin")
+    return v if isinstance(v, dict) and v.get("hash") and v.get("salt") else {}
+
+
+def _save(key: str, value) -> None:
+    from memory.config_manager import _save_flag
+
+    _save_flag(key, value)
+
+
+def _hash(pin: str, salt: bytes) -> str:
+    return hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt, _ROUNDS).hex()
+
+
+def _matches(typed: str, saved: dict) -> bool:
+    try:
+        got = _hash(str(typed or "").strip(), bytes.fromhex(saved["salt"]))
+    except Exception:
+        return False
+    return hmac.compare_digest(got, str(saved.get("hash") or ""))
+
+
+def _count_wrong() -> None:
+    with _lock:
+        _tries["wrong"] += 1
+        over = _tries["wrong"] - _FREE_TRIES
+        if over >= 0:
+            _tries["until"] = time.monotonic() + min(_PAUSE_MOST, _PAUSE_FIRST * 2 ** min(over, 10))
+
+
+def has_pin() -> bool:
+    try:
+        return bool(_saved())
+    except Exception:
+        return False
+
+
+def pin_problem(pin: str) -> str:
+    """"" when `pin` can be used, else why not."""
+    pin = str(pin or "").strip()
+    if len(pin) < 4:
+        return "it needs at least 4 characters"
+    if len(set(pin)) == 1:
+        return "it is one character repeated"
+    return ""
+
+
+def set_pin(pin: str, current: str = "") -> str:
+    """Save a new PIN; "" when saved, else why not. A PIN already set must be given."""
+    pin = str(pin or "").strip()
+    problem = pin_problem(pin)
+    if problem:
+        return problem
+    saved = _saved()
+    if saved:
+        if wait_seconds():
+            return f"too many wrong tries, wait {wait_seconds()} s"
+        if not _matches(current, saved):
+            _count_wrong()
+            return "the current PIN is not right"
+    salt = os.urandom(16)
+    _save("lock_pin", {"salt": salt.hex(), "hash": _hash(pin, salt)})
+    if not _matches(pin, _saved()):
+        return "it could not be saved"
+    with _lock:
+        _tries.update(wrong=0, until=0.0)
+    return ""
+
+
+def wait_seconds() -> int:
+    """How long before another PIN may be tried (0: now)."""
+    with _lock:
+        return max(0, int(-(-(_tries["until"] - time.monotonic()) // 1)))
+
+
+def unlock(typed: str) -> bool:
+    """The right PIN lets go of every hold."""
+    if wait_seconds():
+        return False
+    saved = _saved()
+    if not saved or not _matches(typed, saved):
+        _count_wrong()
+        return False
+    with _lock:
+        _tries.update(wrong=0, until=0.0)
+        _pin_opened[0] = time.monotonic()
+        mine = MANUAL in _holds
+    if mine:
+        _save("lock_on", False)
+    release_all()
+    return True
+
+
+def pin_opened_at() -> float:
+    """When the PIN last opened the lock (time.monotonic, 0.0: never)."""
+    return _pin_opened[0]
+
+
+def lock_now() -> bool:
+    """The user's own lock; False without a PIN."""
+    if not has_pin():
+        return False
+    _save("lock_on", True)
+    hold(MANUAL, "you locked it")
+    return True
+
+
+def restore() -> bool:
+    """Lock again at start when the program was closed while locked."""
+    from memory.config_manager import load_api_keys
+
+    if load_api_keys().get("lock_on") is True and has_pin():
+        hold(MANUAL, "it was locked when it closed")
+        return True
+    return False

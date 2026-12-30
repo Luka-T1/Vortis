@@ -17,6 +17,7 @@ HELD_CHECK_EVERY = 3.0     # while input is held: let the owner back in quickly
 AWAY_SECONDS = 120.0
 STRANGER_HITS = 2
 FAILS_TO_RELEASE = 3       # a camera that stops working never locks the owner out
+PIN_GRACE = 900.0          # after the PIN opened the lock: the face may not be seen for this long
 HOLD = "face lock"
 
 
@@ -188,7 +189,11 @@ class FaceLock:
             if seen == "owner" and inputlock.holder()[0] == HOLD:
                 _release_input()
                 self.log("SYS: face lock: welcome back, input unlocked")
-            why = decider.step(seen, time.monotonic())
+            opened, now = inputlock.pin_opened_at(), time.monotonic()
+            if opened and seen != "owner" and now - opened < PIN_GRACE:
+                decider.reset(now)      # the PIN proved who is here; the light or the face did not
+                continue
+            why = decider.step(seen, now)
             if not why:
                 continue
             if not inputlock.held():

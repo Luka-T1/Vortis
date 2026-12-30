@@ -124,6 +124,7 @@ class MainWindow(QMainWindow):
     _review_sig     = pyqtSignal(str, str, object, object)  # document review payload
     _web_action_sig = pyqtSignal(object)
     _key_wizard_sig = pyqtSignal(str)        # open the API key wizard at this service
+    _pin_sig        = pyqtSignal()           # ask for a new unlock PIN
 
     def __init__(self, face_path: str):
         super().__init__()
@@ -440,11 +441,15 @@ class MainWindow(QMainWindow):
         self._video_pause_sig.connect(self._on_video_pause)
         self._clipboard_sig.connect(self._show_clipboard_panel)
         self._key_wizard_sig.connect(self._open_key_wizard)
+        self._pin_sig.connect(self._open_pin)
         self._wake_dl_sig.connect(self._on_wake_install_done)
         self._quiz_sig.connect(self._show_quiz)
         self._quiz_hide_sig.connect(self._hide_quiz)
         self._review_sig.connect(self._show_review)
         self._cam_stop = threading.Event()
+
+        from gui.lock_screen import LockScreen
+        self._lock_screen = LockScreen(self.centralWidget())
 
         # Camera preview overlay (child of central widget, positioned in resizeEvent)
         self._cam_preview = _CameraPreview(self.centralWidget())
@@ -1716,9 +1721,22 @@ class MainWindow(QMainWindow):
         # was being drawn as an underscore — "ENGINE _PROVIDERS".
         _btn("🔌  ENGINE && PROVIDERS", self._open_providers)
         _btn("🔑  API KEYS", self._open_key_wizard)
+        _btn("🔒  UNLOCK PIN", self._open_pin)
+        _btn("🔒  LOCK NOW", self._lock_now)
 
         w.adjustSize()
         return w
+
+    def _open_pin(self) -> None:
+        from gui.lock_screen import PinDialog
+
+        PinDialog(self).exec()
+
+    def _lock_now(self) -> None:
+        from core import inputlock
+
+        if not inputlock.lock_now():
+            self._open_pin()
 
     def _build_controls_drawer(self) -> QWidget:
         """The switches that get flicked every day, in their own panel."""
