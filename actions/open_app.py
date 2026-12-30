@@ -19,12 +19,12 @@ WHAT WAS WRONG WITH THIS FILE
 WHAT IT DOES NOW
     * No shell, anywhere. Executables are resolved to a path and started as an
       argument vector; URI schemes go through the OS handler.
-    * It watches the process table for a NEW process answering to the name, and
-      only says `done` when one appears. When none does, it says `unverified`
-      and the assistant tells the user it could not confirm — which is true,
-      and is something they can act on.
-    * It answers in milliseconds and verifies behind that, so asking to open
-      something no longer costs the conversation one to four seconds.
+    * On Windows it watches for a WINDOW of the application, brings it forward
+      and reads back whether it really is in front (core/appwindow.py). A
+      process alone is not `done`: from the user's chair nothing opened.
+      Elsewhere a new process answering to the name is the evidence.
+    * It waits a moment for that, so a quick program gets one true sentence.
+      A slow one is answered `started`, and how it ended is said afterwards.
 
 WHY IT IS NOT A LIST OF APPLICATIONS
     Nothing here knows in advance what exists. Verification asks the running
@@ -44,7 +44,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from core import appidentity, installed_apps, outcome
+from core import appidentity, appwindow, installed_apps, outcome
 from core.lazyimport import LazyModule, installed
 from memory.config_manager import get_assistant_name
 
@@ -58,6 +58,7 @@ _SYSTEM = platform.system()          # "Windows" | "Darwin" | "Linux"
 # of a second, a game launcher can take ten, and a limit that suits the first
 # reports the second as broken.
 _LAUNCH_TIMEOUT = 12.0
+_ANSWER_WAIT = 2.5
 
 # Nothing here is a keyword list. The Start-Menu / Spotlight fallback types the
 # name and presses Enter, which is what a person does, and works in every
@@ -302,43 +303,88 @@ def _say(player, instruction: str) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 #  Launch + verify, off the conversation's thread
 # ─────────────────────────────────────────────────────────────────────────────
-def _launch_and_verify(player, spoken: str, launcher_name: str,
-                       before: set[int]) -> None:
-    """The part that takes seconds. Speaks ONLY when something needs saying.
+class _Report:
+    """Who tells the user how the launch ended: the tool's own answer while it
+    is still waiting, a separate announcement afterwards. Never both."""
 
-    Silence means it worked: the window is on the user's screen and a second
-    announcement over the top of it is noise — the same reasoning
-    whatsapp_call.py applies to a phone that is already ringing.
-    """
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._ready = threading.Event()
+        self._line = ""
+        self._left = False
+
+    def finish(self, line: str) -> bool:
+        with self._lock:
+            self._line = line
+            self._ready.set()
+            return not self._left
+
+    def wait(self, seconds: float) -> str:
+        self._ready.wait(seconds)
+        with self._lock:
+            self._left = not self._ready.is_set()
+            return self._line
+
+
+def _where(state: str) -> dict:
+    """The facts about a window that was found, as it was read back."""
+    if state == appwindow.FRONT:
+        return {"window_open": True, "in_front": True, "verified": True}
+    if state == appwindow.MINIMIZED:
+        return {"window_open": True, "in_front": False, "minimized": True, "verified": True}
+    return {"window_open": True, "in_front": False,
+            "in_front_now": appwindow.in_front() or None, "verified": True}
+
+
+def _finish(player, report: _Report, line: str, trouble: str = "") -> None:
+    if trouble:
+        _log(player, f"{get_assistant_name()}: {trouble}")
+    if not report.finish(line):
+        _say(player, "The application you were opening for the user: "
+                     f"{line} Tell the user this result now, in one short sentence in "
+                     "their own language, and nothing that is not in it.")
+
+
+def _launch_and_verify(player, spoken: str, launcher_name: str, before: set[int],
+                       names: list[str], windows: set[int], front: int, report: _Report) -> None:
     try:
         launcher = _LAUNCHERS[_SYSTEM]
         requested = launcher(launcher_name)
         if not requested and launcher_name.lower() != spoken.lower():
             requested = launcher(spoken)
 
-        appeared = appidentity.wait_for_launch(
-            spoken, before, timeout=_LAUNCH_TIMEOUT
-        )
-        if appeared is not None:
-            _log(player, f"{get_assistant_name()}: {appeared.label} is open.")
-            return
+        if appwindow.supported():
+            state, row = appwindow.wait_for(names, windows, front, _LAUNCH_TIMEOUT)
+            if row is not None:
+                _log(player, f"{get_assistant_name()}: {appwindow.label(row)} is open.")
+                _finish(player, report, outcome.done(
+                    "open_app", app=spoken, matched=appwindow.label(row), **_where(state)))
+                return
+            running = appidentity.wait_for_launch(spoken, before, timeout=0.1)
+            if running is not None:
+                why = f"{spoken} started, but no window of it appeared within {int(_LAUNCH_TIMEOUT)} seconds"
+                _finish(player, report, outcome.unverified("open_app", why, app=spoken, window_open=False), why)
+                return
+        else:
+            running = appidentity.wait_for_launch(spoken, before, timeout=_LAUNCH_TIMEOUT)
+            if running is not None:
+                _log(player, f"{get_assistant_name()}: {running.label} is open.")
+                _finish(player, report, outcome.done(
+                    "open_app", app=spoken, matched=running.label, process_started=True))
+                return
 
         if not requested:
-            trouble = (f"{spoken} could not be started - nothing on this system "
-                       f"answers to that name, so it may not be installed")
-        else:
-            trouble = (f"{spoken} was asked to start but no new application "
-                       f"appeared within {int(_LAUNCH_TIMEOUT)} seconds, so it "
-                       f"is NOT confirmed open - it may be slow to load, or not "
-                       f"installed under that name")
-
-        _log(player, f"{get_assistant_name()}: {trouble}")
-        _say(player, "Tell the user, in one short sentence in their own "
-                     f"language: {trouble}")
+            why = (f"{spoken} could not be started - nothing on this system answers to that name, "
+                   "so it may not be installed")
+            _finish(player, report, outcome.failed("open_app", why, app=spoken), why)
+            return
+        why = (f"{spoken} was asked to start but no window of it appeared within {int(_LAUNCH_TIMEOUT)} "
+               "seconds - it may be slow to load, or not installed under that name")
+        _finish(player, report, outcome.unverified("open_app", why, app=spoken, window_open=False), why)
     except Exception as exc:
         print(f"[open_app] {type(exc).__name__}: {exc}")
-        _say(player, "Tell the user, in one short sentence in their own "
-                     f"language: opening {spoken} failed - {exc}")
+        why = f"opening {spoken} failed - {exc}"
+        _finish(player, report, outcome.failed("open_app", why, app=spoken), why)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -380,17 +426,14 @@ def open_app(parameters=None, response=None, player=None,
             print(f"[open_app] {spoken!r} means {meant.name!r} on this system")
             spoken = meant.name
     listed = installed_apps.find(spoken)
-    if listed is not None and _SYSTEM == "Windows":
-        # Its window on the taskbar, minimised or behind others, by the name
-        # the system shows for it: a store app's window belongs to the frame
-        # host, not to its own process, so raising the process missed a
-        # minimised Settings (2026-10-13). Checked: done only when in front.
-        if _raise_from_taskbar(listed.name):
-            _log(player, f"{get_assistant_name()}: {listed.name} brought to the front.")
-            return outcome.done(
-                "open_app", app=spoken, matched=listed.name,
-                already_running=True, focused=True, verified=True)
-    existing = appidentity.running(spoken, include_self=True)
+    names = [spoken] + ([listed.name] if listed is not None else [])
+    if appwindow.supported():
+        state, row = appwindow.show(names)
+        if row is not None and state != appwindow.MISSING:
+            _log(player, f"{get_assistant_name()}: {appwindow.label(row)} was already open.")
+            return outcome.done("open_app", app=spoken, matched=appwindow.label(row),
+                                already_running=True, **_where(state))
+    existing = [] if appwindow.supported() else appidentity.running(spoken, include_self=True)
     if existing and listed is not None:
         # The system lists a program by this name, so "already running" means
         # THAT program's process - not any window whose title has the words in
@@ -454,18 +497,17 @@ def open_app(parameters=None, response=None, player=None,
               "name from that list; otherwise tell the user",
             app=spoken)
     before = appidentity.snapshot()
+    windows = {r["hwnd"] for r in appwindow.windows()} if appwindow.supported() else set()
+    report = _Report()
     _log(player, f"{get_assistant_name()}: Opening {spoken}…")
 
     threading.Thread(
         target=_launch_and_verify,
-        args=(player, spoken, launcher_name, before),
+        args=(player, spoken, launcher_name, before, names, windows, appwindow.foreground(), report),
         daemon=True, name=f"open-app-{spoken[:20]}",
     ).start()
 
-    # Facts, not a sentence. Handing the model a finished sentence is an
-    # invitation to repeat it verbatim, padded with offers nobody made. The
-    # model writes the sentence itself.
-    return outcome.started("open_app", app=spoken)
+    return report.wait(_ANSWER_WAIT) or outcome.started("open_app", app=spoken)
 
 
 def _startable(name: str) -> bool:
@@ -486,34 +528,6 @@ def _startable(name: str) -> bool:
     return not installed_apps.catalog() or installed_apps.find(name) is not None
 
 
-def _raise_from_taskbar(name: str) -> bool:
-    """Windows: bring forward the taskbar window of the program the system
-    lists as `name` - minimised or behind others. A store app's window
-    belongs to the frame host, not to its own process, so raising the
-    process misses it; the taskbar row carries the program's own name.
-    True only when it is read back as the foreground window."""
-    try:
-        import ctypes
-        from core import taskbar
-        want = appidentity.fold(name)
-        if not want:
-            return False
-        for row in taskbar.taskbar_windows():
-            names = appidentity.fold(f"{row.get('product', '')} {row.get('title', '')}")
-            if want not in names:
-                continue
-            hwnd = row["hwnd"]
-            appidentity.raise_hwnd(hwnd)
-            for _ in range(10):
-                if int(ctypes.windll.user32.GetForegroundWindow() or 0) == int(hwnd):
-                    return True
-                time.sleep(0.05)
-            return False
-    except Exception as exc:
-        print(f"[open_app] taskbar raise failed: {exc}")
-    return False
-
-
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "open_app",
@@ -532,11 +546,13 @@ TOOL = {
         "opens the program itself and then does the rest by looking at the "
         "screen. Put the application's name in 'app_name' exactly as the user "
         "said it. "
-        "This tool answers immediately and confirms the launch in the "
-        "background: on status=started say only that it is opening, never that "
-        "it is open. If it does not appear, you will be told separately - "
-        "relay that plainly rather than claiming success. Never say you opened "
-        "something without calling this tool. "
+        "The answer says what was read back from the screen: window_open and "
+        "in_front. Tell the user exactly that in one short sentence: in_front=true "
+        "- it is open and in front of them; in_front=false - it is open but NOT in "
+        "front, and in_front_now is the program that is. On status=started say only "
+        "that it is opening, never that it is open; the result follows separately "
+        "and you then tell it. Never say you opened something without calling this "
+        "tool. "
         "To CLOSE an application use computer_control with action='close_app', "
         "not this tool. "
         "DO NOT use this tool to reach a WEB PAGE. 'open Chrome and go to "

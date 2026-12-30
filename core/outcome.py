@@ -153,8 +153,8 @@ def started(action: str, /, **facts: Any) -> str:
         never mentioning a failure is exactly the false success this whole
         module exists to prevent, moved one step later.
 
-        Silence on success is fine and is the intent: the window is on screen,
-        the user can see it, and a second announcement is noise.
+        Success is reported too when the user cannot tell by themselves how it
+        ended; one that is plain to see or hear needs no second announcement.
     """
     return _line(STARTED, action, facts) + (
         " -- UNDER WAY, not finished. Say in one short sentence, in the user's "

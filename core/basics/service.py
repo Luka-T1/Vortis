@@ -57,11 +57,21 @@ def expects_answer(text: str) -> bool:
 def opened(name: str, result: str) -> str:
     low = str(result).lower()
     if "status=done" in low:
+        if "in_front=true" in low:
+            return f"Otvoreno je: {name}, u prvom planu, ser."
+        if "minimized=true" in low:
+            return f"Otvoreno je: {name}, ali je prozor spušten na traku, ser."
+        if "in_front=false" in low:
+            other = re.search(r'in_front_now=(?:"([^"]+)"|(\S+))', str(result))
+            ahead = f" U prvom planu je {other.group(1) or other.group(2)}." if other else ""
+            return f"Otvoreno je: {name}, ali nije u prvom planu, ser.{ahead}"
         return f"Otvoreno je: {name}, ser."
     if "status=failed" in low or "failed" in low[:40]:
         return f"Nisam uspeo da otvorim {name}, ser."
     if "status=ask" in low:
         return f"Nisam siguran koji program je {name}, ser. Recite mi tačan naziv."
+    if "window_open=false" in low:
+        return f"Pokrenuo sam {name}, ser, ali se prozor nije pojavio."
     return f"Pokrenuo sam {name}, ser, ali još nisam potvrdio da se prozor pojavio."
 
 
