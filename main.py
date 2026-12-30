@@ -746,6 +746,7 @@ class JarvisLive:
         self._resume_handle: str | None = None
         from core import session_rules as _sr
         _sr.on_change(self._session_rules_changed)
+        _sr.warm()
         from core import modes as _modes
         _modes.on_change(self._session_rules_changed)
         self._turn_done_event: asyncio.Event | None = None
@@ -2064,6 +2065,10 @@ class JarvisLive:
     def _send_command(self, text: str) -> bool:
         if not self._loop or not self.session:
             return False
+        from core import session_rules as _sr
+        from core.basics import service
+        if service.EXACT not in text:
+            text = _sr.named(text)
         try:
             asyncio.run_coroutine_threadsafe(self._send_text(text), self._loop).result(timeout=5.0)
             return True
@@ -3290,6 +3295,7 @@ class JarvisLive:
                                 _recall_add("user", full_in)
                                 from core import session_rules as _sr
                                 _sr.touch()
+                                _sr.used(full_in)
                                 if self._dashboard:
                                     asyncio.create_task(self._dashboard.broadcast({
                                         "type": "log", "speaker": "user",

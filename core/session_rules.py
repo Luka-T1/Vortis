@@ -124,7 +124,81 @@ def normalize(lang: str | None) -> str:
 
 
 def language() -> str:
-    return state()["language"] or default_language()
+    return state()["language"] or followed_language() or default_language()
+
+
+# ── "answer in the language I use" ───────────────────────────────────────────
+# Off until the user asks for it: a language they chose is never overruled by a guess.
+AUTO = ("auto", "automatic", "any", "follow", "same", "mine")
+# Close enough to be heard as each other, and all of them Serbian to this assistant.
+_SERBIAN_CODES = {"hr", "bs", "sh", "cnr"}
+
+
+def is_auto(lang: str | None) -> bool:
+    return str(lang or "").strip().lower() in AUTO
+
+
+def following() -> bool:
+    try:
+        from memory.config_manager import load_api_keys
+
+        return load_api_keys().get("follow_language") is True
+    except Exception:
+        return False
+
+
+def warm() -> None:
+    """Load the language identifier in the background, only when it will be used."""
+    if following():
+        from core import language as spoken
+
+        threading.Thread(target=spoken.warm, name="language-warm", daemon=True).start()
+
+
+def set_following(on: bool) -> None:
+    from memory.config_manager import update_config
+
+    if on != following():
+        update_config(follow_language=bool(on))
+    if on:
+        set_language("default")
+        warm()
+
+
+def followed_language() -> str:
+    """The English name of the language the user has been using, "" when not following."""
+    if not following():
+        return ""
+    from core import language as spoken
+
+    return normalize(spoken.current())
+
+
+def used(text: str) -> str:
+    """The user typed or said `text`. Returns its language's English name when following and sure,
+    and tells the listeners when the conversation has moved to another language."""
+    if not following() or state()["language"]:
+        return ""
+    from core import language as spoken
+
+    if not spoken.ready():
+        warm()
+        return ""
+    code = spoken.written(text)
+    if not code:
+        return ""
+    code = "sr" if code in _SERBIAN_CODES else code
+    before = language()
+    spoken.note(code, text)
+    if language() != before:
+        _changed()
+    return normalize(code)
+
+
+def named(text: str) -> str:
+    """`text` with the language to answer in named beside it, so the first answer is right too."""
+    lang = used(text)
+    return f"{text}\n\n(Answer in {lang}.)" if lang else text
 
 
 def is_serbian(lang: str | None = None) -> bool:

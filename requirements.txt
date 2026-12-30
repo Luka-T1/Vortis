@@ -55,12 +55,14 @@ psutil>=5.9,<8
 send2trash                   # file_controller — recoverable deletes
 python-pptx                  # file_processor — presentation reading
 scipy>=1.11,<2               # core/formula — suspension and lap simulation
+py3langid>=0.3,<1           # core/language — which language a typed message is in
 pyyaml>=6,<7                  # duet_bridge — front matter of the shared duet files
 
 # ── Remote dashboard (control from your phone) ────────────────────────────────
 fastapi>=0.110,<1
 uvicorn[standard]>=0.27,<1
 cryptography>=42,<50
+secretstorage>=3.3,<4; sys_platform == "linux"   # core/oskey — the desktop keyring keeps the settings key
 python-multipart>=0.0.9,<1
 qrcode[pil]>=7,<9
 

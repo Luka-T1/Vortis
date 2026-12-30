@@ -9,7 +9,9 @@ PLUGIN = {
         "language for 'let's work in Serbian this session' or 'switch back to English' (language: "
         "Serbian, English, ...). Add permanent true when the user wants the language kept "
         "from now on ('speak Serbian from now on', 'switch language to German', 'always speak "
-        "Serbian'); then the choice survives restarts. Action remove when a rule is dropped ('you can talk again' "
+        "Serbian'); then the choice survives restarts. Language 'auto' for 'answer in the language I "
+        "write or speak' ('odgovaraj na jeziku na kom ti pišem'); it stays on until a language is "
+        "chosen. Action remove when a rule is dropped ('you can talk again' "
         "also sets quiet false through action quiet_off), clear to drop all rules, list to read "
         "them. Rules last for this session only."
     ),
@@ -20,7 +22,7 @@ PLUGIN = {
                                                   "quiet_on", "quiet_off"]},
             "rule": {"type": "STRING", "description": "For add: the rule. For remove: its number or a word from it"},
             "quiet": {"type": "BOOLEAN", "description": "For add: true when the rule means stay silent until asked"},
-            "language": {"type": "STRING", "description": "For language: the language to speak (name or code, e.g. Serbian, sr, German)"},
+            "language": {"type": "STRING", "description": "For language: the language to speak (name or code, e.g. Serbian, sr, German), or auto"},
             "permanent": {"type": "BOOLEAN", "description": "For language: true to keep it as the standing language across restarts"},
         },
         "required": ["action"],
@@ -57,7 +59,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             lang = str(p.get("language") or "").strip()
             if not lang:
                 return "Which language?"
+            if sr.is_auto(lang):
+                sr.set_following(True)
+                return "From now on answer in the language the user writes or speaks. Confirm in a few words."
             if p.get("permanent") is True:
+                sr.set_following(False)
                 stored = sr.set_default_language(lang)
                 sr.set_language("default")
                 return f"From now on speak {stored}, kept across restarts. Confirm in a few words."
@@ -65,13 +71,15 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return f"From now on speak {sr.language()} for this session."
         if action == "list":
             st = sr.state()
-            if not st["rules"] and not st["language"] and not st["quiet"]:
+            if not st["rules"] and not st["language"] and not st["quiet"] and not sr.following():
                 return "No session rules are set."
             lines = [f"{i}. {r}" for i, r in enumerate(st["rules"], 1)]
             if st["quiet"]:
                 lines.append("Quiet mode is on.")
             if st["language"]:
                 lines.append(f"Language: {st['language']}.")
+            elif sr.following():
+                lines.append("Language: the one the user writes or speaks.")
             return "\n".join(lines)
         return "action must be add, remove, clear, list, language, quiet_on or quiet_off."
     except Exception as e:
