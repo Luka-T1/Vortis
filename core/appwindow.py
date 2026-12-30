@@ -12,6 +12,9 @@ SHARED = (FRAME_HOST, SHELL)
 OWN = "Vortis"
 SETTLE_S = 0.3
 READ_BACK_S = 0.6
+SPLASH_S = 1.5
+BROWSERS = ("chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "firefox.exe", "vivaldi.exe")
+WEB_APP_HOSTS = {"chrome.exe": ("googlechrome", "chromium"), "msedge.exe": ("microsoftedge",), "brave.exe": ("brave",)}
 
 
 def supported() -> bool:
@@ -21,9 +24,9 @@ def supported() -> bool:
 def windows() -> list[dict]:
     from core import taskbar
 
-    rows = taskbar.taskbar_windows()
-    seen = {r["hwnd"] for r in rows}
-    return rows + [r for r in (_folders() if supported() else []) if r["hwnd"] not in seen]
+    folders = _folders() if supported() else []
+    seen = {r["hwnd"] for r in folders}
+    return [r for r in taskbar.taskbar_windows() if r["hwnd"] not in seen] + folders
 
 
 def _folders() -> list[dict]:
@@ -40,9 +43,19 @@ def _folders() -> list[dict]:
         if not hwnd:
             break
         if user32.IsWindowVisible(wintypes.HWND(hwnd)):
-            out.append({"hwnd": int(hwnd), "pid": _pid_of(int(hwnd)), "process": SHELL, "title": "File Explorer",
+            out.append({"hwnd": int(hwnd), "pid": _pid_of(int(hwnd)), "process": SHELL, "title": _title(int(hwnd)),
                         "product": "File Explorer", "minimized": _minimized(int(hwnd))})
     return out
+
+
+def _title(hwnd: int) -> str:
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32")
+    text = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(wintypes.HWND(hwnd), text, 512)
+    return text.value
 
 
 def label(row: dict) -> str:
@@ -73,23 +86,43 @@ def _another_program(names, row: dict) -> bool:
     return appidentity.fold(label(row)) in listed - asked and bool(asked & listed)
 
 
+def _signs(text: str) -> str:
+    return re.sub(r"[^+#]", "", text)
+
+
+def _web_app(row: dict) -> bool:
+    """Whether a browser shows this window as a program of its own: its title does not name the browser."""
+    from core import appidentity
+
+    host = WEB_APP_HOSTS.get(str(row.get("process") or "").lower())
+    title = appidentity.fold(str(row.get("title") or ""))
+    return bool(host and title) and not any(name in title for name in host)
+
+
 def _names_it(names, row: dict, new: bool) -> bool:
     from core import appidentity
 
     process = str(row.get("process") or "")
-    stem = appidentity.fold(process[:-4] if process.lower().endswith(".exe") else process)
+    bare = process[:-4] if process.lower().endswith(".exe") else process
+    stem = appidentity.fold(bare)
     title = str(row.get("title") or "")
     said = [f for f in (appidentity.fold(n or "") for n in names) if f]
-    if any(v == stem for n in names for v in appidentity.spelling_variants(n or "")):
-        return True
+    if _web_app(row):
+        return any(name == appidentity.fold(title) or (new and _says(name, title)) for name in said)
     if _another_program(names, row):
         return False
+    same = [n for n in names if stem in appidentity.spelling_variants(n or "")]
+    if same:
+        return any(_signs(n) == _signs(bare) for n in same)
+    if row.get("product") == "File Explorer" and appidentity.fold(title.rsplit(" - ", 1)[0]) in said:
+        return True
+    by_title = new and process.lower() not in (*BROWSERS, SHELL)
     for name in said:
         if name in (appidentity.fold(title), appidentity.fold(label(row))):
             return True
         if process.lower() == FRAME_HOST or len(name) < 3:
             continue
-        if _says(name, str(row.get("product") or "")) or (new and _says(name, title)):
+        if _says(name, str(row.get("product") or "")) or (by_title and _says(name, title)):
             return True
         if not row.get("product") and min(len(name), len(stem)) >= 4 and (stem.startswith(name) or name.startswith(stem)):
             return True
@@ -135,8 +168,13 @@ def _minimized(hwnd: int) -> bool:
     return bool(ctypes.WinDLL("user32").IsIconic(wintypes.HWND(hwnd)))
 
 
-def owner(hwnd: int) -> int:
-    return _pid_of(hwnd) if hwnd else 0
+def _brief(hwnd: int) -> bool:
+    """Whether the window looks like a splash or an updater: it can be neither resized nor minimized."""
+    import ctypes
+    from ctypes import wintypes
+
+    resizable, minimizes = 0x40000, 0x20000
+    return not ctypes.WinDLL("user32").GetWindowLongW(wintypes.HWND(hwnd), -16) & (resizable | minimizes)
 
 
 def _shared(row: dict) -> bool:
@@ -195,14 +233,16 @@ def show(names) -> tuple[str, dict | None]:
 
 
 def wait_for(names, before: set[int], front_before: int, timeout: float, poll: float = 0.2) -> tuple[str, dict | None]:
-    """Wait for a window of the application that was not there before, and read where it ended up.
+    """Wait for a window of the application that was not there before, or an older one the launch
+    brought forward, and read where it ended up.
     It is raised only while the user has not moved on to another program."""
     until = time.monotonic() + timeout
     while True:
-        rows = find(names, before=before)
-        row = next((r for r in rows if r["hwnd"] not in before), None)
+        front = foreground()
+        rows = find(names, before=before - {front} if front != front_before else before)
+        row = next((r for r in rows if r["hwnd"] not in before), rows[0] if rows else None)
         if row is not None:
-            time.sleep(SETTLE_S)
+            time.sleep(SPLASH_S if row["hwnd"] not in before and _brief(row["hwnd"]) else SETTLE_S)
             now = state(row)
             if now != MISSING:
                 return (bring_forward(row) if now != FRONT and _may_raise(front_before) else now), row
@@ -217,5 +257,4 @@ def _may_raise(front_before: int) -> bool:
     front = foreground()
     if not front or front == front_before:
         return True
-    pid = _pid_of(front)
-    return is_own_pid(pid) or pid == owner(front_before)
+    return is_own_pid(_pid_of(front))
