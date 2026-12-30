@@ -62,7 +62,7 @@ def test_scan_reads_only_own_repos_and_dedups():
 
 
 @pytest.mark.parametrize("repo,ok", [("Luka-T1/tool", True), ("Luka-T1/realware", False), ("luka-t1/REALWARE", False),
-                                     ("Luka-T1/Vortis", False), ("Luka-T1/Vortis-mark", False), ("Luka-T1/Vortis-private", True), ("someone/tool", False), ("Luka-T1/../x", False), ("tool", False)])
+                                     ("Luka-T1/Vortis", True), ("someone/tool", False), ("Luka-T1/../x", False), ("tool", False)])
 def test_eligible(repo, ok):
     assert (repo_fix.eligible(repo) == "") is ok
 

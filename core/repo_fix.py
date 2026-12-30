@@ -33,7 +33,6 @@ TIMEOUT = 120
 BRANCH_PREFIX = "vortis/fix-"
 GIT_ALLOWED = ("clone", "fetch", "checkout", "reset", "apply", "add", "commit", "rev-parse", "push", "diff", "status")
 FORBIDDEN_PATH = re.compile(r"(^|/)(\.git|\.github/workflows|\.ssh|\.aws)(/|$)|(^|/)\.env|\.pem$|\.key$|id_rsa|secret", re.I)
-PUBLIC_HOMES = ("vortis", "vortis-mark")  # public repositories: no automatic proposals
 SLUG = re.compile(r"^[A-Za-z0-9_.\-]+$")
 _lock = threading.RLock()
 _actions: dict[str, dict] = {}
@@ -62,8 +61,6 @@ def eligible(repo: str) -> str:
         return "samo repoi naloga " + OWNER
     if github_inbox.blocked(repo):
         return "ovaj repo je zabranjen"
-    if name.lower() in PUBLIC_HOMES:
-        return "javni repo, bez automatskih predloga"
     return ""
 
 
