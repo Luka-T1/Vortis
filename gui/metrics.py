@@ -82,6 +82,9 @@ def _nvml_gpu_windows() -> float:
         return -1.0
 
 
+SLOW_PROBES_AFTER_S = 15.0
+
+
 class _SysMetrics:
     def __init__(self):
         self.cpu  = 0.0
@@ -93,6 +96,7 @@ class _SysMetrics:
         self._last_net = psutil.net_io_counters()
         self._last_net_t = time.time()
         self._running = True
+        self._slow_from = time.monotonic() + SLOW_PROBES_AFTER_S
         # Probe caches — GPU (NVML) and temperature (WMI) are the expensive
         # queries; initialise their handles once and reuse them instead of
         # rebuilding a connection on every poll.
@@ -136,7 +140,8 @@ class _SysMetrics:
         # GPU and temperature change slowly and are the most expensive probes
         # (NVML / WMI) — refresh them every 3rd cycle (~6 s) instead of every
         # cycle, reusing the previous reading in between.
-        self._slow_tick = (self._slow_tick + 1) % 3
+        if time.monotonic() >= self._slow_from:
+            self._slow_tick = (self._slow_tick + 1) % 3
         if self._slow_tick == 1:
             gpu = self._get_gpu()
             tmp = self._get_temp()

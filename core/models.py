@@ -206,7 +206,7 @@ def reset_cooling(rung: str = "") -> None:
 LOCAL_FIRST = ("qwen3.5:4b", "qwen3.5:9b", "qwen3:4b", "qwen3.5:2b", "qwen3:8b")
 
 
-def ollama_config(cfg: dict) -> dict:
+def ollama_config(cfg: dict, probe: bool = True) -> dict:
     out = dict(cfg.get("ollama") or {})
     if not out.get("base_url") or not out.get("model"):
         try:
@@ -219,7 +219,7 @@ def ollama_config(cfg: dict) -> dict:
         out.setdefault("base_url", "")
         out["base_url"] = out["base_url"] or (url if url.rstrip("/").endswith("/v1") else url.rstrip("/") + "/v1")
         out["model"] = out.get("model") or model
-    installed = ollama_installed(out["base_url"])
+    installed = ollama_installed(out["base_url"]) if probe else last_installed(out["base_url"])
     if installed and out.get("model") and not _has_model(installed, out["model"]):
         out["model"] = next((m for m in LOCAL_FIRST if m in installed), installed[0])
     return out
@@ -233,18 +233,31 @@ def _has_model(installed: list[str], name: str) -> bool:
     return name in installed or (":" not in name and f"{name}:latest" in installed)
 
 
-def ollama_installed(base: str) -> list[str]:
+def _root(base: str) -> str:
     root = str(base or "").rstrip("/")
-    root = root[:-3] if root.endswith("/v1") else root
+    return root[:-3] if root.endswith("/v1") else root
+
+
+def last_installed(base: str) -> list[str]:
+    hit = _installed.get(_root(base))
+    return hit[1] if hit else []
+
+
+def _http(base: str):
+    import httpx
+
+    return httpx.Client(timeout=1.5, trust_env=False, verify=not base.lower().startswith("http://"))
+
+
+def ollama_installed(base: str) -> list[str]:
+    root = _root(base)
     hit = _installed.get(root)
     now = time.monotonic()
     if hit and now - hit[0] < 300:
         return hit[1]
     names: list[str] = []
     try:
-        import httpx
-
-        with httpx.Client(timeout=1.5, trust_env=False) as cl:
+        with _http(root) as cl:
             r = cl.get(root + "/api/tags")
             if r.status_code < 400:
                 names = [str(m.get("name") or "") for m in r.json().get("models") or [] if m.get("name")]
@@ -286,9 +299,7 @@ def _ollama_up(base: str) -> bool:
         return hit[1]
     ok = False
     try:
-        import httpx
-
-        with httpx.Client(timeout=1.5, trust_env=False) as cl:
+        with _http(base) as cl:
             ok = cl.get(base.rstrip("/") + "/models").status_code < 400
     except Exception:
         ok = False
@@ -308,7 +319,7 @@ def configured(rung: str, cfg: dict | None = None, probe: bool = True) -> bool:
     if rung == "deepseek":
         return bool(deepseek_config(cfg)["api_key"])
     if rung == "ollama":
-        oc = ollama_config(cfg)
+        oc = ollama_config(cfg, probe)
         if not oc.get("model"):
             return False
         if not probe:
@@ -327,12 +338,12 @@ def configured(rung: str, cfg: dict | None = None, probe: bool = True) -> bool:
     return False
 
 
-def model_of(rung: str, level: str, cfg: dict) -> str:
+def model_of(rung: str, level: str, cfg: dict, probe: bool = True) -> str:
     if rung == "deepseek":
         dc = cfg.get("deepseek") or {}
         return str((dc.get("strong_model") if level == HARD else "") or dc.get("model") or "")
     if rung == "ollama":
-        return str(ollama_config(cfg).get("model") or "")
+        return str(ollama_config(cfg, probe).get("model") or "")
     if rung == "gemini":
         return "smart"
     if rung in extra_names(cfg):
@@ -551,7 +562,7 @@ def rows(limit: int = 4) -> list[list]:
             out.append([TITLES[n], "RESTING", .2, "COOLING", False])
             continue
         ok = configured(n, cfg, probe=False)
-        sub = model_of(n, NORMAL, cfg).upper() if n != "gemini" else "FIRST CHOICE"
+        sub = model_of(n, NORMAL, cfg, probe=False).upper() if n != "gemini" else "FIRST CHOICE"
         out.append([TITLES[n], sub[:24] if ok else "NOT SET UP", .8 if ok else 0, "READY" if ok else "OFF", False])
     return out
 
