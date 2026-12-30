@@ -145,10 +145,10 @@ def test_speech_stands_still_while_the_voice_is_checked():
 
 
 @pytest.mark.parametrize("auto", [False, True])
-def test_reports_are_read_by_themselves_only_when_switched_on(monkeypatch, auto):
+def test_reports_are_offered_unless_switched_off(monkeypatch, auto):
     main = pytest.importorskip("main")
     monkeypatch.delenv("VORTIS_REPORT_FORCE_PRESENT", raising=False)
-    monkeypatch.setattr(main, "get_report_auto_read", lambda: auto)
+    monkeypatch.setattr(main, "get_report_offer", lambda: auto)
     ticks = []
     a = main.JarvisLive.__new__(main.JarvisLive)
     a._reports = SimpleNamespace(tick=lambda force: ticks.append(force))

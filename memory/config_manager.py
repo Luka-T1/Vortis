@@ -401,8 +401,8 @@ def save_turn_tuning(values: dict) -> None:
     _write_config(data)
 
 
-def get_report_auto_read() -> bool:
-    return bool(load_api_keys().get("report_auto_read", False))
+def get_report_offer() -> bool:
+    return bool(load_api_keys().get("report_offer", True))
 
 
 def get_proactive_audio_enabled() -> bool:

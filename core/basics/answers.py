@@ -379,6 +379,7 @@ READERS = {"health": health, "cpu": cpu, "memory": memory, "disk": disk, "temper
            "routines": _routine("koje rutine imam"), "hackathons": _routine("hakatoni"), "contests": _routine("konkursi"),
            "news": _routine("vesti"), "morning": morning, "exam": exam, "arithmetic": arithmetic, "who": who,
            "thanks": thanks, "report_read": _report("read"), "report_repeat": _report("repeat"),
+           "report_yes": _report("yes"), "report_later": _report("later"),
            "report_stop": _report("stop"), "report_skip": _report("skip")}
 TOOLS = {"open_app": lambda a: {"app_name": a["app_name"]}, "self_test": lambda a: {"text": a["text"]}, "basic_test": lambda a: {}}
 

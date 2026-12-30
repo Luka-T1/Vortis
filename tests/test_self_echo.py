@@ -7,6 +7,7 @@ import pytest
 from core import report_reader as rr
 from core.echo import EchoGuard
 from core.turn_taking import Hold
+from core.voice_check import Room
 from core.self_echo import BURST, PAUSE_S, SelfEcho
 from tests.test_echo_cap import BLOCK, RATE, level, voice
 
@@ -202,6 +203,10 @@ def test_paused_interruption_never_fires(monkeypatch, paused):
     j._barge_run, j._barge_pre, j.ui.muted = 0, [], False
     j._hold = Hold()
     j._out_latency, j._echo.lag = 0.2, 0.0
+    j._room, j._speech = Room(), MagicMock()
+    j._speech.heard.return_value = True
+    for _ in range(30):
+        j._room.hear(np.full(1024, 900, dtype=np.int16))
     j._self_echo, _ = guard()
     if paused:
         j._self_echo.pause()
