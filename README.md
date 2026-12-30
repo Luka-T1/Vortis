@@ -136,6 +136,6 @@ Contributor rules for code changes are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-Vortis is based on Mark LVII by FatihMakes and is licensed under CC BY-NC 4.0 (non-commercial use only). Portions come from MARK 58 by FatihMakes (CC BY-NC 4.0). `core/face_model.obj` and `models/hands/` come from MediaPipe and the OpenCV model zoo (Apache 2.0).
+Vortis is based on Mark LVII by FatihMakes and is licensed under CC BY-NC 4.0 (non-commercial use only). Portions come from [MARK 58](https://github.com/FatihMakes/Mark-LVIII) by FatihMakes (CC BY-NC 4.0). `core/face_model.obj` and `models/hands/` come from MediaPipe and the OpenCV model zoo (Apache 2.0).
 
 See [LICENSE](LICENSE) and [NOTICE](NOTICE).
