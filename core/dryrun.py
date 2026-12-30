@@ -22,7 +22,7 @@ READS = {
     "task_control": ("", "list", "status"),
     "routines": ("list",),
     "manage_monitor": ("list",),
-    "window_control": ("list",),
+    "window_control": ("list", "check"),
     "computer_settings": ("battery", "battery_status"),
     "file_controller": ("list", "find", "largest", "disk_usage", "info"),
     "sensors": ("list",),
