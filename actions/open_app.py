@@ -326,23 +326,52 @@ class _Report:
             return self._line
 
 
-def _where(state: str) -> dict:
+def _where(state: str, row: dict) -> dict:
     """The facts about a window that was found, as it was read back."""
     if state == appwindow.FRONT:
         return {"window_open": True, "in_front": True, "verified": True}
     if state == appwindow.MINIMIZED:
         return {"window_open": True, "in_front": False, "minimized": True, "verified": True}
+    ahead = appwindow.in_front()
     return {"window_open": True, "in_front": False,
-            "in_front_now": appwindow.in_front() or None, "verified": True}
+            "in_front_now": ahead if ahead != appwindow.label(row) else None, "verified": True}
 
 
-def _finish(player, report: _Report, line: str, trouble: str = "") -> None:
+def _show_self(spoken: str) -> str:
+    """Asked to open the assistant itself: bring its own window forward. "" when that is not what was asked."""
+    from core import instance
+
+    own = {appidentity.fold(appwindow.OWN), appidentity.fold(get_assistant_name())}
+    if appidentity.fold(spoken) not in own or not instance.signal_running("show"):
+        return ""
+    until = time.monotonic() + 1.0
+    while time.monotonic() < until and appwindow.in_front([]) != appwindow.OWN:
+        time.sleep(0.05)
+    shown = appwindow.in_front([]) == appwindow.OWN
+    return outcome.done("open_app", app=spoken, already_running=True, in_front=shown,
+                        in_front_now=None if shown else appwindow.in_front() or None)
+
+
+def _finish(player, report: _Report, spoken: str, line: str, trouble: str = "") -> None:
     if trouble:
         _log(player, f"{get_assistant_name()}: {trouble}")
-    if not report.finish(line):
+    if not report.finish(line) and not _said_offline(player, spoken, line):
         _say(player, "The application you were opening for the user: "
                      f"{line} Tell the user this result now, in one short sentence in "
                      "their own language, and nothing that is not in it.")
+
+
+def _said_offline(player, spoken: str, line: str) -> bool:
+    """With no live session the result is spoken on this computer, in the fixed local words."""
+    say = getattr(player, "say_offline", None)
+    if not callable(say):
+        return False
+    from core.basics import service
+    try:
+        return say(service.opened(spoken, line)) is True
+    except Exception as exc:
+        print(f"[open_app] offline announcement failed: {exc}")
+        return False
 
 
 def _launch_and_verify(player, spoken: str, launcher_name: str, before: set[int],
@@ -357,34 +386,34 @@ def _launch_and_verify(player, spoken: str, launcher_name: str, before: set[int]
             state, row = appwindow.wait_for(names, windows, front, _LAUNCH_TIMEOUT)
             if row is not None:
                 _log(player, f"{get_assistant_name()}: {appwindow.label(row)} is open.")
-                _finish(player, report, outcome.done(
-                    "open_app", app=spoken, matched=appwindow.label(row), **_where(state)))
+                _finish(player, report, spoken, outcome.done(
+                    "open_app", app=spoken, matched=appwindow.label(row), **_where(state, row)))
                 return
             running = appidentity.wait_for_launch(spoken, before, timeout=0.1)
             if running is not None:
                 why = f"{spoken} started, but no window of it appeared within {int(_LAUNCH_TIMEOUT)} seconds"
-                _finish(player, report, outcome.unverified("open_app", why, app=spoken, window_open=False), why)
+                _finish(player, report, spoken, outcome.unverified("open_app", why, app=spoken, window_open=False), why)
                 return
         else:
             running = appidentity.wait_for_launch(spoken, before, timeout=_LAUNCH_TIMEOUT)
             if running is not None:
                 _log(player, f"{get_assistant_name()}: {running.label} is open.")
-                _finish(player, report, outcome.done(
+                _finish(player, report, spoken, outcome.done(
                     "open_app", app=spoken, matched=running.label, process_started=True))
                 return
 
         if not requested:
             why = (f"{spoken} could not be started - nothing on this system answers to that name, "
                    "so it may not be installed")
-            _finish(player, report, outcome.failed("open_app", why, app=spoken), why)
+            _finish(player, report, spoken, outcome.failed("open_app", why, app=spoken), why)
             return
         why = (f"{spoken} was asked to start but no window of it appeared within {int(_LAUNCH_TIMEOUT)} "
                "seconds - it may be slow to load, or not installed under that name")
-        _finish(player, report, outcome.unverified("open_app", why, app=spoken, window_open=False), why)
+        _finish(player, report, spoken, outcome.unverified("open_app", why, app=spoken, window_open=False), why)
     except Exception as exc:
         print(f"[open_app] {type(exc).__name__}: {exc}")
         why = f"opening {spoken} failed - {exc}"
-        _finish(player, report, outcome.failed("open_app", why, app=spoken), why)
+        _finish(player, report, spoken, outcome.failed("open_app", why, app=spoken), why)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -404,6 +433,11 @@ def open_app(parameters=None, response=None, player=None,
             "open_app", f"this operating system ({_SYSTEM}) is not supported",
             app=spoken,
         )
+
+    if appwindow.supported() and (own := _show_self(spoken)):
+        return own
+    windows = {r["hwnd"] for r in appwindow.windows()} if appwindow.supported() else set()
+    front = appwindow.foreground()
 
     # Already open? Then there is nothing to launch and nothing to wait for,
     # and saying so is more useful than a second copy. This is also the one
@@ -432,7 +466,7 @@ def open_app(parameters=None, response=None, player=None,
         if row is not None and state != appwindow.MISSING:
             _log(player, f"{get_assistant_name()}: {appwindow.label(row)} was already open.")
             return outcome.done("open_app", app=spoken, matched=appwindow.label(row),
-                                already_running=True, **_where(state))
+                                already_running=True, **_where(state, row))
     existing = [] if appwindow.supported() else appidentity.running(spoken, include_self=True)
     if existing and listed is not None:
         # The system lists a program by this name, so "already running" means
@@ -497,13 +531,12 @@ def open_app(parameters=None, response=None, player=None,
               "name from that list; otherwise tell the user",
             app=spoken)
     before = appidentity.snapshot()
-    windows = {r["hwnd"] for r in appwindow.windows()} if appwindow.supported() else set()
     report = _Report()
     _log(player, f"{get_assistant_name()}: Opening {spoken}…")
 
     threading.Thread(
         target=_launch_and_verify,
-        args=(player, spoken, launcher_name, before, names, windows, appwindow.foreground(), report),
+        args=(player, spoken, launcher_name, before, names, windows, front, report),
         daemon=True, name=f"open-app-{spoken[:20]}",
     ).start()
 
