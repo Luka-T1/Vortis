@@ -101,7 +101,7 @@ Everything stays on your machine unless you choose a hosted provider. There is n
 
 | What | Where |
 |---|---|
-| API keys and provider credentials (encrypted with Windows DPAPI on Windows, plaintext elsewhere) | `config/api_keys.json` |
+| API keys and provider credentials (encrypted with Windows DPAPI on Windows and AES-256-GCM on Linux and macOS; stored as plain text only when the system offers no place for the encryption key) | `config/api_keys.json` |
 | Dashboard TLS certificate and key | `config/certs/` |
 | What the assistant remembers | `memory/long_term.json` |
 | Background tasks and checkpoints | `memory/tasks/` |
