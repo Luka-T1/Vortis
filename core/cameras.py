@@ -8,6 +8,7 @@ user chose.
     save_choice(i, n)  remember a choice (None: automatic)
     backend()          the OpenCV backend that numbering belongs to
     in_use_by()        the program holding a camera now ("" when none is known)
+    open_fast(i, want) the same device through Media Foundation, or None
 
 WHY BY NAME
     OpenCV knows cameras by number only, and the numbers are not stable: a
@@ -25,16 +26,29 @@ WHERE THE NAMES COME FROM
               device's extra nodes (metadata) cannot film and are left out.
     Else      "Camera 1", "Camera 2"... - numbers that open, without names.
 
+FRAMES A SECOND (open_fast)
+    Through DirectShow many webcams ignore the request for MJPG and send raw
+    pictures, which USB carries only ~12 times a second at 720p; Media
+    Foundation gave 30 on the same camera (measured by MARK 58, not here). The
+    device is found by its NAME in Media Foundation's own list. It needs
+    OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS=0 before OpenCV loads: with them
+    on, opening takes about 10 s. `"camera_fast": false` in the settings keeps
+    DirectShow only.
+
 Nothing here keeps a frame: listing opens no camera on Windows or Linux.
 
 Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
 """
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
 from pathlib import Path
+
+os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")
+WARM_UP = 3.0                # s Media Foundation may take to send its first frame
 
 _lock = threading.Lock()
 _cache: tuple[float, list[dict]] = (0.0, [])
@@ -120,6 +134,69 @@ def _directshow_names() -> list[str] | None:
         return None
 
 
+def _media_foundation_names() -> list[str] | None:
+    """Video capture devices in Media Foundation's order (OpenCV's MSMF
+    numbering), or None when it cannot be read. Plain ctypes: MFStartup,
+    MFCreateAttributes + SetGUID(source type = video capture),
+    MFEnumDeviceSources, IMFActivate::GetAllocatedString(friendly name)."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    import uuid
+    from ctypes import POINTER, WINFUNCTYPE, HRESULT, byref, c_uint32, c_void_p, c_wchar_p
+
+    class _GUID(ctypes.Structure):
+        _fields_ = [("Data1", ctypes.c_uint32), ("Data2", ctypes.c_uint16), ("Data3", ctypes.c_uint16),
+                    ("Data4", ctypes.c_ubyte * 8)]
+
+    def guid(text):
+        u, g = uuid.UUID(text), _GUID()
+        g.Data1, g.Data2, g.Data3 = u.fields[0], u.fields[1], u.fields[2]
+        g.Data4[:] = list(u.bytes[8:])
+        return g
+
+    def method(obj, index, *argtypes):
+        table = ctypes.cast(obj, POINTER(POINTER(c_void_p)))[0]
+        return WINFUNCTYPE(HRESULT, c_void_p, *argtypes)(table[index])
+
+    # IMFAttributes: Release 2, GetAllocatedString 13, SetGUID 24
+    SOURCE_TYPE = "c60ac5fe-252a-478f-a0ef-bc8fa5f7cad3"
+    VIDEO_CAPTURE = "8ac3587a-4ae7-42d8-99e0-0a6013eef90f"
+    FRIENDLY_NAME = "60d0e559-52f8-4fa2-bbce-acdb34a8ec01"
+    try:
+        mfplat, mf, ole = ctypes.WinDLL("mfplat"), ctypes.WinDLL("mf"), ctypes.WinDLL("ole32")
+        if mfplat.MFStartup(0x00020070, 0) < 0:
+            return None
+        attrs = c_void_p()
+        if mfplat.MFCreateAttributes(byref(attrs), 1) < 0 or not attrs:
+            return None
+        names: list[str] = []
+        try:
+            method(attrs, 24, POINTER(_GUID), POINTER(_GUID))(attrs, byref(guid(SOURCE_TYPE)),
+                                                             byref(guid(VIDEO_CAPTURE)))
+            devices, count = POINTER(c_void_p)(), c_uint32()
+            if mf.MFEnumDeviceSources(attrs, byref(devices), byref(count)) < 0:
+                return None
+            for i in range(count.value):
+                dev = devices[i]
+                text, n = c_wchar_p(), c_uint32()
+                try:
+                    method(dev, 13, POINTER(_GUID), POINTER(c_wchar_p), POINTER(c_uint32))(
+                        dev, byref(guid(FRIENDLY_NAME)), byref(text), byref(n))
+                    names.append(str(text.value or "").strip())
+                    ole.CoTaskMemFree(text)
+                except OSError:
+                    names.append("")
+                method(dev, 2)(dev)
+            ole.CoTaskMemFree(devices)
+        finally:
+            method(attrs, 2)(attrs)
+        return names
+    except OSError as e:
+        print(f"[Cameras] Media Foundation's list could not be read: {e}")
+        return None
+
+
 # ── Linux: video4linux ───────────────────────────────────────────────────────
 
 def _v4l_cameras(root: Path = Path("/sys/class/video4linux")) -> list[dict] | None:
@@ -164,6 +241,57 @@ def open_index(index: int):
         cap.release()
         return None
     return cap
+
+
+def open_fast(index: int, want: tuple[int, int, int] | None = None):
+    """The camera at `index` of list_cameras() opened the way that gives the
+    most frames a second, or None (then open_index is the way). Windows: the
+    device of the same name (the same n-th of that name) in Media
+    Foundation's list. Elsewhere: None - one way to open it.
+
+    `want`: (width, height, frames a second) - asked AT the opening: once its
+    stream runs, Media Foundation answers a new size by sending frames OpenCV
+    cannot take (measured: 0 good frames of 76)."""
+    if sys.platform != "win32":
+        return None
+    import cv2
+    try:
+        cams = list_cameras()
+        name = next(c["name"] for c in cams if c["index"] == int(index))
+    except (StopIteration, Exception):
+        return None
+    mf = _media_foundation_names()
+    if not mf:
+        return None
+    base, nth = name, 1                       # list_cameras() writes a second "X" as "X (2)"
+    if name.endswith(")") and " (" in name:
+        head, _, tail = name.rpartition(" (")
+        if tail[:-1].isdigit():
+            base, nth = head, int(tail[:-1])
+    hits = [i for i, n in enumerate(mf) if n == base]
+    if len(hits) < nth:
+        return None
+    params = []
+    if want:
+        params = [cv2.CAP_PROP_FRAME_WIDTH, int(want[0]), cv2.CAP_PROP_FRAME_HEIGHT, int(want[1]),
+                  cv2.CAP_PROP_FPS, int(want[2])]
+    cap = cv2.VideoCapture(hits[nth - 1], cv2.CAP_MSMF, params)
+    if not cap.isOpened():
+        cap.release()
+        return None
+    # Media Foundation starts the stream after opening: its first reads fail
+    # for a moment (~0.5 s measured) - a camera warming up, not one that fails.
+    deadline = time.monotonic() + WARM_UP
+    while time.monotonic() < deadline:
+        try:
+            ok, _frame = cap.read()
+        except Exception:
+            ok = False
+        if ok:
+            return cap
+        time.sleep(0.05)
+    cap.release()
+    return None
 
 
 def _numbered(count: int = 6) -> list[dict]:

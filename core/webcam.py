@@ -9,6 +9,8 @@ WARMUP = 5
 LINGER = 4.0
 RETRY = 3.0
 FRESH = 0.5
+STILL_SECONDS = 2.5       # a picture unchanged this long: the camera froze
+STILL_AGAIN = 30.0        # and it is opened again at most this often
 
 
 def _index() -> int:
@@ -56,6 +58,44 @@ def _busy_note() -> str:
     except Exception:
         holder = ""
     return f" ({holder} is using a camera)" if holder else ""
+
+
+def _fast():
+    """The camera opened for the most frames a second, or None for the usual way."""
+    try:
+        from core import cameras
+        from memory.config_manager import load_api_keys
+
+        if load_api_keys().get("camera_fast", True) is False:
+            return None
+        cam = cameras.open_fast(_index(), (*FRAME_SIZE, 30))
+        if cam is None:
+            return None
+        ok, frame = cam.read()
+        if ok and frame is not None and frame.shape[1] <= FRAME_SIZE[0] * 1.5:
+            return cam
+        cam.release()                # it insists on a big picture, which costs more than it gives
+    except Exception as e:
+        print(f"[Camera] fast opening failed: {type(e).__name__}: {e}")
+    return None
+
+
+class _Still:
+    """Has the picture stopped? A real sensor has noise, so two frames always differ."""
+
+    def __init__(self):
+        self.prev, self.since, self.told = None, 0.0, -STILL_AGAIN
+
+    def frozen(self, frame, now: float) -> bool:
+        h, w = frame.shape[:2]
+        cur = frame[h // 3:h - h // 3, w // 3:w - w // 3].tobytes()
+        if cur != self.prev:
+            self.prev, self.since = cur, now
+            return False
+        if now - self.since < STILL_SECONDS or now - self.told < STILL_AGAIN:
+            return False
+        self.told, self.prev = now, None
+        return True
 
 
 class _Hub:
@@ -114,6 +154,9 @@ class _Hub:
     def _open(self):
         import cv2
 
+        cam = _fast()
+        if cam is not None:
+            return cam
         cam = cv2.VideoCapture(_index(), _backend(cv2))
         if not cam.isOpened():
             cam.release()
@@ -141,6 +184,7 @@ class _Hub:
     def _run(self) -> None:
         cam = None
         idle = None
+        still = _Still()
         try:
             while True:
                 with self._cond:
@@ -180,6 +224,11 @@ class _Hub:
                     cam = None
                     self._fail("the webcam gave no picture")
                     time.sleep(1.0)
+                    continue
+                if still.frozen(frame, tick):
+                    print("[Camera] the picture froze, opening the camera again")
+                    cam.release()
+                    cam = None
                     continue
                 self._publish(frame)
                 spare = 1.0 / fps - (time.monotonic() - tick)

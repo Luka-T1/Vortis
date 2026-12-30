@@ -1,3 +1,5 @@
+import os as _os
+_os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")   # core/cameras.open_fast
 import platform as _platform
 import subprocess as _subprocess
 
