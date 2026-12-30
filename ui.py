@@ -287,8 +287,15 @@ class JarvisUI:
     def notify_phone_connected(self) -> None:
         self._win.notify_phone_connected()
 
+    def _emit(self, signal: str, *args) -> None:
+        try:
+            getattr(self._win, signal).emit(*args)
+        except RuntimeError as exc:
+            if "deleted" not in str(exc):
+                raise
+
     def set_state(self, state: str):
-        self._win._state_sig.emit(state)
+        self._emit("_state_sig", state)
 
     def write_log(self, text: str):
         from core.basics import plain
@@ -296,7 +303,7 @@ class JarvisUI:
         shown = plain.log_line(text)
         if shown != text:
             print(f"[UI] {str(text)[:600]}")
-        self._win._log_sig.emit(shown)
+        self._emit("_log_sig", shown)
 
     def wait_for_api_key(self):
         while not self._win._ready:
