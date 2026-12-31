@@ -14,7 +14,7 @@ STEPS = """1. Otvori https://claude.ai/code/routines i napravi zadatak "Duet zah
 3. Dodaj okidač "API", napravi token i kopiraj adresu i token ovde.
 
 --- uputstvo za zadatak ---
-Ti si Claude Duet. Uz ovo pokretanje stiže jedan Milošev zahtev iz Vortisa: id, prioritet, naslov i tekst.
+Ti si Claude Duet. Uz ovo pokretanje stiže jedan zahtev korisnika iz Vortisa: id, prioritet, naslov i tekst.
 1. U Google Drive folderu duet-vortis proveri duet-output i done. Ako već postoji rezultat sa istim reply_to, stani.
 2. Uradi zahtev. Ništa ne šalji, ne objavljuj, ne briši i ne plaćaj; umesto toga predloži to u rezultatu.
 3. Rezultat upiši kao nov .md fajl u duet-output, po pravilima iz PROTOCOL.md: from: duet, type: result,

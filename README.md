@@ -101,7 +101,7 @@ Everything stays on your machine unless you choose a hosted provider. There is n
 
 | What | Where |
 |---|---|
-| API keys and provider credentials (encrypted with Windows DPAPI on Windows, plaintext elsewhere) | `config/api_keys.json` |
+| API keys and provider credentials (encrypted with Windows DPAPI on Windows and AES-256-GCM on Linux and macOS; stored as plain text only when the system offers no place for the encryption key) | `config/api_keys.json` |
 | Dashboard TLS certificate and key | `config/certs/` |
 | What the assistant remembers | `memory/long_term.json` |
 | Background tasks and checkpoints | `memory/tasks/` |
@@ -136,6 +136,6 @@ Contributor rules for code changes are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-Vortis is based on Mark LVII by FatihMakes and is licensed under CC BY-NC 4.0 (non-commercial use only). Portions come from MARK 58 by FatihMakes (CC BY-NC 4.0). `core/face_model.obj` and `models/hands/` come from MediaPipe and the OpenCV model zoo (Apache 2.0).
+Vortis is based on Mark LVII by FatihMakes and is licensed under CC BY-NC 4.0 (non-commercial use only). Portions come from [MARK 58](https://github.com/FatihMakes/Mark-LVIII) by FatihMakes (CC BY-NC 4.0). `core/face_model.obj` and `models/hands/` come from MediaPipe and the OpenCV model zoo (Apache 2.0).
 
 See [LICENSE](LICENSE) and [NOTICE](NOTICE).
