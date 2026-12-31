@@ -35,7 +35,7 @@ import time
 from core import outcome
 
 _OS = platform.system()
-_ACTIONS = ("list", "focus", "minimize", "maximize", "restore", "snap_left", "snap_right",
+_ACTIONS = ("list", "check", "focus", "minimize", "maximize", "restore", "snap_left", "snap_right",
             "move_to_monitor", "volume", "close_others")
 
 
@@ -411,6 +411,26 @@ def _close_others(keep: list[str]) -> str:
                            detail=f"{listed} (kept: {', '.join(keep) or 'nothing'})", run=run)
 
 
+def _check(app: str) -> str:
+    """Is the application open, and is it what the user is looking at. Changes nothing."""
+    from core import appwindow, installed_apps
+    if not appwindow.supported():
+        return outcome.failed("window_control", "checking windows is supported on Windows only")
+    everything = appwindow.windows()
+    front = appwindow.in_front(everything) or "nothing"
+    if not app:
+        return outcome.done("window_control", in_front_now=front)
+    listed = installed_apps.known(app)
+    rows = appwindow.find([app] + ([listed.name] if listed else []), everything)
+    states = [appwindow.state(r) for r in rows]
+    if not rows or all(s == appwindow.MISSING for s in states):
+        return outcome.done("window_control", app=app, window_open=False, in_front_now=front)
+    shown = appwindow.FRONT in states
+    return outcome.done("window_control", app=app, matched=appwindow.label(rows[0]), window_open=True, in_front=shown,
+                        minimized=all(s in (appwindow.MINIMIZED, appwindow.MISSING) for s in states),
+                        in_front_now=front)
+
+
 # ── the tool ──────────────────────────────────────────────────────────────────
 
 def window_control(parameters: dict, player=None, **_ignored) -> str:
@@ -431,10 +451,13 @@ def window_control(parameters: dict, player=None, **_ignored) -> str:
         if action == "list":
             if _OS != "Windows":
                 return outcome.failed("window_control", "listing windows is supported on Windows only")
-            from core import taskbar
-            rows = taskbar.taskbar_windows()
+            from core import appwindow
+            rows = appwindow.windows()
             return outcome.done("window_control", open=", ".join(
-                f"{_label(r)}{' (minimized)' if r.get('minimized') else ''}" for r in rows[:20]) or "nothing")
+                f"{_label(r)}{' (minimized)' if r.get('minimized') else ''}" for r in rows[:20]) or "nothing",
+                in_front=appwindow.in_front(rows) or "nothing")
+        if action == "check":
+            return _check(app)
         if _OS == "Darwin":
             ok, said = _mac_do(action, app)
             return outcome.done("window_control", app=app, now=said) if ok else \
@@ -483,7 +506,9 @@ TOOL = {
         "An application's WINDOWS, by the app's name: minimize, maximize, restore, "
         "snap_left / snap_right (half the screen), focus (bring to the front), "
         "move_to_monitor (monitor: 'next', 'previous' or a number, left to right), "
-        "list (what is open). Also volume: ONE app's own sound (value 0-100, 'mute', "
+        "list (what is open, and which one is in front), check (is the app open, and is "
+        "it in front of the user - for 'did it open', 'is it in front', 'what am I "
+        "looking at'; never answer those from memory). Also volume: ONE app's own sound (value 0-100, 'mute', "
         "'unmute') - 'turn Spotify down', 'mute Discord'; the whole computer's volume is "
         "computer_settings. And close_others: close every open app except those in "
         "'keep' ('close everything except Spotify') - it asks the user on screen first. "

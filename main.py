@@ -802,6 +802,7 @@ class JarvisLive:
         self.ui.get_plugins = self._plugin_registry.list_for_ui
         self.ui.get_plugin_settings = self._plugin_registry.settings_schemas  # ⚙ settings tab
         self.ui.request_say = self.plugin_say   # plugins: mid-task speech channel
+        self.ui.say_offline = self.say_offline
         self.ui.deliver_say = self.deliver_say
         self._tool_job = None
         self._tool_jobs: dict = {}
@@ -1800,6 +1801,13 @@ class JarvisLive:
             asyncio.run_coroutine_threadsafe(_say(), loop)
         except Exception as e:
             print(f"[PluginSay] {e}")
+
+    def say_offline(self, text: str) -> bool:
+        """Speak a fixed sentence with the local voice when no session is connected. -> was it taken over."""
+        if self.session or getattr(self, "_napping", False) or getattr(self, "_test_running", False):
+            return False
+        self._say_exactly(text)
+        return True
 
     async def _send_text(self, text: str) -> None:
         session = self.session
