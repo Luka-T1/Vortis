@@ -43,7 +43,8 @@ import re
 import subprocess
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Optional
 
 from core.appidentity import fold
@@ -51,6 +52,9 @@ from core.appidentity import fold
 _OS = platform.system()
 
 CACHE_S = 600                 # the list is read again after this long, or on a miss
+MISS_REREAD_S = 60
+WARM_DELAY_S = 20.0
+STORE = Path.home() / ".vortis" / "installed_apps.json"
 MIN_SHARED = 5                # letters a shared run needs before it counts
 SHARED_RATIO = 0.75           # ...and the share of the shorter name it must cover
 GOOD_ENOUGH = 60              # a score below this is "no such program"
@@ -67,6 +71,8 @@ class App:
 
 _lock = threading.Lock()
 _cache: tuple[float, list[App]] = (0.0, [])
+_read_lock = threading.Lock()
+_refreshing = threading.Event()
 
 
 # ---------------------------------------------------------------------------
@@ -254,20 +260,76 @@ def _launch_desktop(app: App) -> bool:
 
 def catalog(refresh: bool = False) -> list[App]:
     """Every program this computer lists, cached. Empty when it cannot be read."""
+    if refresh:
+        return _reread()
+    stamp, apps = _known()
+    if not apps:
+        return _reread(only_if_empty=True)
+    if not stamp or time.monotonic() - stamp >= CACHE_S:
+        _refresh_later()
+    return apps
+
+
+def _known() -> tuple[float, list[App]]:
     global _cache
     with _lock:
-        stamp, apps = _cache
-        if apps and not refresh and time.monotonic() - stamp < CACHE_S:
-            return apps
+        if not _cache[1]:
+            _cache = (0.0, _load())
+        return _cache
+
+
+def _reread(only_if_empty: bool = False) -> list[App]:
+    global _cache
+    with _read_lock:
+        if only_if_empty and _cache[1]:
+            return _cache[1]
         reader = {"Windows": _read_windows, "Darwin": _read_macos, "Linux": _read_linux}.get(_OS)
         apps = reader() if reader else []
-        _cache = (time.monotonic(), apps)
+        whole = _OS != "Windows" or any(a.kind == "appid" for a in apps)
+        with _lock:
+            if not whole and _cache[1]:
+                return _cache[1]
+            _cache = (time.monotonic() if whole else 0.0, apps)
+        if whole and apps:
+            _save(apps)
         return apps
 
 
+def _refresh_later(delay: float = 0.0) -> None:
+    if _refreshing.is_set():
+        return
+    _refreshing.set()
+
+    def work() -> None:
+        try:
+            time.sleep(delay)
+            _reread()
+        finally:
+            _refreshing.clear()
+
+    threading.Thread(target=work, name="installed-apps", daemon=True).start()
+
+
+def _load() -> list[App]:
+    try:
+        rows = json.loads(STORE.read_text(encoding="utf-8"))
+        return [App(**row) for row in rows]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def _save(apps: list[App]) -> None:
+    from core.duet_bridge import atomic_write
+
+    try:
+        STORE.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(STORE, json.dumps([asdict(a) for a in apps], ensure_ascii=False))
+    except OSError as exc:
+        print(f"[installed_apps] list not saved: {exc}")
+
+
 def warm() -> None:
-    """Read the list in the background (startup), so the first lookup is instant."""
-    threading.Thread(target=catalog, name="installed-apps", daemon=True).start()
+    _refresh_later(WARM_DELAY_S if _known()[1] else 0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -338,7 +400,7 @@ def find(query: str) -> Optional[App]:
                         key=lambda r: (r[0], r[1]), reverse=True)
         if ranked and ranked[0][0] >= GOOD_ENOUGH:
             return ranked[0][2]
-        if time.monotonic() - _cache[0] < 5:
+        if _cache[0] and time.monotonic() - _cache[0] < MISS_REREAD_S:
             break                          # just read: reading again changes nothing
     return None
 

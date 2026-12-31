@@ -59,8 +59,10 @@ from pathlib import Path
 
 import sounddevice as sd
 import numpy as np
-from google import genai
-from google.genai import types
+from core.lazy import LazyModule, warm as _warm_modules
+
+genai = LazyModule("google.genai")
+types = LazyModule("google.genai.types")
 from ui import JarvisUI
 from memory.memory_manager import (
     load_memory, update_memory, format_memory_for_prompt,
@@ -2353,7 +2355,7 @@ class JarvisLive:
         print(f"[JARVIS] {tool_name} failed: {str(error)[:400]}")
         self.ui.write_log(f"ERR: {tool_name} — {plain.reason(error)}")
 
-    def _build_config(self) -> types.LiveConnectConfig:
+    def _build_config(self) -> "types.LiveConnectConfig":
         from datetime import datetime
 
         # Load customization from config
@@ -2574,7 +2576,7 @@ class JarvisLive:
 
         return out
 
-    async def _answer_tool(self, fc) -> types.FunctionResponse:
+    async def _answer_tool(self, fc) -> "types.FunctionResponse":
         from core.basics import service
 
         if self._basics.stale:
@@ -2589,7 +2591,7 @@ class JarvisLive:
         finally:
             self._basics.tool(-1)
 
-    async def _execute_tool(self, fc) -> types.FunctionResponse:
+    async def _execute_tool(self, fc) -> "types.FunctionResponse":
         if fc.name == "save_memory":
             return await self._run_tool_call(fc)
         reg = lifecycle.registry()
@@ -2640,7 +2642,7 @@ class JarvisLive:
             else:
                 reg.delivered(job)
 
-    async def _run_tool_call(self, fc) -> types.FunctionResponse:
+    async def _run_tool_call(self, fc) -> "types.FunctionResponse":
         name = fc.name
         args = dict(fc.args or {})
 
@@ -4376,6 +4378,7 @@ def _exit_process(code: int = 0) -> None:
 
 def main():
     ui = JarvisUI("face.png")
+    _warm_modules("google.genai")
     holder: dict = {}
 
     def runner():
@@ -4404,6 +4407,11 @@ def main():
             jarvis.finish()
         except Exception as e:
             print(f"[JARVIS] finish: {e!r}")
+    try:
+        from core import selftests
+        selftests.stop()
+    except Exception as e:
+        print(f"[Tests] stop: {e!r}")
     _exit_process(0)
 
 if __name__ == "__main__":

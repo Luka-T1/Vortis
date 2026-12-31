@@ -26,6 +26,17 @@ def _no_live_machine_checks(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _private_speed_records(tmp_path, monkeypatch):
+    from core import gemini, installed_apps, latency, model_health
+
+    monkeypatch.setattr(latency, "DIR", tmp_path / "metrics")
+    monkeypatch.setattr(installed_apps, "STORE", tmp_path / "installed_apps.json")
+    monkeypatch.setattr(model_health, "STORE", tmp_path / "model_health.json")
+    monkeypatch.setattr(model_health, "_state", None)
+    monkeypatch.setattr(gemini, "_recalled", True)
+
+
+@pytest.fixture(autouse=True)
 def _private_home_menu(tmp_path, monkeypatch):
     from core import home_menu
 

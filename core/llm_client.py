@@ -24,7 +24,9 @@ import time
 from pathlib import Path
 from typing import Callable, Generator
 
-import requests
+from core.lazy import LazyModule
+
+requests = LazyModule("requests")
 
 # Matches a sentence boundary: [.!?] followed by whitespace, or a blank line.
 # Avoids splitting on decimals (3.5) because those have no space after the dot.

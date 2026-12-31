@@ -10,6 +10,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
@@ -201,6 +202,12 @@ class _Handler(BaseHTTPRequestHandler):
                 sensors.stop("hud mirror")
 
 
+class _Server(ThreadingHTTPServer):
+    def server_bind(self) -> None:
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class HudMirror:
     def __init__(self, port: int = PORT, state: HudState = STATE):
         self.port = port
@@ -238,7 +245,7 @@ class HudMirror:
             return True
         handler = type("Handler", (_Handler,), {"state": self.state, "key": self.key})
         try:
-            server = ThreadingHTTPServer(("0.0.0.0", self.port), handler)
+            server = _Server(("0.0.0.0", self.port), handler)
         except OSError as e:
             print(f"[HUD] mirror port {self.port}: {e}")
             return False

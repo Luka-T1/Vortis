@@ -43,7 +43,7 @@ def _prewarm() -> None:
         except Exception:
             pass
 
-    for name in ("google.genai", "sounddevice", "numpy", "PyQt6.QtWebEngineWidgets"):
+    for name in ("sounddevice", "numpy", "PyQt6.QtWebEngineWidgets"):
         threading.Thread(target=load, args=(name,), daemon=True).start()
 
 
@@ -64,7 +64,7 @@ def run() -> None:
         from core import duet_bridge
 
         sys.exit(duet_bridge.cli(["duet-ping"]))
-    from core.instance import replace_running, signal_running
+    from core.instance import claim, replace_running, signal_running
 
     command, background = _args()
     if command == "restart":
@@ -77,6 +77,8 @@ def run() -> None:
         return
     if command == "testiraj-osnovno":
         sys.exit(3)
+    if not claim(command):
+        return
     _log_to_file()
     from core import errlog
 

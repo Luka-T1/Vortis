@@ -122,9 +122,25 @@ def relaunch(root: Path, executable: str | None = None) -> subprocess.Popen:
 
 
 class InstanceServer:
-    def __init__(self, handler: Callable[[str], None]):
+    def __init__(self, handler: Callable[[str], None] | None = None):
         self.handler = handler
         self._sock: socket.socket | None = None
+        self._waiting: list[str] = []
+        self._lock = threading.Lock()
+
+    def attach(self, handler: Callable[[str], None]) -> list[str]:
+        with self._lock:
+            self.handler = handler
+            waiting, self._waiting = self._waiting, []
+        return list(dict.fromkeys(waiting))
+
+    def _deliver(self, cmd: str) -> None:
+        with self._lock:
+            handler = self.handler
+            if handler is None:
+                self._waiting.append(cmd)
+                return
+        handler(cmd)
 
     def start(self) -> bool:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -160,7 +176,7 @@ class InstanceServer:
                 except OSError:
                     pass
                 try:
-                    self.handler(cmd)
+                    self._deliver(cmd)
                 except Exception as e:
                     print(f"[Instance] {cmd}: {e}")
 
@@ -168,3 +184,30 @@ class InstanceServer:
         s, self._sock = self._sock, None
         if s is not None:
             s.close()
+
+
+_claimed: InstanceServer | None = None
+
+
+def claim(command: str = "show", answer: float = 5.0) -> bool:
+    global _claimed
+    for _ in range(3):
+        server = InstanceServer()
+        if server.start():
+            _claimed = server
+            return True
+        if signal_running(command, timeout=answer):
+            return False
+        pid = owner_pid()
+        if pid is not None:
+            return not _runs_vortis(pid)
+    return True
+
+
+def adopt(handler: Callable[[str], None]) -> tuple[InstanceServer | None, list[str]]:
+    global _claimed
+    server, _claimed = _claimed, None
+    if server is not None:
+        return server, server.attach(handler)
+    server = InstanceServer(handler)
+    return (server, []) if server.start() else (None, [])

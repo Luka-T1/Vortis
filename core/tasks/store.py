@@ -30,7 +30,7 @@ def new_id() -> str:
 
 def write_json(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     # A virus scanner or an indexer can hold the target for a moment on Windows;
     # one of those should cost a retry, not a lost checkpoint.
@@ -40,6 +40,7 @@ def write_json(path: Path, data) -> None:
             return
         except PermissionError:
             if attempt == 4:
+                tmp.unlink(missing_ok=True)
                 raise
             time.sleep(0.05 * (attempt + 1))
 

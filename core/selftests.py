@@ -73,7 +73,48 @@ def command(area: str, seed: int) -> list[str]:
     return out + ([] if area == "all" else ["-m", area])
 
 
-def run(area: str, seed: int | None = None, runner=subprocess.run) -> Outcome:
+_children: set = set()
+_stopping = threading.Event()
+
+
+def _run_child(cmd, timeout=None, capture_output=True, **more):
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **more) as p:
+        _children.add(p)
+        try:
+            if _stopping.is_set():
+                _end_tree(p.pid)
+            out, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _end_tree(p.pid)
+            p.communicate()
+            raise
+        finally:
+            _children.discard(p)
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def _end_tree(pid: int) -> None:
+    import psutil
+
+    try:
+        root = psutil.Process(pid)
+        tree = [*root.children(recursive=True), root]
+    except psutil.Error:
+        return
+    for p in tree:
+        try:
+            p.kill()
+        except psutil.Error:
+            pass
+
+
+def stop() -> None:
+    _stopping.set()
+    for p in list(_children):
+        _end_tree(p.pid)
+
+
+def run(area: str, seed: int | None = None, runner=_run_child) -> Outcome:
     if area != "all" and area not in AREAS:
         raise ValueError(f"unknown test area {area}")
     seed = int(time.time()) % 1_000_000 if seed is None else seed
@@ -120,7 +161,7 @@ def todays_area(day: date | None = None) -> str:
     return ROTATION[(day or date.today()).weekday()]
 
 
-def daily(day: date | None = None, report=None, runner=subprocess.run) -> Outcome:
+def daily(day: date | None = None, report=None, runner=_run_child) -> Outcome:
     out = run(todays_area(day), runner=runner)
     if not out.ok:
         if report is None:

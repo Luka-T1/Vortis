@@ -73,7 +73,7 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from core import latency
+from core import latency, model_health
 
 if getattr(sys, "frozen", False):
     _BASE = Path(sys.executable).parent
@@ -289,6 +289,7 @@ _cool_lock = threading.Lock()
 
 
 def _cool(model: str, seconds: float = _COOLDOWN_SECONDS) -> None:
+    model_health.rested(model, seconds)
     with _cool_lock:
         _cooldown[model] = time.monotonic() + seconds
         if seconds >= _GONE_SECONDS:
@@ -406,6 +407,7 @@ def note_live_failure(model: str, err: str) -> bool:
 
 
 def _cooling(model: str) -> bool:
+    _recall_rests()
     with _cool_lock:
         until = _cooldown.get(model, 0.0)
         if until and time.monotonic() < until:
@@ -413,6 +415,24 @@ def _cooling(model: str) -> bool:
         _cooldown.pop(model, None)
         _gone.discard(model)
         return False
+
+
+_recalled = False
+
+
+def _recall_rests() -> None:
+    global _recalled
+    if _recalled:
+        return
+    _recalled = True
+    left = model_health.open_for(api_key())
+    with _cool_lock:
+        for model, seconds in left.items():
+            _cooldown.setdefault(model, time.monotonic() + seconds)
+
+
+def rest_unavailable(model: str) -> None:
+    _cool(model, model_health.failed(model, _UNAVAILABLE_SECONDS))
 
 
 def api_key(refresh: bool = False) -> str:
@@ -432,6 +452,7 @@ def api_key(refresh: bool = False) -> str:
             with _cool_lock:
                 _cooldown.clear()
                 _gone.clear()
+            model_health.open_for(new_key)
         _cached_key = new_key
         return _cached_key
 
@@ -839,6 +860,7 @@ def call(contents, tier: str = FAST, config=None,
                 kwargs["config"] = config
             reply = cl.models.generate_content(**kwargs)
             latency.record("model", model, _t_model)
+            model_health.answered(model)
             return reply
         except Exception as e:
             latency.record("model", model, _t_model, ok=False)
@@ -854,9 +876,8 @@ def call(contents, tier: str = FAST, config=None,
                 _cool(model, _GONE_SECONDS)
                 print(f"[Gemini] {model}: unavailable to this key — set aside")
             elif is_unavailable_error(msg):
-                _cool(model, _UNAVAILABLE_SECONDS)
-                print(f"[Gemini] {model}: not answering — resting it for "
-                      f"{_UNAVAILABLE_SECONDS // 60} minutes")
+                rest_unavailable(model)
+                print(f"[Gemini] {model}: not answering, resting it")
             else:
                 print(f"[Gemini] {model}: {type(e).__name__}: {msg[:140]}")
     return None
