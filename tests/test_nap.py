@@ -44,7 +44,7 @@ def test_sleep_closes_everything_and_waking_brings_it_back(monkeypatch):
     assert {"gestures off", "hide", "live off", "report halted"} <= set(calls) and web_hud.BACKDROP.asleep and not sleep_mode.AWAKE.is_set()
     assert "Idem na spavanje" in j.said[0]
     assert j.deliver_say("podsetnik 15 minuta") and len(j.said) == 1
-    assert j._report_say("izvestaj", "p") is False
+    assert j._report_say("izvestaj", "p") is None
     j.power_event(power.WAKE, power.WAKE_WORD)
     until(lambda: len(j.said) == 3)
     assert not web_hud.BACKDROP.asleep and sleep_mode.AWAKE.is_set() and "gestures on" in calls and "show" in calls

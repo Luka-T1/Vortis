@@ -104,7 +104,7 @@ def _assistant():
     main = pytest.importorskip("main")
     app = main.JarvisLive.__new__(main.JarvisLive)
     app.said, app.cards = [], []
-    app.deliver_say = app.said.append
+    app._say_later = app.said.append
     app._duet_card = lambda title, body: app.cards.append(title)
     app.ui = type("UI", (), {"write_log": lambda self, t: None})()
     return app

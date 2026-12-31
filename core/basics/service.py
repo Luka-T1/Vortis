@@ -276,6 +276,9 @@ class Turn:
     spoke: bool = False
 
 
+AT_THE_END = ("report_yes", "report_later")
+
+
 class VoiceTurn:
     def __init__(self, basics: Basics):
         self.basics = basics
@@ -327,10 +330,13 @@ class VoiceTurn:
             self.turn.hit = None
             return False
         if self.turn.hit != hit:
-            self.turn.hit, self.turn.answer = hit, self.basics.compute(hit)
+            self.turn.hit = hit
+            self.turn.answer = None if hit.name in AT_THE_END else self.basics.compute(hit)
         return True
 
     def result(self) -> str:
+        if self.turn.answer is None and self.turn.hit is not None:
+            self.turn.answer = self.basics.compute(self.turn.hit)
         if self.turn.answer is None:
             return ""
         try:

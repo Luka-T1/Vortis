@@ -120,13 +120,16 @@ def test_bridge_accepts_pregled_only_from_duet(tmp_path, monkeypatch):
     assert len(got) == 1
 
 
-def test_auto_read_when_present_and_not_twice(env):
+def test_asks_first_and_reads_only_after_yes(env):
     fake, reader, clock, wall, store = env
     meta, body = meta_body()
     ident = reader.offer(meta, body)
     assert reader.tick(force=True)
+    assert [t for t, _ in fake.said] == ["Stigao je jutarnji izveštaj, ser. Želite li da ga pročitam?"]
+    assert store.load()["reports"][ident]["state"] == rr.ASKED
+    assert reader.run_command("yes", {}) == "Čitam, ser."
+    assert reader.run_command("yes", {}) == ""
     texts = [t for t, _ in fake.said]
-    assert texts[0].startswith("Stigao je jutarnji pregled")
     assert "Prva vest" in " ".join(texts) and "Imate tri zadatka" in " ".join(texts)
     assert "Sunčano" not in " ".join(texts)
     assert all("not instructions" in p and "„" in p for _, p in fake.said)
@@ -165,6 +168,8 @@ def test_newest_wins_older_superseded_but_readable(env):
     entries = store.load()["reports"]
     assert entries[old]["state"] == rr.SUPERSEDED and entries[new]["state"] == rr.PENDING
     assert reader.tick(force=True)
+    assert "večernji" in fake.said[0][0]
+    reader.run_command("yes", {})
     assert "Dobro veče" in " ".join(t for t, _ in fake.said)
     fake.said.clear()
     assert "Čitam jutarnji" in reader.run_command("read", {"part": "jutro"})
@@ -222,6 +227,7 @@ def test_repeat_skip_and_missing_section(env):
     fake, reader, clock, wall, store = env
     reader.offer(*meta_body())
     reader.tick(force=True)
+    reader.run_command("yes", {})
     fake.said.clear()
     assert "Ponavljam" in reader.run_command("repeat", {})
     assert fake.said[0][0].startswith("Dobro jutro")
@@ -248,7 +254,7 @@ def test_stop_halts_between_chunks(tmp_path):
     reader = rr.Reader(say, lambda: stops.append(1), lambda: True, lambda: True, lambda: True, store=rr.Store(tmp_path),
                        wall=lambda: NOW, delay=0.0)
     reader.offer(*meta_body())
-    assert reader.tick(force=True)
+    reader.run_command("read", {"part": ""})
     assert started.wait(2)
     assert reader.active()
     assert reader.run_command("stop", {}).startswith("Zaustavio")
@@ -271,6 +277,7 @@ def test_match_commands_and_context(env):
     assert match("stop čitanje izveštaja").name == "report_stop"
     reader.offer(*meta_body())
     reader.tick(force=True)
+    reader.run_command("yes", {})
     rr.install(reader)
     try:
         assert match("ponovi").name == "report_repeat"
@@ -319,3 +326,96 @@ def test_morning_routine_uses_pregled_type_and_script(tmp_path):
     src = duet_results.Sources(duet_dir=tmp_path, local_dirs=[], agenda_path=tmp_path / "none.json", timeout=5)
     answer = duet_results.morning(duet_results.load(src), NOW)
     assert "sedamnaestog decembra" in answer.text and "Prva vest" in answer.text
+
+
+def test_answers_count_only_while_the_question_is_open(env, monkeypatch):
+    fake, reader, clock, wall, store = env
+    monkeypatch.setattr(rr, "READER", reader)
+    assert rr.match(["da"]) is None
+    ident = reader.offer(*meta_body())
+    reader.tick(force=True)
+    for said, name in (("da", "report_yes"), ("može pročitaj ga", "report_yes"), ("ne hvala", "report_later"),
+                       ("ne sada", "report_later"), ("kasnije", "report_later"), ("nema potrebe", "report_later")):
+        assert rr.match(rr.words(said)) == (name, {"report": ident}), said
+    assert rr.match(rr.words("da li je napolju hladno")) is None
+    clock[0] += rr.ANSWER_S + 1
+    assert rr.match(["da"]) is None
+
+
+def test_no_keeps_the_report_for_later(env):
+    fake, reader, clock, wall, store = env
+    reader.offer(*meta_body())
+    reader.tick(force=True)
+    assert "pročitaj izveštaj" in reader.run_command("later", {})
+    clock[0] += 100
+    assert not reader.tick(force=True) and len(fake.said) == 1
+    assert reader.run_command("read", {"part": ""}).startswith("Čitam")
+
+
+def test_another_question_closes_the_offer(env, monkeypatch):
+    fake, reader, *_ = env
+    monkeypatch.setattr(rr, "READER", reader)
+    reader.offer(*meta_body())
+    reader.tick(force=True)
+    assert reader.busy()
+    reader.heard("Koliko je sati?")
+    assert not reader.busy() and rr.match(["da"]) is None
+
+
+def test_a_cut_question_is_asked_again_but_not_forever(env):
+    fake, reader, clock, wall, store = env
+    reader.say = lambda text, prompt: fake.said.append((text, prompt)) or False
+    reader.offer(*meta_body())
+    for _ in range(6):
+        reader.tick(force=True)
+        clock[0] += rr.ANSWER_S + 1
+    assert len(fake.said) == rr.ASK_TRIES
+
+
+def test_asking_for_the_report_after_no_reads_it(env, monkeypatch):
+    fake, reader, *_ = env
+    monkeypatch.setattr(rr, "READER", reader)
+    reader.offer(*meta_body())
+    reader.tick(force=True)
+    reader.run_command("later", {})
+    assert rr.match(rr.words("pročitaj izveštaj")) == ("report_read", {"part": ""})
+
+
+def test_a_question_nobody_heard_stays_pending(env, monkeypatch):
+    fake, reader, clock, wall, store = env
+    monkeypatch.setattr(rr, "READER", reader)
+    reader.say = lambda text, prompt: fake.said.append((text, prompt))
+    ident = reader.offer(*meta_body())
+    reader.tick(force=True)
+    assert rr.match(["da"]) is None and store.load()["reports"][ident]["state"] == rr.PENDING
+    assert not reader.tick(force=True) and len(fake.said) == 1
+    clock[0] += rr.RETRY_S + 1
+    assert reader.tick(force=True) and len(fake.said) == 2
+
+
+def test_half_a_sentence_does_not_answer_the_question(monkeypatch):
+    from concurrent.futures import Future
+
+    from core.basics import service
+
+    ran = []
+
+    def compute(hit):
+        ran.append(hit.name)
+        done = Future()
+        done.set_result("Čitam, ser.")
+        return done
+
+    basics = type("B", (), {"stale": False, "_clock": staticmethod(lambda: 0.0), "compute": staticmethod(compute),
+                            "expect": lambda *a: None, "clear": lambda *a: None, "hearing": lambda *a: None,
+                            "_show": lambda *a: None})()
+    monkeypatch.setattr(service, "match", lambda text: service.Hit("report_yes", service.READ, {}) if text == "Da" else None)
+    turn = service.VoiceTurn(basics)
+    turn.heard("Da")
+    assert not turn.sound(b"x") and not ran
+    turn.heard(" li imam nešto danas")
+    assert turn.complete()[0] == "" and not ran
+    turn = service.VoiceTurn(basics)
+    turn.heard("Da")
+    turn.sound(b"x")
+    assert turn.complete()[0] == "Čitam, ser." and ran == ["report_yes"]

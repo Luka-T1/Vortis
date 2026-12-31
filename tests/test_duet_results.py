@@ -382,7 +382,7 @@ def test_routine_result_is_shown_but_not_spoken(box):
     cards, said = [], []
     app.ui = type("UI", (), {"write_log": lambda self, t: None})()
     app._duet_card = lambda title, body: cards.append(title)
-    app.deliver_say = said.append
+    app._say_later = said.append
     info = {"type": "result", "title": "Pregled", "body": "x", "speak": "Rec", "routine": "pregled"}
     app._on_duet("high", "Pregled", info)
     assert cards == ["Pregled"] and said == []
