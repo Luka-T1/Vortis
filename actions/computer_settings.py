@@ -633,6 +633,10 @@ def press_key(key: str): pyautogui.press(key)
 def type_text(text: str, press_enter_after: bool = False):
     if not text:
         return
+    from core import screenact, screenview
+
+    if screenview.focused_is_secret():
+        raise RuntimeError(screenact.SECRET_FIELD)
     if _PYPERCLIP:
         pyperclip.copy(str(text))
         time.sleep(0.15)
@@ -657,7 +661,9 @@ def take_screenshot():
 
 def lock_screen():
     if _OS == "Windows":
-        pyautogui.hotkey("win", "l")
+        from core.away import lock_workstation
+        if not lock_workstation():
+            raise OSError("Windows refused to lock the screen")
     elif _OS == "Darwin":
         subprocess.run(["pmset", "displaysleepnow"], capture_output=True)
     else:

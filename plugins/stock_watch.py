@@ -6,7 +6,8 @@ PLUGIN = {
         "action=start with tickers (up to 4, the first one is the big chart); action=status reads "
         "out what the board shows now; action=show brings it back after something else covered it; "
         "action=add, remove or focus change the tickers; action=level sets a price line that is "
-        "announced when crossed (name such as stop, target or alert, and price); action=stop ends it. "
+        "announced when crossed (name such as stop, target or alert, and price; tickers when it is not for the "
+        "main chart); action=stop ends it. "
         "For questions, plans and placing orders use the market tool instead; orders always go "
         "through the paper account and the on-screen confirmation."),
     "parameters": {
@@ -91,7 +92,5 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         except (TypeError, ValueError):
             return "I need the price for the level."
         name = str(parameters.get("name") or "alert").strip().lower() or "alert"
-        cur.levels[name] = price
-        cur.fired.discard(name)
-        return f"The {name} line is at {price:g}; I will say when the price reaches it."
+        return cur.set_level(name, price, tickers[0] if tickers else "")
     return "action must be start, status, show, add, remove, focus, level or stop."

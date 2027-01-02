@@ -191,7 +191,7 @@ class WhisperSTT:
         the assistant with no language at all.
         """
         code = code.strip().lower()
-        if not code:
+        if not code or not text:
             return
         if not self.detected_language:
             self.detected_language = code

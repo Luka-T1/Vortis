@@ -187,3 +187,46 @@ def test_run_check_cannot_reach_a_path_written_by_the_same_action(tmp_path):
             {"op": "run_check", "check": "pytest", "path": written.parent}]
     with pytest.raises(ValueError, match="same action"):
         duet._guard_checks(plan, [tmp_path / "other"])
+
+
+def test_poll_during_a_confirmed_run_does_not_report_it_twice(bridge, monkeypatch):
+    path = drop(bridge, "a1.md", action_text())
+    duet.poll_once()
+    real, started, go = duet._apply, threading.Event(), threading.Event()
+
+    def slow(*args):
+        started.set()
+        go.wait(10)
+        return real(*args)
+
+    monkeypatch.setattr(duet, "_apply", slow)
+    confirm.resolve(True)
+    assert started.wait(10)
+    poll = threading.Thread(target=duet.poll_once)
+    poll.start()
+    poll.join(0.3)
+    go.set()
+    poll.join(10)
+    settle()
+    assert len(results(bridge)) == 1 and not path.exists()
+    meta, _ = duet.parse_document(results(bridge)[0].read_text(encoding="utf-8"))
+    assert meta["status"] == "done"
+
+
+def test_poll_while_a_refusal_is_written_does_not_report_it_twice(bridge, monkeypatch):
+    drop(bridge, "a1.md", action_text())
+    duet.poll_once()
+    real, polled = duet._finish_gate, []
+
+    def finish(*args):
+        if not polled:
+            polled.append(True)
+            duet.poll_once()
+        real(*args)
+
+    monkeypatch.setattr(duet, "_finish_gate", finish)
+    confirm.resolve(False)
+    settle()
+    assert polled and len(results(bridge)) == 1
+    meta, _ = duet.parse_document(results(bridge)[0].read_text(encoding="utf-8"))
+    assert meta["status"] == "declined"

@@ -114,7 +114,10 @@ def parse(text: str) -> dict:
         by = bool(re.search(r"\bza\s+(minus\s+)?[+-]?[\d a-z]", s)) and not re.search(r"\bna\s+(minus\s+)?([+-]?\d|" + "|".join(UNITS) + ")", s)
         if by:
             value = -abs(value) if change.group(1) in ("smanji", "spusti") else abs(value)
-        return {"op": "change", "key": name, "value": value, "relative": by, "axle": axle}
+        order = {"op": "change", "key": name, "value": value, "relative": by, "axle": axle}
+        if by and name != "ackermann" and re.search(r"%|\bposto\b|\bprocen", s):
+            order["percent"] = True
+        return order
     if re.search(r"vrati|ponisti", s):
         return {"op": "undo"}
     if re.search(r"primeni|prihvati", s):

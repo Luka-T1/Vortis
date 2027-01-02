@@ -2935,6 +2935,20 @@ def pid_at(x: int, y: int) -> int:
 
 
 
+def focused_is_secret() -> bool:
+    try:
+        if _OS == "windows" and _HAS_PYWINAUTO:
+            from pywinauto.uia_defines import IUIA
+            return bool(IUIA().iuia.GetFocusedElement().CurrentIsPassword)
+        if _OS == "mac" and _HAS_PYOBJC:
+            import ApplicationServices as AS
+            err, node = AS.AXUIElementCopyAttributeValue(AS.AXUIElementCreateSystemWide(), "AXFocusedUIElement", None)
+            return not err and node is not None and _ax_attr(AS, node, "AXSubrole") == "AXSecureTextField"
+    except Exception:
+        return False
+    return False
+
+
 def focused_field_value() -> Optional[str]:
     """The text the focused field holds now, as the platform reports it, or
     None (a password field, a canvas, another system). Never logged, never

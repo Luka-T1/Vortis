@@ -115,19 +115,6 @@ def _classify_error(output: str) -> str:
     return "none"
 
 
-def _has_error(output: str, run_command: str) -> bool:
-    
-    low = output.lower()
-
-    if "timed out" in low:
-        return False
-
-    if not output.strip():
-        return False
-
-    error_type = _classify_error(output)
-    return error_type != "none"
-
 class RateLimitError(Exception):
     pass
 
@@ -338,20 +325,34 @@ def _open_vscode(project_dir: Path) -> bool:
     print(f"[DevAgent] 💻 VSCode opened: {project_dir}")
     return True
 
+def _fresh_dir(name: str) -> Path:
+    folder, n = PROJECTS_DIR / name, 2
+    while folder.exists() and any(folder.iterdir()):
+        folder, n = PROJECTS_DIR / f"{name}_{n}", n + 1
+    return folder
+
+
 def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
+    return _try_project(run_command, project_dir, timeout)[1]
+
+
+def _try_project(run_command: str, project_dir: Path, timeout: int = 30) -> tuple[bool | None, str]:
+    """Return (did it exit cleanly, output); None when that is not known."""
     from core import send_guard
 
     if send_guard.CODE_SENDS.search(run_command):
-        return "Refused: the command could send a message or a mail, it was not run."
+        return None, "Refused: the command could send a message or a mail, it was not run."
     skip = {"node_modules", ".venv", "venv", "__pycache__", ".git"}
     refused = send_guard.code_reason(p for p in project_dir.rglob("*") if p.is_file() and not skip & set(p.parts))
     if refused:
-        return refused
+        return None, refused
     print(f"[DevAgent] 🚀 Running: {run_command}")
     try:
         parts = run_command.split()
         if parts[0].lower() == "python":
             parts[0] = sys.executable
+        else:
+            parts[0] = shutil.which(parts[0]) or parts[0]
 
         result = subprocess.run(
             parts,
@@ -370,14 +371,16 @@ def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
         if stderr:
             combined_parts.append(f"STDERR:\n{stderr}")
 
-        return "\n\n".join(combined_parts) if combined_parts else "Ran with no output."
+        if result.returncode:
+            combined_parts.append(f"Exit code: {result.returncode}")
+        return result.returncode == 0, "\n\n".join(combined_parts) or "Ran with no output."
 
     except subprocess.TimeoutExpired:
-        return f"Timed out after {timeout}s — long-running app (server/GUI) is likely working."
+        return None, f"Timed out after {timeout}s — long-running app (server/GUI) is likely working."
     except FileNotFoundError as e:
-        return f"Command not found: {e}"
+        return None, f"Command not found: {e}"
     except Exception as e:
-        return f"Run error: {e}"
+        return None, f"Run error: {e}"
 
 def _try_auto_install(error_output: str, project_dir: Path) -> bool:
     """If there is a ModuleNotFoundError, tries to auto-install the missing package."""
@@ -520,10 +523,15 @@ def _build_project(
 
     proj_name    = project_name or plan.get("project_name", "jarvis_project")
     proj_name    = re.sub(r"[^\w\-]", "_", proj_name)
-    project_dir  = PROJECTS_DIR / proj_name
+    project_dir  = _fresh_dir(proj_name)
+    proj_name    = project_dir.name
     project_dir.mkdir(parents=True, exist_ok=True)
 
-    files        = plan.get("files", [])
+    files = []
+    for f in plan.get("files", []):
+        rel = _safe_rel(project_dir.resolve(), f.get("path", ""))
+        if rel:
+            files.append({**f, "path": rel})
     entry_point  = plan.get("entry_point", "main.py")
     run_command  = plan.get("run_command", f"python {entry_point}")
     dependencies = plan.get("dependencies", [])
@@ -599,10 +607,16 @@ def _build_project(
     _update("testing")
     for attempt in range(1, MAX_FIX_ATTEMPTS + 1):
         log(f"Running project (attempt {attempt}/{MAX_FIX_ATTEMPTS})...")
-        last_output = _run_project(run_command, project_dir, timeout)
+        ran, last_output = _try_project(run_command, project_dir, timeout)
         log(f"Output preview: {last_output[:150]}")
 
-        if not _has_error(last_output, run_command):
+        if ran is None:
+            msg = (f"Project '{proj_name}' is saved at {project_dir}, but it is not confirmed "
+                   f"to work: {last_output[:200]}")
+            if speak: speak(msg)
+            return msg
+
+        if ran:
             msg = (
                 f"Project '{proj_name}' is working, sir. "
                 f"Built in {attempt} attempt{'s' if attempt > 1 else ''}. "

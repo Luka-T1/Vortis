@@ -400,13 +400,13 @@ class Watch:
         self.publish = publish
         self.visible = visible or (lambda: True)
         self.source = source or Source(alpaca_keys=_keys_or_none())
-        self.levels = dict(levels or {})
+        self.levels: dict = dict(levels or {})
         self.alert = alert
         self.data: dict[str, Series] = {}
         self.stats: dict[str, dict] = {}
         self.positions: dict[str, dict] = {}
         self.errors: dict[str, str] = {}
-        self.fired: set[str] = set()
+        self.fired: set[tuple[str, str]] = set()
         self.stop_flag = threading.Event()
         self.thread: threading.Thread | None = None
         self.lock = threading.Lock()
@@ -444,6 +444,7 @@ class Watch:
                 return f"{sym} is not on the board."
             if len(self.symbols) == 1:
                 return "That is the only ticker; stop the watch instead."
+            self._bind_levels()
             self.symbols.remove(sym)
             self.data.pop(sym, None)
         return f"Removed {sym}."
@@ -453,9 +454,23 @@ class Watch:
         with self.lock:
             if sym not in self.symbols:
                 return f"{sym} is not on the board."
+            self._bind_levels()
             self.symbols.remove(sym)
             self.symbols.insert(0, sym)
         return f"{sym} is the main chart now."
+
+    def set_level(self, name: str, price: float, symbol: str = "") -> str:
+        with self.lock:
+            sym = symbol.strip().upper().lstrip("$") or self.symbols[0]
+            if sym not in self.symbols:
+                return f"{sym} is not on the board."
+            self.levels[(sym, name)] = price
+            self.fired.discard((sym, name))
+        return f"The {name} line for {sym} is at {price:g}; I will say when the price reaches it."
+
+    def _bind_levels(self) -> None:
+        for name in [k for k in self.levels if isinstance(k, str)]:
+            self.levels.setdefault((self.symbols[0], name), self.levels.pop(name))
 
     def _positions(self) -> None:
         if time.monotonic() - self.last_pos < 30.0 or not self.source.alpaca:
@@ -490,20 +505,23 @@ class Watch:
     def _check_levels(self) -> None:
         if not self.alert:
             return
-        main = self.data.get(self.symbols[0])
-        if not main:
-            return
-        for name, val in self.levels.items():
-            if not isinstance(val, (int, float)) or name in self.fired:
+        with self.lock:
+            self._bind_levels()
+            levels = [(key, val) for key, val in self.levels.items() if key[0] in self.symbols]
+        for (sym, name), val in levels:
+            s = self.data.get(sym)
+            if not s or not isinstance(val, (int, float)) or (sym, name) in self.fired:
                 continue
-            crossed = main.price <= val if "stop" in name.lower() or "below" in name.lower() else main.price >= val
+            crossed = s.price <= val if "stop" in name.lower() or "below" in name.lower() else s.price >= val
             if crossed:
-                self.fired.add(name)
-                self.alert(f"{main.symbol} reached the {name} level {val:g}: now {main.price:.2f}.")
+                self.fired.add((sym, name))
+                self.alert(f"{s.symbol} reached the {name} level {val:g}: now {s.price:.2f}.")
 
     def render(self) -> str:
         with self.lock:
+            self._bind_levels()
             symbols = list(self.symbols)
+            levels = {name: val for (sym, name), val in self.levels.items() if sym == symbols[0]}
         main = self.data.get(symbols[0])
         if not main:
             err = self.errors.get(symbols[0], "loading")
@@ -511,7 +529,7 @@ class Watch:
         others = [(self.data[s], self.stats[s]) for s in symbols[1:] if s in self.data]
         note = "; ".join(f"{k}: {v}" for k, v in self.errors.items())
         return board(main, self.stats[symbols[0]], others, self.interval,
-                     self.positions.get(symbols[0]) or self.positions.get(main.symbol), self.levels, note)
+                     self.positions.get(symbols[0]) or self.positions.get(main.symbol), levels, note)
 
     def report(self) -> str:
         parts = [sentence(self.data[s], self.stats[s]) for s in self.symbols if s in self.data]

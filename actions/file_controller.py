@@ -10,7 +10,10 @@ try:
 except ImportError:
     _SEND2TRASH = False
 
+from core import send_guard
 from core.undo import push_undo
+
+_SWITCHES = "status=failed: this file holds the switches and keys, only the user changes it"
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 
@@ -50,7 +53,7 @@ def _undo_create(target: Path):
     return _fn
 
 
-def _undo_write(target: Path, previous: str | None):
+def _undo_write(target: Path, previous: bytes | None):
     """Reverse of a write: restore the old contents, or remove a file that did
     not exist before the write created it."""
     def _fn():
@@ -60,7 +63,7 @@ def _undo_write(target: Path, previous: str | None):
                 return f"Removed '{target.name}' — it did not exist before."
             return f"'{target.name}' is already gone."
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(previous, encoding="utf-8")
+        target.write_bytes(previous)
         return f"Restored the previous contents of '{target.name}'."
     return _fn
 
@@ -214,17 +217,13 @@ def create_file(path: str, name: str = "", content: str = "") -> str:
         target = (base / name) if name else base
         if not _is_safe_path(target):
             return f"Access denied: {target}"
+        if send_guard.switch_file(target):
+            return _SWITCHES
+        if target.exists():
+            return f"'{target.name}' already exists, nothing was written. Use write to replace its contents."
         target.parent.mkdir(parents=True, exist_ok=True)
-        existed = target.exists()
-        previous = None
-        if existed:
-            try:
-                previous = target.read_text(encoding="utf-8", errors="ignore")
-            except Exception:
-                previous = None
         target.write_text(content, encoding="utf-8")
-        push_undo(f"created {target.name}",
-                  _undo_write(target, previous) if existed else _undo_create(target))
+        push_undo(f"created {target.name}", _undo_create(target))
         return f"File created: {target.name}"
     except Exception as e:
         return f"Could not create file: {e}"
@@ -295,6 +294,10 @@ def move_file(path: str, name: str = "", destination: str = "") -> str:
 
         if dst.is_dir():
             dst = dst / src.name
+        if send_guard.switch_file(src) or send_guard.switch_file(dst):
+            return _SWITCHES
+        if dst.exists():
+            return f"'{dst.name}' already exists in {dst.parent.name}/, nothing was changed."
 
         dst.parent.mkdir(parents=True, exist_ok=True)
         origin = src.resolve()
@@ -324,6 +327,10 @@ def copy_file(path: str, name: str = "", destination: str = "") -> str:
 
         if dst.is_dir():
             dst = dst / src.name
+        if send_guard.switch_file(src) or send_guard.switch_file(dst):
+            return _SWITCHES
+        if dst.exists():
+            return f"'{dst.name}' already exists in {dst.parent.name}/, nothing was changed."
 
         dst.parent.mkdir(parents=True, exist_ok=True)
 
@@ -362,6 +369,8 @@ def rename_file(path: str, name: str = "", new_name: str = "") -> str:
             return "No new name provided."
 
         new_path = target.parent / new_name
+        if send_guard.switch_file(target) or send_guard.switch_file(new_path):
+            return _SWITCHES
         if new_path.exists():
             return f"A file named '{new_name}' already exists here."
 
@@ -402,21 +411,20 @@ def write_file(path: str, name: str = "", content: str = "",
         target = (base / name) if name else base
         if not _is_safe_path(target):
             return f"Access denied: {target}"
-        from core import send_guard
         if send_guard.switch_file(target):
-            return "status=failed: this file holds the switches and keys, only the user changes it"
+            return _SWITCHES
         target.parent.mkdir(parents=True, exist_ok=True)
 
         # Snapshot before writing. None means "did not exist", which is a
         # different undo (delete it) from "existed and had this in it".
-        previous: str | None = None
+        previous: bytes | None = None
         undoable = True
         if target.exists():
             try:
                 if target.stat().st_size > _UNDO_CONTENT_LIMIT:
                     undoable = False       # too large to hold in memory
                 else:
-                    previous = target.read_text(encoding="utf-8", errors="ignore")
+                    previous = target.read_bytes()
             except Exception:
                 undoable = False           # binary, locked, unreadable
 

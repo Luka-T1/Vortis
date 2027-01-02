@@ -224,6 +224,7 @@ _FIRST_SOUND = CHUNK_SIZE / RECEIVE_SAMPLE_RATE      # ~43 ms
 _SPK_LATENCY = 0.3
 _START_BYTES = 7200
 _START_WAIT = 0.25
+_SPEECH_OVER = 0.7
 _GAP_LOG = 0.03
 _CURSOR_SLACK = 0.15
 
@@ -680,6 +681,7 @@ class JarvisLive:
         self._vision_busy          = False   # True while a vision capture/inject cycle is in flight
         self._interrupted          = False   # True while draining audio after user interrupt
         self._interrupted_until    = float('inf')
+        self._turn_open            = False
         self._barge_run            = 0
         self._barge_pre            = []
         # Which engine is holding the conversation, and what it can do.
@@ -2375,7 +2377,7 @@ class JarvisLive:
 
     def interrupt(self, why: str = "app") -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
-        self._interrupted = True
+        self._interrupted = getattr(self, "_turn_open", False)
         self._interrupted_until = float('inf')
         self._cuts = getattr(self, "_cuts", 0) + 1
         hold = getattr(self, "_hold", None)
@@ -2738,7 +2740,14 @@ class JarvisLive:
             key      = args.get("key", "")
             value    = args.get("value", "")
             if key and value:
-                update_memory({category: {key: {"value": value}}})
+                try:
+                    update_memory({category: {key: {"value": value}}})
+                except OSError as e:
+                    print(f"[Memory] save_memory failed: {type(e).__name__}")
+                    return types.FunctionResponse(
+                        id=fc.id, name=name,
+                        response={"result": "Not saved: the memory file is locked right now. Tell the user."}
+                    )
                 print(f"[Memory] 💾 save_memory: {category}/{key} = [hidden] chars={len(str(value))}")
             if not self.ui.muted:
                 self.ui.set_state("LISTENING")
@@ -3045,8 +3054,13 @@ class JarvisLive:
                 if loud:
                     self._barge_run = max(self._barge_run, LOUD_BLOCKS)
                 if loud or self._barge_run >= max(2, self._echo.required_blocks):
-                    if not ((loud or self._room.stands_out(self._barge_run))
-                            and self._speech.heard(self._barge_pre)):
+                    if not self._speech.heard(self._barge_pre):
+                        return
+                    if not (loud or self._room.stands_out(self._barge_run)):
+                        if self._echo.reliable and self._hold.may_probe():
+                            self._hold.begin(self._barge_pre[-(self._barge_run + 1):],
+                                             max(self._out_latency, self._echo.lag) + _TAIL_MARGIN)
+                            self._barge_run = 0
                         return
                     self._room.keep(self._barge_run)
                     if self._self_echo.allowed():
@@ -3232,6 +3246,11 @@ class JarvisLive:
                     # the branches below — a tool call, a transcript or a bare
                     # keepalive all count.
                     self._clear_stall()
+                    _sc = response.server_content
+                    if response.data or response.tool_call or (_sc and (
+                            getattr(_sc.output_transcription, "text", "")
+                            or getattr(_sc.input_transcription, "text", ""))):
+                        self._turn_open = True
 
                     # ── Session resumption ───────────────────────────────────
                     # The server sends this periodically. `resumable` goes false
@@ -3348,6 +3367,7 @@ class JarvisLive:
                                         _confirm.resolve(_ok)
 
                         if sc.turn_complete:
+                            self._turn_open = False
                             self._nap_voice.turn_over()
                             if self._turn_done_event:
                                 self._turn_done_event.set()
@@ -3447,6 +3467,7 @@ class JarvisLive:
                             turn_tools += 1
                             fr = await self._answer_tool(fc)
                             fn_responses.append(fr)
+                        self._turn_open = True
                         await self.session.send_tool_response(
                             function_responses=fn_responses
                         )
@@ -3543,6 +3564,9 @@ class JarvisLive:
                     ):
                         self.set_speaking(False)
                         self._turn_done_event.clear()
+                    elif (self._is_speaking and self.audio_in_queue.empty()
+                          and time.time() - self._play_cursor > _SPEECH_OVER):
+                        self.set_speaking(False)
                     continue
 
                 if not await self._my_turn():
@@ -4170,7 +4194,7 @@ class JarvisLive:
                 # declarations depend on what the engine can serve. On a default
                 # install this returns None in a few microseconds and nothing
                 # below behaves any differently.
-                self._engine_caps = self._resolve_engine_caps()
+                self._engine_caps = await asyncio.to_thread(self._resolve_engine_caps)
                 if self._engine_caps is None and not _gemini_usable():
                     # Nothing can hold the conversation: Gemini has no key (or the
                     # user chose not to use it) and no local engine is set up.
@@ -4205,6 +4229,7 @@ class JarvisLive:
                     _orig_send = session.send_client_content
 
                     async def _send_and_arm(*a, **kw):
+                        self._turn_open = True
                         result = await _orig_send(*a, **kw)
                         self._arm_stall()
                         return result
@@ -4225,6 +4250,7 @@ class JarvisLive:
                     self._vision_busy          = False
                     self._vision_last_time     = 0.0
                     self._interrupted          = False
+                    self._turn_open            = False
 
                     print("[JARVIS] Connected.")
                     if _resumed_with:
@@ -4435,7 +4461,7 @@ class JarvisLive:
                     "ConnectionRefusedError", "OSError", "Cannot connect",
                 ))
                 if is_net_err:
-                    _conn_backoff = min(getattr(self, "_conn_backoff", 3) * 2, 60)
+                    _conn_backoff = min(max(3, getattr(self, "_conn_backoff", 3) * 2), 60)
                     self._conn_backoff = _conn_backoff
                     self.ui.write_log(
                         f"NET: Connection failed — retrying in {_conn_backoff}s. "

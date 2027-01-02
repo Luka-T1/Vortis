@@ -87,7 +87,12 @@ def hole_data(f: Face) -> dict:
 
 
 def _through(f: Face, depth: Optional[float]) -> Optional[bool]:
-    return None if depth is None else all(e.faces and len(e.faces) == 2 for e in f.edges if e.radius is not None)
+    return None if depth is None else not any(_closes(n, f) for e in f.edges if e.radius is not None
+                                              for n in e.faces if n is not f)
+
+
+def _closes(end: Face, bore: Face) -> bool:
+    return all(e in bore.edges for e in end.edges)
 
 
 def plane_distance(a: Face, b: Face) -> float:

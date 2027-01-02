@@ -50,6 +50,7 @@ TWO OPTIONAL HOOKS, for a host whose clock is not this machine's
 """
 from __future__ import annotations
 
+import copy
 import re
 import secrets
 import threading
@@ -78,7 +79,7 @@ CALM_SECONDS = 10           # a timed routine does not cut into what the user is
 
 
 def local_dt(ts: float) -> datetime:
-    return datetime.fromtimestamp(ts).astimezone()
+    return datetime.fromtimestamp(ts, R.LOCAL)
 
 
 def _new_id() -> str:
@@ -138,6 +139,10 @@ class RoutineEngine:
             return True
         return r.get("kind") == "prompt" and bool(REPORT.search(f"{r.get('name', '')}\n{r.get('text', '')}"))
 
+    def keeps_one_off(self, r: dict) -> bool:
+        return (self._grace_fn is None and r.get("catch_up") is not False and r.get("kind") in ("say", "prompt")
+                and (r["trigger"].get("rule") or {}).get("type") == "once")
+
     def _missed_today(self, r: dict, nxt: float, dt: datetime) -> float | None:
         """The latest planned run of r at or before now, if it falls on today.
         The app may have been off for days: only today's run is caught up."""
@@ -147,7 +152,7 @@ class RoutineEngine:
         o = self.local_dt(nxt)
         for _ in range(400):
             n = R.next_fire(rule, o)
-            if n is None or n > dt:
+            if n is None or n.timestamp() > dt.timestamp():
                 break
             o = n
         return o.timestamp() if o.date() == dt.date() else None
@@ -159,10 +164,8 @@ class RoutineEngine:
 
     # ── storage ──────────────────────────────────────────────────────────────
     def _load(self) -> dict:
-        from core.tasks.store import read_json
-        doc = read_json(self.path, None)
-        if not isinstance(doc, dict):
-            doc = {}
+        from core.tasks.store import read_or_set_aside
+        doc = read_or_set_aside(self.path) or {}
         doc.setdefault("version", 1)
         doc.setdefault("quiet_hours", "")
         doc.setdefault("routines", [])
@@ -266,9 +269,10 @@ class RoutineEngine:
 
     def update(self, rid: str, **fields) -> dict:
         with self._lock:
-            r = self._find(rid)
-            if r is None:
+            live = self._find(rid)
+            if live is None:
                 raise ValueError("no routine with that id")
+            r = copy.deepcopy(live)
             if "trigger" in fields and fields["trigger"]:
                 r["trigger"] = self._check_trigger(fields.pop("trigger"))
                 r["next_ts"] = 0.0
@@ -283,6 +287,7 @@ class RoutineEngine:
                 if nxt is None:
                     raise ValueError("that time has already passed")
                 r["next_ts"] = nxt.timestamp()
+            live.update(r)
             self._save()
             out = dict(r)
         self._wake.set()
@@ -404,11 +409,12 @@ class RoutineEngine:
             return
         if now < nxt:
             return
-        late = now - nxt
+        late, keep = now - nxt, self.keeps_one_off(r)
         if r["quiet"] and self.in_quiet(dt):
-            self._advance(r["id"], dt, note="held back by quiet hours")
+            if not keep:
+                self._advance(r["id"], dt, note="held back by quiet hours")
             return
-        if late > self.grace(r):
+        if late > self.grace(r) and not keep:
             today = self._missed_today(r, nxt, dt) if self.catches_up(r) else None
             if today is None:
                 self._advance(r["id"], dt, note=f"missed by {late / 60:.0f} min")
@@ -427,9 +433,12 @@ class RoutineEngine:
             return
         if r["kind"] != "task" and not ready:
             return                                   # wait for the assistant, within grace
-        if (r["kind"] != "task" and late > CATCH_UP_GAP and self.catches_up(r)
+        if (r["kind"] != "task" and late > CATCH_UP_GAP and (keep or self.catches_up(r))
                 and self._spoke_at is not None and self._mono() - self._spoke_at < CATCH_UP_GAP):
             return                                   # several missed at once: one after another
+        if keep and late > self.grace(r):
+            due = self.local_dt(nxt).strftime("%A %d %B, %H:%M")
+            r = {**r, "text": f"(This was due on {due} and is late; say so.)\n{r['text']}"}
         self._fire(r)
         self._advance(r["id"], dt)
 

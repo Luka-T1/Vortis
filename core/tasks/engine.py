@@ -239,6 +239,8 @@ class TaskEngine:
             flags = self._flags.get(tid)
             if flags is not None:                   # running now
                 flags["finish" if finish else "cancel"] = True
+                if finish:
+                    self.store.mutate(tid, lambda x: x.update(wrap_up=x["status"] in ACTIVE))
                 return True
         if finish and (self.store.load_turns(tid) or (t.get("research") or {}).get("plan")):
             # It has work to write up but is not running: let it run one last,

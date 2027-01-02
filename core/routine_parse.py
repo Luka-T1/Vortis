@@ -13,8 +13,8 @@ WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, 
 CLOCK = r"(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?"
 RE_AT = re.compile(r"\b(?:at|@)\s+" + CLOCK + r"(?![\d%])|\b" + r"(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?=\W|$)"
                    + r"|\b(?:at\s+)?(noon|midday|midnight)\b")
-RE_IN = re.compile(r"\bin\s+(\d+|an?|one|two|three|five|ten|fifteen|twenty|thirty|forty-five|half an)\s*"
-                   r"(minutes?|mins?|hours?|hrs?)\b")
+RE_IN = re.compile(r"\bin\s+((?:an?\s+)?half(?:\s+an?)?(?=\s+hour)|\d+|an?|one|two|three|five|ten|fifteen|twenty|thirty|forty-five)"
+                   r"(\s+and\s+a\s+half)?\s*(minutes?|mins?|hours?|hrs?)(\s+and\s+a\s+half)?\b")
 RE_EVERY = re.compile(r"\bevery\s+(\d+|two|three|five|ten|fifteen|twenty|thirty|forty-five|sixty)?\s*"
                       r"(minutes?|mins?|hours?|hrs?)\b")
 RE_BETWEEN = re.compile(r"\b(?:between|from)\s+(\d{1,2}(?:[:.]\d{2})?)\s*(?:and|to|-|until|till)\s*"
@@ -37,14 +37,20 @@ RE_LEAD = re.compile(r"^(?:(?:hey\s+)?(?:jarvis|vortis)[,\s]+)?(?:please\s+)?(?:
                      r"(?:set (?:up )?(?:a )?(?:routine|reminder)\s*(?:to|that|which)?\s*|"
                      r"make (?:a )?routine\s*(?:to|that)?\s*|create (?:a )?routine\s*(?:to|that)?\s*)?")
 RE_REMIND = re.compile(r"^(?:remind me|remember to remind me)\b\s*(?:to|that|about|of)?\s*")
+RE_LATE = re.compile(r"\b(tonight|(?:this|every|each|tomorrow|in the|at|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\s+"
+                     r"(afternoon|evening|night))\b(?!')")
 PERIOD = {"morning": "08:00", "afternoon": "14:00", "evening": "19:00", "night": "21:00", "tonight": "20:00"}
 
 
 def _num(word: str) -> int:
     word = word.strip().lower()
-    if word == "half an":
-        return 30
     return int(word) if word.isdigit() else WORDS.get(word, 1)
+
+
+def _bare(m, s: str) -> bool:
+    if "day" in m.group(1) or re.match(r"(?:on|every|each)\b", m.group(0)) or len(_days(m.group(1))) > 1:
+        return False
+    return not re.match(r"\s*(?:$|at\b|@|\d)", s[m.end():])
 
 
 def _clock(h: str, m: str | None, mer: str | None) -> str:
@@ -101,6 +107,10 @@ def parse(sentence: str, now: datetime | None = None) -> dict:
             time_of_day = _clock(m.group(1), m.group(2), m.group(3))
         else:
             time_of_day = _clock(m.group(4), m.group(5), m.group(6))
+        late, hour = RE_LATE.search(s), int(time_of_day[:2])
+        if late and m.group(1) and not m.group(3) and "morning" not in s:
+            if (1 if late.group(2) in ("afternoon", "evening") else 5) <= hour < 12:
+                time_of_day = f"{hour + 12}{time_of_day[2:]}"
 
     if (m := RE_STARTUP.search(s)):
         take(m)
@@ -110,8 +120,8 @@ def parse(sentence: str, now: datetime | None = None) -> dict:
         when = {"on": "idle", "idle_minutes": int(m.group(1) or 15)}
     elif (m := RE_IN.search(s)):
         take(m)
-        n = _num(m.group(1))
-        delta = timedelta(hours=n) if m.group(2).startswith("h") else timedelta(minutes=n)
+        n = 0.5 if "half" in m.group(1) else _num(m.group(1)) + (0.5 if m.group(2) or m.group(4) else 0)
+        delta = timedelta(hours=n) if m.group(3).startswith("h") else timedelta(minutes=n)
         when = {"at": (now + delta).strftime("%Y-%m-%d %H:%M")}
     elif (m := RE_EVERY.search(s)):
         take(m)
@@ -125,14 +135,15 @@ def parse(sentence: str, now: datetime | None = None) -> dict:
         day = m.group(1) or m.group(2) or ("31" if m.group(3) else "1")
         when = {"monthly_day": int(day), "time": time_of_day or "09:00"}
     else:
-        days = None
+        days, dated = None, RE_TOMORROW.search(s) or RE_TODAY.search(s)
         if (m := RE_WEEKDAYS.search(s)):
             take(m)
             days = [1, 2, 3, 4, 5]
         elif (m := RE_WEEKENDS.search(s)):
             take(m)
             days = [6, 7]
-        elif (m := RE_DAYS.search(s)) and _days(m.group(1)):
+        elif (m := next((d for d in RE_DAYS.finditer(s) if _days(d.group(1)) and not _bare(d, s)), None)) and not (
+                dated and not re.search(r"^(?:every|each)\b|days\b", m.group(0))):
             take(m)
             days = _days(m.group(1))
         daily = RE_DAILY.search(s)

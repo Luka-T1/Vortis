@@ -19,9 +19,30 @@ from __future__ import annotations
 
 import calendar
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone, tzinfo
 
 ALL_DAYS = [1, 2, 3, 4, 5, 6, 7]
+
+
+class _Local(tzinfo):
+    def utcoffset(self, dt):
+        if dt is None:
+            return None
+        wall = dt.replace(tzinfo=None)
+        utc = datetime.fromtimestamp(wall.timestamp(), timezone.utc).replace(tzinfo=None)
+        return wall - utc
+
+    def dst(self, dt):
+        return None
+
+    def tzname(self, dt):
+        return None if dt is None else dt.replace(tzinfo=None).astimezone().tzname()
+
+    def fromutc(self, dt):
+        return datetime.fromtimestamp(dt.replace(tzinfo=timezone.utc).timestamp()).replace(tzinfo=self)
+
+
+LOCAL = _Local()
 
 
 def parse_hhmm(value) -> tuple[int, int]:
@@ -52,16 +73,16 @@ def parse_days(value) -> list[int]:
 
 def next_fire(rule: dict, after: datetime) -> datetime | None:
     """The first moment strictly after `after` that `rule` fires, or None."""
-    kind = rule.get("type")
+    kind, now = rule.get("type"), after.timestamp()
     if kind == "once":
         at = datetime.fromtimestamp(float(rule["at_ts"]), after.tzinfo)
-        return at if at > after else None
+        return at if at.timestamp() > now else None
     days = set(rule.get("days") or ALL_DAYS)
     if kind == "weekly":
         hour, minute = parse_hhmm(rule["time"])
         for i in range(8):
             cand = (after + timedelta(days=i)).replace(hour=hour, minute=minute, second=0, microsecond=0)
-            if cand > after and cand.isoweekday() in days:
+            if cand.timestamp() > now and cand.isoweekday() in days:
                 return cand
         return None
     if kind == "monthly":
@@ -70,7 +91,7 @@ def next_fire(rule: dict, after: datetime) -> datetime | None:
         for _ in range(14):
             day = min(want, calendar.monthrange(year, month)[1])
             cand = datetime(year, month, day, hour, minute, tzinfo=after.tzinfo)
-            if cand > after:
+            if cand.timestamp() > now:
                 return cand
             year, month = (year + 1, 1) if month == 12 else (year, month + 1)
         return None
@@ -85,9 +106,9 @@ def next_fire(rule: dict, after: datetime) -> datetime | None:
             start, end = base.replace(hour=sh, minute=sm), base.replace(hour=eh, minute=em)
             cand = start
             if after >= start:
-                done = int((after - start).total_seconds() // (step * 60)) + 1
-                cand = start + timedelta(minutes=step * done)
-            if start <= cand <= end and cand > after:
+                done = int((now - start.timestamp()) // (step * 60)) + 1
+                cand = datetime.fromtimestamp(start.timestamp() + step * 60 * done, after.tzinfo)
+            if start <= cand <= end and cand.timestamp() > now:
                 return cand
         return None
     return None

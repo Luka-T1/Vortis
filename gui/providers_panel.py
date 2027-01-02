@@ -90,6 +90,7 @@ class ProvidersOverlay(_HudOverlay):
     # (provider id, [(value, label), ...]) from a worker that went and asked an
     # endpoint what it offers.
     _models_ready = pyqtSignal(str, list)
+    _status_ready = pyqtSignal(str, str, str)
     _OW = 760                       # the window's own minimum is 820
 
     # Which provider fills each slot, and what the slot is FOR — in the words
@@ -122,6 +123,7 @@ class ProvidersOverlay(_HudOverlay):
         # nothing in this folder may run before somebody opens it.
         self._live_ready.connect(self._on_live_ready)
         self._models_ready.connect(self._on_models_ready)
+        self._status_ready.connect(self._say)
         self._model_cache: dict[str, list] = {}
         self._fetching: set = set()
         for _kind in ("tts", "stt", "llm"):
@@ -355,7 +357,7 @@ class ProvidersOverlay(_HudOverlay):
         def report(ok, msg):
             colour = C.TEXT_DIM if ok is None else (C.GREEN if ok else C.RED)
             mark = "" if ok is None else ("✓  " if ok else "✕  ")
-            QTimer.singleShot(0, lambda: self._say(pid, mark + msg, colour))
+            self._post(pid, mark + msg, colour)
 
         threading.Thread(target=lambda: fn(values, report), daemon=True).start()
 
@@ -1027,6 +1029,12 @@ class ProvidersOverlay(_HudOverlay):
             except Exception:
                 pass
 
+    def _post(self, pid: str, text: str, colour: str) -> None:
+        try:
+            self._status_ready.emit(pid, text, colour)
+        except RuntimeError:
+            pass
+
     def _say(self, pid: str, text: str, colour: str) -> None:
         lb = self._status.get(pid)
         if lb is not None:
@@ -1056,7 +1064,7 @@ class ProvidersOverlay(_HudOverlay):
         # endpoint, not the user. Write the answer back into the stored settings
         # so the assistant is told the truth about its own eyes.
         seen = (getattr(inst, "caps", {}) or {}).get("vision")
-        if ok and seen is not None:
+        if ok and seen is not None and getattr(inst, "_vision_known", True):
             from memory.config_manager import save_provider_config
             save_provider_config(pid, {"vision": "1" if seen else ""})
             entry = self._edits.get(pid, {}).get("vision")
@@ -1125,8 +1133,7 @@ class ProvidersOverlay(_HudOverlay):
                        if good else (tail[-1][:150] if tail else "pip failed"))
             except Exception as e:
                 good, msg = False, f"{type(e).__name__}: {str(e)[:120]}"
-            QTimer.singleShot(0, lambda: self._say(pid, msg,
-                                                   C.GREEN if good else C.RED))
+            self._post(pid, msg, C.GREEN if good else C.RED)
 
         threading.Thread(target=work, daemon=True).start()
 

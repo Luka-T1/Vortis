@@ -211,12 +211,20 @@ def _use_certifi() -> bool:
     return True
 
 
+_DOWNLOADING = threading.Lock()
+
+
 def download(voice: str, log=None) -> Path:
     """Fetch one voice. Blocking — callers run it off the interface thread.
 
     Into a scratch folder first, moved into place only once both files are
     complete. Piper writes straight to the final name, so a download cut short
     left a truncated .onnx that every later check took for an installed voice."""
+    with _DOWNLOADING:
+        return _download(voice, log)
+
+
+def _download(voice: str, log=None) -> Path:
     from piper.download_voices import download_voice
 
     _VOICE_DIR.mkdir(parents=True, exist_ok=True)

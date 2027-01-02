@@ -1,6 +1,7 @@
 #computer_control.py
 import io
 import json
+import os
 import platform
 import re
 import string
@@ -243,9 +244,17 @@ def _write(text: str, interval: float) -> None:
         pyautogui.typewrite(text[start:start + 10], interval=interval)
 
 
+def _refuse_secret() -> None:
+    from core import screenact, screenview
+
+    if screenview.focused_is_secret():
+        raise RuntimeError(screenact.SECRET_FIELD)
+
+
 def _type(text: str, interval: float = 0.03) -> str:
     _require_pyautogui()
     time.sleep(0.3)
+    _refuse_secret()
     before = _before()
     _write(text, interval)
     return f"Typed: {text[:60]}{'…' if len(text) > 60 else ''}" + _arrived(text, before)
@@ -253,6 +262,7 @@ def _type(text: str, interval: float = 0.03) -> str:
 
 def _smart_type(text: str, clear_first: bool = True) -> str:
     _require_pyautogui()
+    _refuse_secret()
     if clear_first:
         _clear_field()
         time.sleep(0.1)
@@ -367,6 +377,7 @@ def _clipboard_get() -> str:
 
 
 def _clipboard_paste(text: str) -> str:
+    _refuse_secret()
     if _require_pyperclip():
         pyperclip.copy(text)
         time.sleep(0.1)
@@ -402,11 +413,14 @@ def _focus_window(title: str) -> str:
 
     if os_name == "windows":
         try:
-            script = f'(New-Object -ComObject WScript.Shell).AppActivate("{title}")'
-            subprocess.run(
+            script = "(New-Object -ComObject WScript.Shell).AppActivate($env:VORTIS_WINDOW_TITLE)"
+            result = subprocess.run(
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                capture_output=True, timeout=5, **_WIN_HIDE,
+                capture_output=True, text=True, timeout=5,
+                env={**os.environ, "VORTIS_WINDOW_TITLE": title}, **_WIN_HIDE,
             )
+            if result.stdout.strip() != "True":
+                return f"focus_window failed: no window titled '{title}' came forward"
             time.sleep(0.3)
             return f"Focused window: {title}"
         except Exception as e:
@@ -818,8 +832,7 @@ def computer_control(
             profile = _user_profile()
             value   = profile.get(field, "")
             if not value:
-                value = _random_data(field)
-                print(f"[ComputerControl] ⚠️ No '{field}' in memory, using random: {value}")
+                return f"status=failed: no '{field}' is saved about the user, ask them for it"
             return value
 
         return f"Unknown action: '{action}'"

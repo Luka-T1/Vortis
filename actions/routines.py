@@ -18,7 +18,7 @@ def _trigger(a: dict) -> dict | None:
         return {"type": "idle", "minutes": int(a.get("idle_minutes") or 15),
                 "cooldown": int(a.get("cooldown_minutes") or 20)}
     if any(a.get(k) for k in ("at", "time", "monthly_day", "every_minutes")):
-        return {"type": "time", "rule": R.rule_from_args(a, datetime.now().astimezone().tzinfo)}
+        return {"type": "time", "rule": R.rule_from_args(a, None)}
     return None
 
 

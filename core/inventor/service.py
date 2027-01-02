@@ -311,7 +311,7 @@ class InventorService:
             self.last = info
             self.steps += 1
             self._refresh_mesh(app)
-            if action not in ("new_part", "undo", "redo", "parameter") and before is not None \
+            if action not in ("new_part", "undo", "redo", "parameter", "resize") and before is not None \
                     and info.get("features", 0) <= before:
                 raise ops.ModelError("Inventor did not add the feature")
             try:

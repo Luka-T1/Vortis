@@ -148,7 +148,7 @@ def aware(value, default_tz=None) -> datetime | None:
     else:
         return None
     if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=default_tz or _now().tzinfo)
+        moment = moment.replace(tzinfo=default_tz) if default_tz else moment.astimezone()
     return moment
 
 
@@ -788,6 +788,9 @@ def _run_confirmed(meta: dict, body: str, path: Path, done: Path, notify: Notify
 
 def _declined(meta: dict, path: Path, done: Path, notify: Notify | None) -> None:
     with _lock:
+        gate = _gates.get(meta["id"])
+        if gate is not None:
+            gate["state"] = "running"
         ledger = _ledger()
         ledger["actions"][meta["id"]] = {"time": _now().isoformat(), "status": "declined"}
         _save_ledger(ledger)
@@ -802,6 +805,9 @@ def gate_action(meta: dict, body: str, path: Path, done: Path,
     moment = _now()
     key = f"duet-action:{meta.get('id')}"
     with _lock:
+        gate = _gates.get(str(meta.get("id")))
+        if (gate is not None and gate["state"] == "running") or not path.exists():
+            return None
         ledger = _ledger()
         reason = check_action(meta, moment, ledger)
         if reason:
@@ -813,9 +819,8 @@ def gate_action(meta: dict, body: str, path: Path, done: Path,
             ledger["actions"][item_id] = {"time": moment.isoformat(), "status": "blocked"}
             _save_ledger(ledger)
             return {"status": "blocked", "reason": str(e), "proof": []}
-        gate = _gates.get(item_id)
         if gate is not None:
-            if gate["state"] == "running" or confirm.pending_key() == key:
+            if confirm.pending_key() == key:
                 return None
             if time.monotonic() - gate["asked"] < REPROMPT_SECONDS:
                 return None

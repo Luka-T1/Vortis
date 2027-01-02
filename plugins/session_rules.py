@@ -12,7 +12,8 @@ PLUGIN = {
         "Serbian'); then the choice survives restarts. Language 'auto' for 'answer in the language I "
         "write or speak' ('odgovaraj na jeziku na kom ti pišem'); it stays on until a language is "
         "chosen. Action remove when a rule is dropped ('you can talk again' "
-        "also sets quiet false through action quiet_off), clear to drop all rules, list to read "
+        "also sets quiet false through action quiet_off), clear to drop all rules. Call quiet_on or quiet_off only when the user asks for "
+        "silence or ends it, never between turns on your own. Action list to read "
         "them. Rules last for this session only."
     ),
     "parameters": {
@@ -50,9 +51,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             sr.clear()
             return "All session rules cleared."
         if action == "quiet_on":
+            if sr.quiet():
+                return "Quiet mode is already on. Do not call this again."
             sr.set_quiet(True)
             return "Quiet mode on for this session."
         if action == "quiet_off":
+            if not sr.quiet():
+                return "Quiet mode is already off. Do not call this again."
             sr.set_quiet(False)
             return "Quiet mode off."
         if action == "language":

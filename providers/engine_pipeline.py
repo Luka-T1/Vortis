@@ -101,6 +101,7 @@ _VAD_ABSOLUTE_MIN = 0.006  # ...and never below this, so a silent room's own
 # wandering, which is not harmful but is not converging either, so it is capped
 # and told to answer with what it has.
 _MAX_TOOL_ROUNDS = 4
+_GAVE_UP = "I could not finish that with the tools I have."
 
 
 class PipelineEngine:
@@ -149,6 +150,7 @@ class PipelineEngine:
         # or the second result arrives with no call to attach to and several
         # servers reject the whole request for it.
         self._awaiting: dict[str, str] = {}
+        self._held: list[dict] = []
         # What has already been run this turn: signature -> the result the tool
         # gave. Cleared when the user speaks again.
         self._done_calls: dict[str, str] = {}
@@ -334,7 +336,11 @@ class PipelineEngine:
         # the MICROPHONE heard and nothing else, so injected text never appears
         # there. The engine matches it — the transcript is emitted where speech
         # is actually recognised, in `flush_microphone`.
-        self._history.append({"role": "user", "content": content})
+        message = {"role": "user", "content": content}
+        if self._awaiting:
+            self._held.append(message)
+            return
+        self._history.append(message)
         self._done_calls.clear()
         self._rounds = 0
         self._queue_generation()
@@ -367,6 +373,11 @@ class PipelineEngine:
 
         # Only ask the model again once every call it made has an answer.
         if not self._awaiting:
+            if self._held:
+                self._history.extend(self._held)
+                self._held.clear()
+                self._done_calls.clear()
+                self._rounds = 0
             self._start_generation()
 
     async def receive(self) -> AsyncIterator[Msg]:
@@ -410,8 +421,18 @@ class PipelineEngine:
         was already said was heard, and deleting it would make the assistant
         deny having said something the user is replying to.
         """
-        if self._gen and not self._gen.done():
-            self._gen.cancel()
+        gen = self._gen
+        if gen and not gen.done():
+            gen.remove_done_callback(self._after_cut)
+            gen.add_done_callback(self._after_cut)
+            gen.cancel()
+
+    def _after_cut(self, gen: asyncio.Task) -> None:
+        if self._closed or not gen.cancelled():
+            return
+        self._queue.put_nowait(Msg.turn_end())
+        if self._followup and self._gen is gen:
+            self._gen = asyncio.create_task(self._generate())
 
     # ── generation ───────────────────────────────────────────────────────────
     def _queue_generation(self) -> None:
@@ -440,6 +461,9 @@ class PipelineEngine:
         self._gen = asyncio.create_task(self._generate())
 
     async def _generate(self) -> None:
+        self._followup = False
+        start = len(self._history)
+        capped = self._rounds > _MAX_TOOL_ROUNDS
         said: list[str] = []
         calls: list[FunctionCall] = []
         t0 = time.monotonic()
@@ -447,7 +471,7 @@ class PipelineEngine:
         thinking = _ReasoningFilter()
         pending = ""            # visible text not yet a whole sentence
         try:
-            async for ev in self._llm.chat(self._messages(), self._tools):
+            async for ev in self._llm.chat(self._messages(), None if capped else self._tools):
                 if ev.get("text"):
                     visible = thinking.feed(ev["text"])
                     if visible and first_word is None:
@@ -487,6 +511,13 @@ class PipelineEngine:
                 parsed = _parse_prompt_call(text, set(self.tool_names()))
                 if parsed:
                     calls, text = [parsed], ""
+
+            if calls and capped:
+                calls = []
+                if not text:
+                    text = _GAVE_UP
+                    await self._emit(Msg.said(text))
+                    await self._speak(text)
 
             if calls:
                 self._rounds += 1
@@ -575,6 +606,8 @@ class PipelineEngine:
                 self._gen = asyncio.create_task(self._generate())
 
         except asyncio.CancelledError:
+            if said:
+                self._history.insert(start, {"role": "assistant", "content": "".join(said)})
             raise
         except Exception as e:
             # A failed generation must still end the turn. Without this the UI

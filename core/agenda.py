@@ -63,7 +63,7 @@ def parse(meta: dict) -> dict:
         if origin:
             item["src"] = origin
         events.append(item)
-    events.sort(key=lambda e: e["start"])
+    events.sort(key=_identity)
     todo = []
     for row in todo_raw[:MAX_ITEMS]:
         if not isinstance(row, dict) or not _text(row.get("title")):
@@ -101,7 +101,7 @@ def _merge_events(old: list, new: list, source: str) -> list:
     kept = [e for e in old if e.get("src") and e["src"] != source]
     seen = {_identity(e) for e in new}
     merged = list(new) + [e for e in kept if _identity(e) not in seen]
-    merged.sort(key=lambda e: e["start"])
+    merged.sort(key=_identity)
     return merged
 
 
@@ -153,7 +153,7 @@ def card_text(entry: dict) -> str:
     events = entry["events"]
     parts = [f"Događaja: {len(events)}."]
     if events:
-        first = datetime.fromisoformat(events[0]["start"]).strftime("%H:%M")
+        first = datetime.fromisoformat(events[0]["start"]).astimezone().strftime("%H:%M")
         parts.append(f"Prvi u {first}: {events[0]['title']}.")
     todo = entry["todoist_due"]
     if todo:
@@ -190,7 +190,7 @@ def due_reminders(entry: dict, fired: list[str], now: datetime) -> list[tuple[st
             key = f"{entry['date']}|{event['start']}|{event['title']}|{lead}"
             if key in fired or not (timedelta(0) <= now - moment <= LATE) or now >= start:
                 continue
-            clock = start.strftime("%H:%M")
+            clock = start.astimezone(now.tzinfo).strftime("%H:%M")
             when = "za sat vremena" if lead == 60 else f"za {lead} minuta"
             out.append((key, f"Ser, {when}: {event['title']}, u {clock}.", "PODSETNIK"))
     return out
