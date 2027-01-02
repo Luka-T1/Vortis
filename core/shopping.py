@@ -15,8 +15,8 @@ _lock = threading.Lock()
 
 
 def key(name: str) -> str:
-    text = unicodedata.normalize("NFKD", name.lower()).encode("ascii", "ignore").decode()
-    text = re.sub(r"[^a-z0-9 ]+", " ", text)
+    text = "".join(c for c in unicodedata.normalize("NFKD", name.lower()) if not unicodedata.combining(c))
+    text = re.sub(r"[\W_]+", " ", text)
     return " ".join(w[:-1] if len(w) > 4 and w.endswith(("s", "a", "e", "i")) else w for w in text.split())
 
 
@@ -69,7 +69,8 @@ def remove(names: list[str], path: Path = PATH) -> list[str]:
         kept = []
         for item in data["items"]:
             k = key(item["name"])
-            if any(w == k or (len(w) > 3 and (w in k or k in w)) for w in wanted):
+            have = set(k.split())
+            if any(w == k or have <= set(w.split()) or set(w.split()) <= have for w in wanted):
                 gone.append(item["name"])
             else:
                 kept.append(item)
