@@ -5,6 +5,8 @@ import threading
 import time
 from pathlib import Path
 
+from core.files import atomic_write
+
 PATH = Path.home() / ".vortis" / "habits.json"
 MIN_COUNT = 3
 SHOWN = 5
@@ -47,7 +49,7 @@ def record(action: str, now: float | None = None) -> None:
                 data.pop(k, None)
         try:
             PATH.parent.mkdir(parents=True, exist_ok=True)
-            PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            atomic_write(PATH, json.dumps(data, ensure_ascii=False, indent=1))
         except Exception as e:
             print(f"[Habits] save: {e}")
 

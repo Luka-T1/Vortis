@@ -5,6 +5,8 @@ import json
 import threading
 from pathlib import Path
 
+from core.files import atomic_write
+
 PATH = Path.home() / ".vortis" / "dock.json"
 KINDS = ("panel", "app", "url")
 MAX = 14
@@ -46,7 +48,7 @@ class Dock:
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self._items, indent=1), encoding="utf-8")
+        atomic_write(self.path, json.dumps(self._items, indent=1))
 
     @staticmethod
     def valid(item) -> bool:

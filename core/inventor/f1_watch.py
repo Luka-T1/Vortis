@@ -5,6 +5,7 @@ import json
 import time
 from pathlib import Path
 
+from core.files import atomic_write
 from core.inventor import f1_rules
 from core.inventor.enums import PART_DOCUMENT
 from core.inventor.ops import ModelError
@@ -31,9 +32,7 @@ class F1Watch:
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".part")
-        tmp.write_text(json.dumps(self.parts, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.path)
+        atomic_write(self.path, json.dumps(self.parts, ensure_ascii=False, indent=1))
 
     @staticmethod
     def _doc(app):

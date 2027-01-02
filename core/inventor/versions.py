@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Optional
 
+from core.files import atomic_write
 from core.inventor import ops
 from core.inventor.ops import ModelError
 
@@ -68,9 +69,7 @@ class History:
 
     def write(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
-        tmp = self.folder / "index.part"
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.folder / "index.json")
+        atomic_write(self.folder / "index.json", json.dumps(self.data, ensure_ascii=False, indent=1))
 
     def next_number(self) -> int:
         """Past every number in the index and on disk, so no kept file is ever overwritten."""

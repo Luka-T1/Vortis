@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from core.basics.wording import fold, words
+from core.files import atomic_write
 
 POLL_SECONDS = 5.0
 IDLE_LIMIT = 300.0
@@ -305,9 +306,7 @@ def _safe(ident: str) -> str:
 
 def _atomic(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    atomic_write(path, text)
 
 
 class Store:

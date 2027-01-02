@@ -62,13 +62,11 @@ def test_parallel_saves_all_survive(path):
 
 def test_interrupted_save_keeps_the_old_memory(path, monkeypatch):
     mm.remember("sister", "Jelena", "relationships")
-    real = type(path).write_text
 
-    def cut(self, data, *a, **k):
-        real(self, data[:20], *a, **k)
+    def full(handle):
         raise OSError("disk full")
 
-    monkeypatch.setattr(type(path), "write_text", cut)
+    monkeypatch.setattr(os, "fsync", full)
     with pytest.raises(OSError):
         mm.remember("coffee", "black", "preferences")
     assert stored(path)["relationships"]["sister"]["value"] == "Jelena"
