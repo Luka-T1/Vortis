@@ -201,7 +201,10 @@ class Desk:
     def _op_change(self, o: dict) -> str:
         key, axle = o["key"], o.get("axle", "front")
         before = setups.get(self.setup, key, axle)
-        value = before + o["value"] if o.get("relative") else o["value"]
+        step = o["value"]
+        if o.get("percent"):
+            step *= (1.0 if key == "front_weight" else before) / 100
+        value = before + step if o.get("relative") else step
         if key == "front_weight" and value > 1:
             value /= 100
         self._keep(setups.change(self.setup, key, value, axle))

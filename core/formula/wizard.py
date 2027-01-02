@@ -27,7 +27,8 @@ def parse_answer(text: str) -> tuple[float, str] | None:
     if m:
         unit = (m.group(2) or "").strip()
         unit = unit if canon(unit) in FAMILY or unit == "%" else ""
-        return float(m.group(1)), canon(unit) if unit else ""
+        value = float(m.group(1))
+        return -value if re.search(r"\bminus\s*$", raw[:m.start()]) else value, canon(unit) if unit else ""
     value = number(raw)
     if value is None:
         return None

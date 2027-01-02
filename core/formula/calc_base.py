@@ -87,8 +87,8 @@ class Result:
     said: str = ""
     raw: dict = field(default_factory=dict)
 
-    def value(self, key: str) -> float:
-        return next(o.value for o in self.outputs if o.key == key)
+    def value(self, key: str) -> float | None:
+        return next((o.value for o in self.outputs if o.key == key), None)
 
     def banner(self) -> str:
         return "Rezultat nije pouzdan: " + "; ".join(self.reasons) + "." if not self.reliable else ""
@@ -204,7 +204,7 @@ class Calc:
                 if not i.optional:
                     reasons.append(f"nedostaje ulaz „{i.name}“")
                 continue
-            if not math.isfinite(value) or not i.lo <= value <= i.hi:
+            if not math.isfinite(value) or not i.lo - 1e-6 <= value <= i.hi + 1e-6:
                 reasons.append(f"ulaz „{i.name}“ = {us(value, i.unit)} nije fizički moguć (dozvoljeno {i.lo:g} do {i.hi:g} {i.unit})")
             elif i.typ and not i.typ[0] <= value <= i.typ[1]:
                 warnings.append(f"ulaz „{i.name}“ = {us(value, i.unit)} je van tipičnog opsega {i.typ[0]:g} do {i.typ[1]:g} ({i.typ_src})")
