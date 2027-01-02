@@ -66,7 +66,7 @@ def _python() -> str:
     return str(exe)
 
 
-def run(code: str, timeout: float = TIMEOUT) -> str:
+def run(code: str, timeout: float = TIMEOUT, limit: int = LIMIT) -> str:
     code = (code or "").strip()
     if not code:
         return "error: no code"
@@ -81,7 +81,7 @@ def run(code: str, timeout: float = TIMEOUT) -> str:
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
         try:
-            done = subprocess.run([_python(), "-I", "guard.py"], capture_output=True, text=True,
+            done = subprocess.run([_python(), "-I", "-X", "utf8", "guard.py"], capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=timeout, cwd=tmp, env=env,
                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except subprocess.TimeoutExpired:
@@ -93,4 +93,4 @@ def run(code: str, timeout: float = TIMEOUT) -> str:
         out = (out + "\n" if out else "") + "error:\n" + "\n".join(tail)
     elif not out:
         out = "(no output: print the values you need)"
-    return out if len(out) <= LIMIT else out[:LIMIT] + "\n... (cut)"
+    return out if len(out) <= limit else out[:limit] + "\n... (cut)"

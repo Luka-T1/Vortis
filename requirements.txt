@@ -54,6 +54,7 @@ mss>=9,<11
 psutil>=5.9,<8
 send2trash                   # file_controller — recoverable deletes
 python-pptx                  # file_processor — presentation reading
+sympy>=1.12,<2               # core/solve — exact maths
 scipy>=1.11,<2               # core/formula — suspension and lap simulation
 py3langid>=0.3,<1           # core/language — which language a typed message is in
 pyyaml>=6,<7                  # duet_bridge — front matter of the shared duet files
