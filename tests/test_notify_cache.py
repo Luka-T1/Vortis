@@ -193,3 +193,29 @@ def test_watch_tick_logs_poll_errors(monkeypatch, caplog):
     with caplog.at_level("ERROR"):
         localwatch._tick(lambda text, speak: None)
     assert "poll exploded" in caplog.text
+
+
+@pytest.mark.parametrize("title, body", [("Sale", "gde si"), ("Saša", "transakcija je prošla"),
+                                         ("Ana", "Reakcija je super"), ("Ana", "I was offered the job")])
+def test_people_are_not_taken_for_adverts(title, body):
+    assert nc._kind("whatsapp", title, body) == "dm"
+
+
+@pytest.mark.parametrize("body", ["50% off newsletter", "Velika akcija", "Popusti do 50%", "Promocija!", "Big sale today"])
+def test_adverts_are_still_adverts(body):
+    assert nc._kind("gmail", "Shop", body) == "promo"
+
+
+def test_answer_marks_only_that_person_in_that_app(monkeypatch):
+    feed(monkeypatch, [raw(title=t, nid=t) for t in ("Ana", "Ivana", "Marijana", "Ana Jović")]
+         + [raw("Discord", "Discord", "Ana", "ej", nid="d"),
+            raw("chrome", "Chrome", "Ivana", "mail.google.com ej", nid="g")])
+    nc.poll(NOW, 0)
+    assert nc.mark_answered("Ana", NOW, app="whatsapp") == 2
+    assert sorted((i["app"], i["who"]) for i in nc.unanswered(NOW)) == [
+        ("discord", "Ana"), ("gmail", "Ivana"), ("whatsapp", "Ivana"), ("whatsapp", "Marijana")]
+    assert nc.mark_answered("ivana@example.com", NOW, app="email") == 1
+
+
+def test_a_friend_called_sale_is_not_an_advert():
+    assert nc._kind("whatsapp", "Petar", "Sale dolazi u 8, ponesi loptu") == "dm"

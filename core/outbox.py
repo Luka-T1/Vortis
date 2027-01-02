@@ -393,7 +393,7 @@ def _deliver(draft: Draft) -> str:
             try:
                 from core import notify_cache
 
-                notify_cache.mark_answered(draft.to)
+                notify_cache.mark_answered(draft.to, app=draft.platform)
             except Exception:
                 pass
     if outcome.is_problem(result):

@@ -54,8 +54,10 @@ MESSAGE_WORDS = ("poslao vam je poruku", "poslala vam je poruku", "poslao ti je 
                  "direct message", "sent you a direct")
 PASSIVE_WORDS = ("liked", "started following", "followed you", "commented", "viewed your", "birthday",
                  "sviđa", "zapratio", "zapratila", "komentar", "pogledao", "rođendan", "congratulate")
-PROMO_WORDS = ("sale", "% off", "discount", "offer", "promo", "newsletter", "unsubscribe", "coupon",
-               "popust", "akcija", "ponuda", "kupon", "odjava", "reklam")
+RE_PROMO = re.compile(r"% off\b|\b(?:(?:on|flash|big|summer|winter|final|mega) sale|sale (?:ends|starts|now|is on)"
+                      r"|discounts?|offers?|promo\w*|newsletters?|unsubscribe|coupons?"
+                      r"|popust\w*|akcija|ponuda|kupon\w*|odjava|reklam\w*)\b")
+ANSWER_APPS = {"email": "gmail", "messenger": "facebook"}
 GROUP_BODY = re.compile(r"^[^\s:][^:\n]{0,40}: \S")
 
 Sink = Callable[[str, bool], None]
@@ -147,7 +149,7 @@ def _app_of(app_id: str, app_name: str, text: str) -> str:
 
 def _kind(app: str, title: str, body: str) -> str:
     blob = fold(f"{title} {body}")
-    if any(w in blob for w in PROMO_WORDS):
+    if RE_PROMO.search(fold(body)):
         return "promo"
     if app == "whatsapp":
         if GROUP_BODY.match(body.strip()) or re.search(r"\b\d+ (new )?(messages|poruka|poruke)\b", blob):
@@ -329,16 +331,19 @@ def unanswered(now: datetime | None = None) -> list[dict]:
     return [i for i in load(now) if i.get("kind") == "dm" and not i.get("answered")]
 
 
-def mark_answered(who: str, now: datetime | None = None) -> int:
-    target = fold(who)
+def mark_answered(who: str, now: datetime | None = None, app: str = "") -> int:
+    target = set(re.findall(r"[a-z0-9]+", fold(who)))
+    app = ANSWER_APPS.get(app, app)
     if not target:
         return 0
     with _lock:
         items = _fresh(_read_all(), now or _now())
         count = 0
         for item in items:
-            name = fold(item.get("who", ""))
-            if item.get("kind") == "dm" and not item.get("answered") and name and (target in name or name in target):
+            name = set(re.findall(r"[a-z0-9]+", fold(item.get("who", ""))))
+            if app and item.get("app") != app:
+                continue
+            if item.get("kind") == "dm" and not item.get("answered") and name and (target <= name or name <= target):
                 item["answered"] = True
                 count += 1
         if count:
