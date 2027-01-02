@@ -862,6 +862,11 @@ class JarvisLive:
         except Exception as e:
             print(f"[Routines] unavailable, using the fixed schedules: {e}")
         _modes.start()
+        try:
+            from plugins import market as _market
+            _market.resume_auto(self.ui)
+        except Exception as e:
+            print(f"[AutoInvest] unavailable: {e}")
 
         self._gestures = None
         self._napping = self._hibernating = False

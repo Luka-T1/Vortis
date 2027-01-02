@@ -146,8 +146,8 @@ def halt(on: bool) -> None:
         HALT.unlink()
 
 
-def ticket(index: int) -> dict:
-    code, out = run("ticket", ["show", "--index", str(index), "--json"])
+def ticket(index: int, *files: str) -> dict:
+    code, out = run("ticket", ["show", "--index", str(index), "--json", *files])
     start = out.find("{")
     if start < 0:
         raise MarketError(out or "no ticket")
