@@ -657,7 +657,9 @@ def take_screenshot():
 
 def lock_screen():
     if _OS == "Windows":
-        pyautogui.hotkey("win", "l")
+        from core.away import lock_workstation
+        if not lock_workstation():
+            raise OSError("Windows refused to lock the screen")
     elif _OS == "Darwin":
         subprocess.run(["pmset", "displaysleepnow"], capture_output=True)
     else:

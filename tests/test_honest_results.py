@@ -102,3 +102,17 @@ def test_csv_reads_filters_and_sorts(tmp_path):
     assert "Rows: 2" in file_processor._process_data(table, "csv", "info", {})
     assert "1 rows match" in file_processor._process_data(table, "csv", "filter", {"column": "n", "value": "2"})
     assert "Sorted" in file_processor._process_data(table, "csv", "sort", {"column": "n"})
+
+
+def test_lock_screen_uses_the_system_lock(monkeypatch):
+    from actions import computer_settings
+    from core import away
+
+    calls = []
+    monkeypatch.setattr(computer_settings, "_OS", "Windows")
+    monkeypatch.setattr(away, "lock_workstation", lambda: calls.append(1) or True)
+    computer_settings.lock_screen()
+    assert calls == [1]
+    monkeypatch.setattr(away, "lock_workstation", lambda: False)
+    with pytest.raises(OSError):
+        computer_settings.lock_screen()
