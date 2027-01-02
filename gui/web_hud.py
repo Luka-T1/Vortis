@@ -354,12 +354,27 @@ def set_ui_look(**opts) -> dict:
 
 
 def enter_home() -> None:
-    STATE.update(camera_backdrop=True)
+    from memory.config_manager import get_camera_home
+
+    if get_camera_home():
+        STATE.update(camera_backdrop=True)
+        _hands_with_camera(True)
+
+
+def _hands_with_camera(on: bool) -> None:
+    if on:
+        from core.gesture_modes import hands
+
+        hands(True)
 
 
 def camera_backdrop(on: bool | None = None) -> str:
     new = (not bool(STATE.get("camera_backdrop"))) if on is None else bool(on)
     STATE.update(camera_backdrop=new)
+    from memory.config_manager import save_camera_home
+
+    save_camera_home(new)
+    _hands_with_camera(new)
     STATE.toast("CAMERA BACKDROP " + ("ON" if new else "OFF"))
     return "Camera backdrop on." if new else "Camera backdrop off."
 
@@ -413,7 +428,7 @@ class Feeder:
         return bool(cfg.get("gemini_api_key")) and str(prov.get("mode") or "").lower() != "pipeline"
 
     def devices(self, cfg: dict) -> list:
-        from core import devices, phone_link, tv
+        from core import devices, phone_link, sensors, tv
         from core.hud_mirror import _MIRROR
 
         host = tv.target()
@@ -427,7 +442,7 @@ class Feeder:
             muted=bool(getattr(self.win, "_muted", False)),
             mic_name=str(cfg.get("input_device") or ""),
             gestures_on=cfg.get("gestures", True) is not False,
-            hands_seen=bool(hands.get("count")),
+            hands_seen=bool(hands.get("count")), hands_on="gestures" in sensors.active().get("camera", []),
         )
         return rows + [self.duet_row()]
 

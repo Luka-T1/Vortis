@@ -106,6 +106,10 @@ def close(name: str = "") -> str:
 
 def holo_desk(on: bool) -> str:
     STATE.update(holo_desk=bool(on), camera_backdrop=bool(on))
+    if on:
+        from core.gesture_modes import hands
+
+        hands(True)
     return "Holo desk on." if on else "Holo desk off."
 
 

@@ -1033,6 +1033,7 @@ class JarvisLive:
         web_hud.BACKDROP.asleep = True
         sleep_mode.AWAKE.clear()
         if self._gestures:
+            self._gestures_rest = not getattr(self._gestures, "running", True)
             self._gestures.stop()
         self.ui.put_away()
         self.request_reconnect(reason="sleep")
@@ -1067,7 +1068,7 @@ class JarvisLive:
         threading.Thread(target=self._greet_after_nap, daemon=True, name="after-sleep").start()
 
     def _greet_after_nap(self) -> None:
-        if self._gestures:
+        if self._gestures and not getattr(self, "_gestures_rest", False):
             old = self._gestures._thread
             if old is not None:
                 old.join(8.0)           # start() does nothing while the old thread still runs
@@ -1281,7 +1282,8 @@ class JarvisLive:
             from core import gesture_service
             from memory.config_manager import load_api_keys
 
-            if load_api_keys().get("gestures", True) is False or not gesture_service.available():
+            choice = load_api_keys().get("gestures")
+            if choice is False or not gesture_service.available():
                 return
             self._gestures = gesture_service.GestureService(
                 self._on_gesture, self._move_pointer, log=self.ui.write_log,
@@ -1297,7 +1299,12 @@ class JarvisLive:
             from core import clay_hands
 
             clay_hands.install(self._gestures.router)
-            self._gestures.start()
+            from core import gesture_modes
+
+            gesture_modes.on_hands(self._gestures.want)
+            self._gestures.always = choice is True
+            if self._gestures.always:
+                self._gestures.start()
         except Exception as e:
             print(f"[Gestures] unavailable: {e}")
 

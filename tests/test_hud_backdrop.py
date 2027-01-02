@@ -20,7 +20,10 @@ def test_hud_page_never_opens_the_camera_itself():
     assert "getUserMedia" not in page
 
 
-def test_camera_backdrop_toggles_and_sets():
+def test_camera_backdrop_toggles_and_sets(monkeypatch):
+    from memory import config_manager
+
+    monkeypatch.setattr(config_manager, "save_camera_home", lambda on: None)
     STATE.update(camera_backdrop=False)
     assert web_hud.camera_backdrop() == "Camera backdrop on."
     assert STATE.get("camera_backdrop") is True
@@ -35,7 +38,10 @@ def test_menu_lists_the_camera():
     assert "CAMERA" in web_hud.main_menu()
 
 
-def test_home_screen_is_the_camera_after_the_intro():
+def test_home_screen_is_the_camera_after_the_intro(monkeypatch):
+    from memory import config_manager
+
+    monkeypatch.setattr(config_manager, "get_camera_home", lambda: True)
     STATE.update(camera_backdrop=False)
     web_hud.enter_home()
     assert STATE.get("camera_backdrop") is True

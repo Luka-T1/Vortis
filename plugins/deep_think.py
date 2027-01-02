@@ -3,7 +3,6 @@
 The answer is worked out in the background so the live voice stays connected;
 it is shown on screen and spoken as soon as it arrives.
 """
-import threading
 
 from core import lifecycle, profile
 
@@ -54,16 +53,6 @@ def _llm():
     from providers import registry
 
     return registry.build("claude_account", get_provider_config("claude_account"))
-
-
-def _prewarm() -> None:
-    try:
-        _llm().prewarm(SESSION, _system())
-    except Exception as e:
-        print(f"[deep_think] warm-up skipped: {e}")
-
-
-threading.Thread(target=_prewarm, daemon=True, name="deep-think-warm").start()
 
 
 def _split(text: str) -> tuple[str, str]:

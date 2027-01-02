@@ -780,8 +780,28 @@ def router() -> Router:
     return _ROUTER
 
 
+_hands: Optional[Callable[[bool], None]] = None
+
+
+def on_hands(fn: Optional[Callable[[bool], None]]) -> None:
+    global _hands
+    _hands = fn
+
+
+def hands(on: bool = True) -> bool:
+    if _hands is None:
+        return False
+    try:
+        _hands(on)
+    except Exception as e:
+        print(f"[Gestures] {'on' if on else 'off'}: {e}")
+        return False
+    return True
+
+
 def set_mode(mode: str, sticky: bool = True) -> str:
     r = router()
+    hands(True)
     if mode == "auto":
         r.release()
         return r.mode

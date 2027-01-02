@@ -134,9 +134,49 @@ def close_idle() -> int:
     return closed
 
 
+SPARE_IDLE_S = 900.0
+_reaper: Optional[threading.Thread] = None
+_reaper_lock = threading.Lock()
+
+
+def close_spare(now: float | None = None) -> int:
+    now = time.monotonic() if now is None else now
+    closed = 0
+    for runner in list(_RUNNERS):
+        if not runner.spare or runner._proc is None or not runner.busy.acquire(blocking=False):
+            continue
+        try:
+            if now - runner.used_at >= SPARE_IDLE_S:
+                runner.close()
+                closed += 1
+        finally:
+            runner.busy.release()
+    return closed
+
+
+def _reap() -> None:
+    while True:
+        time.sleep(60.0)
+        try:
+            if close_spare():
+                print("[Runner] closed, unused for a while")
+        except Exception as e:
+            print(f"[Runner] {type(e).__name__}: {e}")
+
+
+def _start_reaper() -> None:
+    global _reaper
+    with _reaper_lock:
+        if _reaper is None:
+            _reaper = threading.Thread(target=_reap, daemon=True, name="runner-reaper")
+            _reaper.start()
+
+
 class Runner:
-    def __init__(self) -> None:
+    def __init__(self, spare: bool = False) -> None:
         _RUNNERS.add(self)
+        self.spare = spare
+        self.used_at = time.monotonic()
         self._proc: Optional[subprocess.Popen] = None
         self._events: "queue.Queue[dict]" = queue.Queue()
         self._lock = threading.Lock()
@@ -413,6 +453,8 @@ class ClaudeAccountLLM:
         with self._side_lock:
             runner = self._runner_for(session)
         with runner.busy:
+            runner.used_at = time.monotonic()
+            _start_reaper()
             runner.start()
             system = next((text_of(m.get("content")) for m in messages if m.get("role") == "system"), "")
             dialogue = [m for m in messages if m.get("role") != "system"]
@@ -446,6 +488,7 @@ class ClaudeAccountLLM:
                 "prompt": prompt,
             })
             out = self._collect(runner, turn, timeout or TURN_TIMEOUT, keep=bool(session))
+            runner.used_at = time.monotonic()
             done = getattr(runner, "last_done", None)
             if done:
                 runner.last_done = None
@@ -460,10 +503,10 @@ class ClaudeAccountLLM:
     def _runner_for(self, session: str | None) -> Runner:
         if session:
             if session not in self._named:
-                self._named[session] = Runner()
+                self._named[session] = Runner(spare=True)
             return self._named[session]
         if self._side is None:
-            self._side = Runner()
+            self._side = Runner(spare=True)
         return self._side
 
     def prewarm(self, session: str, system: str = "", model: str | None = None,

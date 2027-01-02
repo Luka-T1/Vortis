@@ -24,6 +24,7 @@ IDLE_FPS = 4
 IDLE_AFTER = 1.5
 REFRESH_IDLE = 2.0        # with no hand and a still picture, look again this often
 RETRY = 3.0
+OFF_AFTER = 180.0
 SIDE_SCORE = 0.8          # below this "left or right" is a guess, and a guess must not end a pinch
 
 
@@ -130,17 +131,35 @@ class GestureService:
         self.order = HandOrder()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self.always = False
+        self._wanted = 0.0
+
+    @property
+    def running(self) -> bool:
+        return bool(self._thread and self._thread.is_alive() and not self._stop.is_set())
+
+    def want(self, on: bool = True) -> None:
+        if not on:
+            self.stop()
+            return
+        self._wanted = time.monotonic()
+        self.start()
 
     @property
     def pointer(self) -> bool:
         return self.router.air_mouse
 
     def start(self) -> None:
-        if self._thread and self._thread.is_alive():
+        if self.running:
             return
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, daemon=True, name="gestures")
+        old, self._stop = self._thread, threading.Event()
+        self._thread = threading.Thread(target=self._run_after, args=(old,), daemon=True, name="gestures")
         self._thread.start()
+
+    def _run_after(self, old: Optional[threading.Thread]) -> None:
+        if old is not None and old.is_alive():
+            old.join(10.0)
+        self._run()
 
     def stop(self) -> None:
         self._stop.set()
@@ -151,6 +170,7 @@ class GestureService:
     def _run(self) -> None:
         import cv2
 
+        stop = self._stop
         try:
             recogniser = self._recognizer()
         except Exception as e:
@@ -168,9 +188,13 @@ class GestureService:
         from core.stillness import Stillness
 
         still = Stillness(REFRESH_IDLE)
-        sensors.start("gestures", "camera", stop=self.stop)
+        sensors.start("gestures", "camera", stop=stop.set)
         try:
-            while not self._stop.is_set():
+            while not stop.is_set():
+                if not self.always and time.monotonic() - max(seen, self._wanted) > OFF_AFTER:
+                    self.log("SYS: hand gestures off, no hand for a while.")
+                    stop.set()
+                    break
                 want = TARGET_FPS if time.monotonic() - seen < IDLE_AFTER else IDLE_FPS
                 if want != fps:
                     fps = want
@@ -183,10 +207,10 @@ class GestureService:
                     # and ignore the mouse.
                     self._drop_hand()
                     if webcam.error():
-                        self._stop.wait(RETRY)
+                        stop.wait(RETRY)
                     continue
                 if fps == IDLE_FPS and not still.moved(frame):
-                    self._stop.wait(max(0.0, 1.0 / fps - (time.monotonic() - tick)))
+                    stop.wait(max(0.0, 1.0 / fps - (time.monotonic() - tick)))
                     continue
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 ts = max(last_ts + 1, int((time.monotonic() - start) * 1000))
@@ -211,7 +235,7 @@ class GestureService:
                     seen = now
                 spare = 1.0 / fps - (time.monotonic() - tick)
                 if spare > 0:
-                    self._stop.wait(spare)
+                    stop.wait(spare)
         finally:
             self._drop_hand()
             webcam.drop("gestures")

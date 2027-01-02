@@ -1216,7 +1216,7 @@ class MainWindow(QMainWindow):
             ("VOICE", "GEMINI LIVE", 100 if live else 0, "ONLINE" if live else "OFFLINE"),
             ("REASONING", "CLAUDE", 100 if claude else 0, "ONLINE" if claude else "OFFLINE"),
             ("VISION", "HAND TRACKING", 100 if cfg.get("gestures", True) is not False else 0,
-             "ONLINE" if cfg.get("gestures", True) is not False else "OFFLINE"),
+             "ON REQUEST" if cfg.get("gestures") is None else "ONLINE" if cfg.get("gestures") else "OFFLINE"),
             ("MEMORY", "LOCAL", int(self.hud.t.ram), "ONLINE"),
         ]
         t = self.hud.t
