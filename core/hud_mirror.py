@@ -14,6 +14,7 @@ from socketserver import TCPServer
 from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
 
+from core.files import atomic_write
 from core.hud_state import STATE, HudState
 
 PORT = 8766
@@ -34,7 +35,7 @@ def access_key() -> str:
         pass
     key = secrets.token_urlsafe(9)
     KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
-    KEY_FILE.write_text(key, encoding="utf-8")
+    atomic_write(KEY_FILE, key)
     return key
 
 

@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from core.files import atomic_write
+
 TOOLS_DIR = Path(__file__).resolve().parent / "tools"
 HOME = Path.home() / ".vortis"
 TRADER = HOME / "trader"
@@ -65,7 +67,7 @@ class MarketError(RuntimeError):
 def ensure_config() -> dict:
     (TRADER / "state").mkdir(parents=True, exist_ok=True)
     if not CONFIG.exists():
-        CONFIG.write_text(json.dumps(DEFAULTS, indent=2), encoding="utf-8")
+        atomic_write(CONFIG, json.dumps(DEFAULTS, indent=2))
     try:
         cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
     except Exception as e:

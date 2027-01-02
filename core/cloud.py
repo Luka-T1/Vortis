@@ -85,6 +85,7 @@ from pathlib import Path
 
 # The time rules are shared with the desktop; the names this file has always
 # used stay importable from here.
+from core.files import atomic_write
 from core.routines.rules import ALL_DAYS, describe_rule, next_fire, parse_days, parse_hhmm, rule_from_args
 from core.routines.rules import hhmm as _hhmm
 
@@ -664,9 +665,7 @@ class _Doc:
             data = self._load()
             result = fn(data)
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.path)
+            atomic_write(self.path, json.dumps(data, indent=2, ensure_ascii=False))
             return result
 
 

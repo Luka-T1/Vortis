@@ -6,6 +6,8 @@ import threading
 import time
 from pathlib import Path
 
+from core.files import atomic_write
+
 STORE = Path.home() / ".vortis" / "held.json"
 MAX_ITEMS = 50
 
@@ -36,7 +38,7 @@ def _load() -> list[dict]:
 def _save() -> None:
     try:
         _path.parent.mkdir(parents=True, exist_ok=True)
-        _path.write_text(json.dumps(_items or [], ensure_ascii=False), encoding="utf-8")
+        atomic_write(_path, json.dumps(_items or [], ensure_ascii=False))
     except Exception:
         pass
 

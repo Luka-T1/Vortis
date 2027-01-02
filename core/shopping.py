@@ -8,6 +8,8 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+from core.files import atomic_write
+
 HOME = Path.home() / ".vortis"
 PATH = HOME / "shopping.json"
 RECEIPTS = HOME / "receipts"
@@ -34,9 +36,7 @@ def _load(path: Path) -> dict:
 
 def _save(data: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    atomic_write(path, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def split_items(text: str) -> list[str]:

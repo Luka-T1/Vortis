@@ -10,6 +10,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.files import atomic_write
+
 STATE = Path.home() / ".vortis" / "project.json"
 BACKUPS = Path.home() / ".vortis" / "project_backups"
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "env", "dist", "build", ".idea",
@@ -97,7 +99,7 @@ def remember(folder: Path) -> None:
         if STATE.exists():
             data = json.loads(STATE.read_text(encoding="utf-8"))
         recent = [str(folder)] + [x for x in data.get("recent", []) if x != str(folder)]
-        STATE.write_text(json.dumps({"last": str(folder), "recent": recent[:10]}, indent=1), encoding="utf-8")
+        atomic_write(STATE, json.dumps({"last": str(folder), "recent": recent[:10]}, indent=1))
     except Exception:
         pass
 

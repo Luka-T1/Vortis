@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Callable
 
 from core import hold
+from core.files import atomic_write
 
 REASON = "focus"
 LOG = Path.home() / ".vortis" / "focus_log.json"
@@ -110,7 +111,7 @@ class Pomodoro:
         data = dict(sorted(data.items())[-60:])
         try:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            self.log_path.write_text(json.dumps(data), encoding="utf-8")
+            atomic_write(self.log_path, json.dumps(data))
         except Exception:
             pass
 
