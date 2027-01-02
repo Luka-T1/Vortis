@@ -192,7 +192,7 @@ class TaskTools:
         return web.format_page(doc, args.get("max_chars") or 15_000)
 
     def _search(self, args: dict) -> str:
-        from actions.web_search import _ddg_news, _ddg_search
+        from core.ddg import _ddg_news, _ddg_search
 
         query = " ".join(str(args.get("query") or "").split())
         if not query:

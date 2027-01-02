@@ -462,7 +462,7 @@ class InventorService:
 
         path = p.get("path")
         if not path:
-            from core.revolver import newest_image
+            from core.pictures import newest_image
 
             found = newest_image()
             if found is None:

@@ -372,11 +372,11 @@ def handle_click(payload: dict, now: float | None = None, publisher=None) -> dic
 
 
 def show_fix(fid: str, notice: str = "") -> None:
-    from gui import web_hud
+    from core import screen
 
     fix = _fixes.get(fid)
     body = render_fix(fix, notice) if fix else f"<p>{html.escape(notice)}</p>"
-    web_hud.show_doc("GITHUB · PREDLOG POPRAVKE", tag="GITHUB", html=body)
+    screen.show_doc("GITHUB · PREDLOG POPRAVKE", tag="GITHUB", html=body)
 
 
 def start(action: str, name: str, announce) -> bool:
@@ -392,10 +392,10 @@ def start(action: str, name: str, announce) -> bool:
                     show_fix(done["id"])
                 announce(done["message"])
             else:
-                from gui import web_hud
+                from core import screen
 
                 result = scan()
-                web_hud.show_doc("GITHUB · PROVERA REPOA", tag="GITHUB", html=render_scan(result))
+                screen.show_doc("GITHUB · PROVERA REPOA", tag="GITHUB", html=render_scan(result))
                 announce(spoken(result))
         except Exception as e:
             print(f"[repo_check] {type(e).__name__}")

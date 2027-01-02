@@ -123,7 +123,7 @@ def _arrived(host: str, since: float, wait_s: float) -> bool:
 
 def _allow_through_firewall() -> None:
     from core.hud_mirror import PORT as HUD_PORT
-    from dashboard.server import fix_network_access
+    from core.lan_access import fix_network_access
 
     try:
         fix_network_access(HUD_PORT)

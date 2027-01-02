@@ -350,13 +350,13 @@ def test_desk_changes_compares_and_undoes(tmp_path):
 def test_spoken_skidpad_reaches_the_hud(monkeypatch):
     from core import lab
     from core.formula import desk as desks
-    from gui import web_hud
+    from core import screen
     from plugins import formula
 
     docs = []
     monkeypatch.setattr(desks, "_DESK", None)
     monkeypatch.setattr(lab, "_endpoint", lambda: {"port": 0, "key": ""})
-    monkeypatch.setattr(web_hud, "show_doc", lambda title, **k: docs.append((title, k)))
+    monkeypatch.setattr(screen, "show_doc", lambda title, **k: docs.append((title, k)))
     said = formula.run({"action": "command", "text": "simuliraj skidpad sa Ackermannom 60 posto"})
     assert said.startswith("Skidpad:") and "Ackermann 60 %" in said
     assert docs[0][0].endswith("Skidpad") and "iframe" in docs[0][1]["html"]

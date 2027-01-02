@@ -4,8 +4,7 @@ import threading
 
 import pytest
 
-from actions import background_monitor as bm
-from actions import web_search
+from core import monitors as bm
 from memory import memory_manager as mm
 
 
@@ -119,7 +118,7 @@ def test_check_keeps_what_changed_while_it_ran(path, monkeypatch):
             bm.remove_monitor("weather")
         return [{"title": f"News about {topic}"}]
 
-    monkeypatch.setattr(web_search, "_ddg_news", news)
+    monkeypatch.setattr("core.ddg._ddg_news", news)
     assert len(bm.check_all()) == 2
     data = stored(path)
     assert data["preferences"]["coffee"]["value"] == "black"

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from core import duet_bridge
+from core.files import atomic_write
 from core.routines import ownership
 
 PATH = duet_bridge.HOME / "agenda.json"
@@ -88,7 +89,7 @@ def _read() -> dict:
 def _write(data: dict) -> None:
     try:
         PATH.parent.mkdir(parents=True, exist_ok=True)
-        duet_bridge.atomic_write(PATH, json.dumps(data, ensure_ascii=False, indent=1))
+        atomic_write(PATH, json.dumps(data, ensure_ascii=False, indent=1))
     except OSError:
         pass
 

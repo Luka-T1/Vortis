@@ -106,7 +106,8 @@ WORKSPACE = BASE_DIR / "workspace"
 # the keyboard) are not "disabled" there, but absent.
 MANIFEST = (
     "core/__init__.py", "core/cloud.py", "core/action_loader.py", "core/confirm.py",
-    "core/gemini.py", "core/lazyimport.py", "core/outcome.py", "core/plugin_loader.py",
+    "core/ddg.py", "core/files.py", "core/gemini.py", "core/lazyimport.py", "core/monitors.py",
+    "core/outcome.py", "core/plugin_loader.py",
     "core/prompt.txt", "core/undo.py",
     # the engines both bodies run
     "core/tasks/__init__.py", "core/tasks/agents.py", "core/tasks/brain.py",
@@ -116,8 +117,7 @@ MANIFEST = (
     "core/routines/rules.py",
     "agents/general.md", "agents/researcher.md",
     "memory/__init__.py", "memory/config_manager.py", "memory/memory_manager.py",
-    "actions/background_monitor.py", "actions/file_processor.py",
-    "actions/system_monitor.py", "actions/web_search.py",
+    "actions/file_processor.py", "actions/system_monitor.py", "actions/web_search.py",
     "plugins/__init__.py", "plugins/_telegram_ops.py", "plugins/telegram_remote.py",
     "providers/__init__.py", "providers/audio.py", "providers/base.py",
     "providers/llm_openai.py", "providers/registry.py", "providers/schema.py",
@@ -138,7 +138,7 @@ IMPORT_CHECK = (
     "core.cloud", "core.gemini", "core.outcome", "core.action_loader",
     "core.tasks.brain", "core.tasks.engine", "core.tasks.research", "core.tasks.tools",
     "core.tasks.web", "core.routines.engine", "core.routines.rules",
-    "actions.web_search", "actions.file_processor", "actions.background_monitor",
+    "actions.web_search", "actions.file_processor", "core.monitors",
     "plugins.telegram_remote", "providers.registry", "providers.llm_openai",
     "google.genai", "bs4", "requests", "pdfplumber", "cryptography", "psutil",
 )
@@ -1429,7 +1429,7 @@ class ToolBox:
         return outcome.done("server_status", **facts)
 
     def _t_manage_monitor(self, a, ctx):
-        from actions.background_monitor import add_monitor, list_monitors, remove_monitor
+        from core.monitors import add_monitor, list_monitors, remove_monitor
         from core import outcome
         action, topic = str(a.get("action") or "list").lower(), str(a.get("topic") or "").strip()
         if action == "add" and topic and ctx.get("tainted"):
@@ -2344,7 +2344,7 @@ class Runtime:
                               and datetime.fromisoformat(j["finished"]).timestamp() > since][:6]
         if b["topics"]:
             try:
-                from actions.web_search import _ddg_news
+                from core.ddg import _ddg_news
                 for topic in b["topics"]:
                     rows = _ddg_news(topic, max_results=3) or []
                     news[topic] = [{"title": r.get("title", ""), "source": r.get("source", ""),
@@ -2413,7 +2413,7 @@ class Runtime:
             if self.state.desktop_online():
                 continue
             try:
-                from actions.background_monitor import check_all
+                from core.monitors import check_all
                 before = _monitors()
                 alerts = check_all()
                 # Tell the desktop what was checked and seen, so it does not

@@ -440,10 +440,10 @@ _DESK: Desk | None = None
 
 def _hud(result: dict) -> None:
     from core import lab
-    from gui import web_hud
+    from core import screen
 
     opened = lab.open_lab("formula", {}, result)
-    web_hud.show_doc(f"FORMULA · {html.escape(result['title'])}", tag="FORMULA", html=opened["html"])
+    screen.show_doc(f"FORMULA · {html.escape(result['title'])}", tag="FORMULA", html=opened["html"])
 
 
 def desk() -> Desk:

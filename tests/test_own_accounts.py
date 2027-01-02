@@ -16,7 +16,7 @@ import pytest
 
 from actions import (browser_control, browser_dm, code_helper, computer_control, computer_settings, dev_agent,
                      file_controller, open_app, send_message)
-from core import appmenu, chat_reader, confirm, gesture_modes, gmail_self, outbox, screenact, send_guard, whatsapp_self
+from core import app_launch, appmenu, chat_reader, confirm, gesture_modes, gmail_self, outbox, screenact, send_guard, whatsapp_self
 from core.operate import connectors, linked, tools
 from memory import config_manager
 
@@ -295,12 +295,12 @@ def test_the_mail_menu_has_no_send_key():
 
 def test_the_app_search_types_only_when_windows_search_is_open(monkeypatch):
     keys = []
-    monkeypatch.setattr(open_app, "_SYSTEM", "Windows")
-    monkeypatch.setattr(open_app, "_PYAUTOGUI", True)
-    monkeypatch.setattr(open_app.time, "sleep", lambda s: None)
-    monkeypatch.setattr(open_app, "pyautogui", type("K", (), {"press": keys.append, "write": lambda *a, **k: keys.append(a)}))
+    monkeypatch.setattr(app_launch, "_SYSTEM", "Windows")
+    monkeypatch.setattr(app_launch, "_PYAUTOGUI", True)
+    monkeypatch.setattr(app_launch.time, "sleep", lambda s: None)
+    monkeypatch.setattr(app_launch, "pyautogui", type("K", (), {"press": keys.append, "write": lambda *a, **k: keys.append(a)}))
     monkeypatch.setattr(send_guard, "windows_touched", lambda point=None: [("whatsapp.exe", "whatsapp")])
-    assert open_app._desktop_search("Spotify") is False and keys == ["win"]
+    assert app_launch._desktop_search("Spotify") is False and keys == ["win"]
 
 
 # ── the lock: no switch opens the networks where a mistake is not acceptable ──

@@ -124,7 +124,7 @@ def test_bridge_stores_agenda_and_sends_one_short_card(tmp_path, monkeypatch):
     for sub in (duet.INBOX, duet.OUTBOX, duet.DONE):
         (base / sub).mkdir(parents=True)
     monkeypatch.setenv("DUET_DIR", str(base))
-    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr("core.duet_home.ENV_FILES", ())
     monkeypatch.setattr(duet, "HOME", tmp_path / "home")
     monkeypatch.setattr(duet, "LEDGER", tmp_path / "home" / "duet_ledger.json")
     monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))
@@ -148,7 +148,7 @@ def test_bridge_skips_invalid_agenda(tmp_path, monkeypatch):
     for sub in (duet.INBOX, duet.DONE):
         (base / sub).mkdir(parents=True)
     monkeypatch.setenv("DUET_DIR", str(base))
-    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr("core.duet_home.ENV_FILES", ())
     monkeypatch.setattr(duet, "HOME", tmp_path / "home")
     monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))
     path = base / duet.INBOX / "bad.md"

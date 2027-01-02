@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from actions import window_control as W
+from core import windowing
 
 
 # ── offline: no window needed ────────────────────────────────────────────────
@@ -51,7 +52,7 @@ def test_app_with_no_window_is_reported_not_pretended():
 def test_never_offers_the_assistants_own_windows():
     from core import appidentity
     own = appidentity.own_pids()
-    offered = W._windows_of("") + W._windows_of("python") + W._windows_of("terminal")
+    offered = windowing._windows_of("") + windowing._windows_of("python") + windowing._windows_of("terminal")
     assert all(x["pid"] not in own for x in offered)
 
 
@@ -107,7 +108,7 @@ def test_every_action_on_a_real_window(tmp_path):
                     str(script), title], check=False)
 
     def mine():
-        return [r for r in W._windows_of(title) if r.get("title") == title]
+        return [r for r in windowing._windows_of(title) if r.get("title") == title]
 
     rows = []
     for _ in range(60):
@@ -123,10 +124,10 @@ def test_every_action_on_a_real_window(tmp_path):
         return W.window_control({"app": title, **p})
 
     # Read back in physical pixels, as the tool measures.
-    dpi = W.dpi_aware()
+    dpi = windowing.dpi_aware()
     dpi.__enter__()
     try:
-        assert len(W._windows_of(title)) == 1
+        assert len(windowing._windows_of(title)) == 1
         r = do(action="minimize")
         assert r.startswith("status=done") and W._user32.IsIconic(h), r
         r = do(action="restore")
@@ -134,18 +135,18 @@ def test_every_action_on_a_real_window(tmp_path):
         r = do(action="maximize")
         assert r.startswith("status=done") and W._user32.IsZoomed(h), r
 
-        work = W._work_area(h)
+        work = windowing._work_area(h)
         mid = (work[0] + work[2]) // 2
         r = do(action="snap_left")
-        ml, mt, mr, mb = W._frame_margins(h)
-        left, top, right, bottom = W._rect(h)
+        ml, mt, mr, mb = windowing._frame_margins(h)
+        left, top, right, bottom = windowing._rect(h)
         assert r.startswith("status=done"), r
         assert abs(left + ml - work[0]) <= 8 and abs(right - mr - mid) <= 8
         assert abs(top + mt - work[1]) <= 8 and abs(bottom - mb - work[3]) <= 8
 
         r = do(action="snap_right")
-        ml, mt, mr, mb = W._frame_margins(h)
-        left, top, right, bottom = W._rect(h)
+        ml, mt, mr, mb = windowing._frame_margins(h)
+        left, top, right, bottom = windowing._rect(h)
         assert r.startswith("status=done"), r
         assert abs(left + ml - mid) <= 8 and abs(right - mr - work[2]) <= 8
 
@@ -154,21 +155,21 @@ def test_every_action_on_a_real_window(tmp_path):
 
         # Moving to another monitor, also on a computer with one screen: a
         # second monitor is pretended to the right of the real one.
-        real = W._monitors
+        real = windowing._monitors
         one = real()[0]
         fake = [one, (one[2], one[1], one[2] + (one[2] - one[0]), one[3])]
-        W._monitors = lambda: fake
+        windowing._monitors = lambda: fake
         try:
             do(action="restore")
             r = do(action="move_to_monitor", monitor="next")
-            left, _t, right, _b = W._rect(h)
+            left, _t, right, _b = windowing._rect(h)
             assert r.startswith("status=done") and "monitor 2" in r and (left + right) // 2 >= fake[1][0], r
             r = do(action="move_to_monitor", monitor="1")
-            left, _t, right, _b = W._rect(h)
+            left, _t, right, _b = windowing._rect(h)
             assert r.startswith("status=done") and (left + right) // 2 < fake[0][2], r
             assert "already on monitor 1" in do(action="move_to_monitor", monitor="1")
         finally:
-            W._monitors = real
+            windowing._monitors = real
         assert do(action="move_to_monitor", monitor="7").startswith("status=failed")
 
         r = do(action="volume", value="20")

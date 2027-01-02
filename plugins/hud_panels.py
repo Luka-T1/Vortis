@@ -47,25 +47,9 @@ PLUGIN = {
 }
 
 
-def _open(item: dict) -> str:
-    from core import hud_views
-
-    if item["kind"] == "panel":
-        return hud_views.show(item["target"])
-    if item["kind"] == "app":
-        from core.operate.apps import launch
-
-        return launch({"name": item["target"]})
-    import threading
-    import webbrowser
-
-    threading.Thread(target=webbrowser.open, args=(item["target"],), daemon=True).start()
-    return f"Opening {item['label'].title()}."
-
-
 def run(parameters: dict, player=None, session_memory=None) -> str:
     from core import hud_views
-    from core.dock import dock
+    from core.dock import dock, open_item
     from core.hud_state import STATE
 
     action = str(parameters.get("action") or "").lower()
@@ -103,7 +87,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         out = d.remove(label)
     elif action == "dock_open":
         item = d.find(label)
-        out = _open(item) if item else f"{label or 'That'} is not on the dock."
+        out = open_item(item) if item else f"{label or 'That'} is not on the dock."
     elif action == "dock_list":
         return "On the dock: " + ", ".join(i["label"].title() for i in d.items()) + "."
     elif action == "dock_reset":

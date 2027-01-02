@@ -5,7 +5,7 @@ import threading
 import unicodedata
 from pathlib import Path
 
-from core import duet_bridge
+from core.duet_home import duet_dir
 
 LIMIT = 1200
 BRAND = ("brand-kit/BRAND-KIT.md", "Kratko za prompt")
@@ -49,7 +49,7 @@ def extract(text: str, heading: str, limit: int = LIMIT) -> str:
 
 
 def _load(spec: tuple[str, str]) -> str:
-    base = duet_bridge.duet_dir()
+    base = duet_dir()
     if base is None:
         return ""
     path = base / spec[0]

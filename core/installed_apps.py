@@ -320,7 +320,7 @@ def _load() -> list[App]:
 
 
 def _save(apps: list[App]) -> None:
-    from core.duet_bridge import atomic_write
+    from core.files import atomic_write
 
     try:
         STORE.parent.mkdir(parents=True, exist_ok=True)

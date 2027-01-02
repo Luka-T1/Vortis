@@ -122,3 +122,18 @@ def dock() -> Dock:
     if _DOCK is None:
         _DOCK = Dock()
     return _DOCK
+
+
+def open_item(item: dict) -> str:
+    from core import hud_views
+
+    if item["kind"] == "panel":
+        return hud_views.show(item["target"])
+    if item["kind"] == "app":
+        from core.operate.apps import launch
+
+        return launch({"name": item["target"]})
+    import webbrowser
+
+    threading.Thread(target=webbrowser.open, args=(item["target"],), daemon=True).start()
+    return f"Opening {item['label'].title()}."

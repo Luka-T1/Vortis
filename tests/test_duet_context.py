@@ -14,7 +14,7 @@ def base(tmp_path, monkeypatch):
     (root / "brand-kit").mkdir(parents=True)
     (root / "second-brain").mkdir()
     monkeypatch.setenv("DUET_DIR", str(root))
-    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr("core.duet_home.ENV_FILES", ())
     monkeypatch.setattr(ctx, "_cache", {})
     monkeypatch.setattr(outbox, "STYLE_DIR", tmp_path / "none")
     return root

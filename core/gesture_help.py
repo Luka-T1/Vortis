@@ -167,25 +167,25 @@ def close_after_s() -> float:
 
 
 def _close_if_still(doc_id) -> None:
-    from gui import web_hud
+    from core import screen
     from core.hud_state import STATE
 
     current = STATE.get("doc")
     if current and current.get("id") == doc_id:
-        web_hud.close_doc()
+        screen.close_doc()
 
 
 def show() -> bool:
     global _timer
     from core import gesture_modes, session_rules
     from core.gestures import load_bindings
-    from gui import web_hud
+    from core import screen
 
     r = gesture_modes.router()
-    web_hud.show_doc("Gestovi" if session_rules.is_serbian() else "Gestures", tag="GESTURES",
+    screen.show_doc("Gestovi" if session_rules.is_serbian() else "Gestures", tag="GESTURES",
                      html=page(r.mode, r.bindings.get(r.mode, {}), load_bindings(), r.air_mouse,
                                serbian=session_rules.is_serbian()))
-    doc = web_hud._LAST.get("doc") or {}
+    doc = screen.LAST.get("doc") or {}
     if _timer:
         _timer.cancel()
     _timer = threading.Timer(close_after_s(), _close_if_still, args=(doc.get("id"),))

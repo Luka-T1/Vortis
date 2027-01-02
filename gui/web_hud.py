@@ -14,7 +14,9 @@ from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QObject, QTimer, QUrl, pyqtSignal, pyqtSlot
 
+from core import hud_mirror, screen
 from core.hud_state import STATE
+from core.screen import LAST as _LAST, close_doc, show_doc
 
 PAGE = Path(__file__).resolve().parent / "web_hud" / "hud.html"
 CAM_FPS = 10
@@ -566,24 +568,7 @@ class Feeder:
             STATE.update(menu=labels, menu_app=title)
 
 
-_LAST: dict = {}
-_SEQ = [0]
 _STYLE_RE = re.compile(r"(font-family|font-size|font-weight|font-style|line-height|margin[-a-z]*|-qt-[-a-z]+|text-indent)\s*:[^;\"]*;?", re.I)
-
-
-def show_doc(title: str, *, tag: str = "", text: str = "", html: str = "", image: str = "",
-             file: str = "", keep: bool = False) -> None:
-    _SEQ[0] += 1
-    doc = {"id": _SEQ[0], "title": title or "", "tag": tag or time.strftime("%H:%M"),
-           "text": text or "", "html": html or "", "keep": keep}
-    if image:
-        doc["image"], doc["file"] = image, file
-    _LAST["doc"] = doc
-    from core import clay
-
-    if clay.is_open():
-        clay.desk().hide()  # one thing at a time; the bodies stay on the desk
-    STATE.update(doc=doc)
 
 
 def show_errors() -> None:
@@ -595,13 +580,6 @@ def show_errors() -> None:
         return
     lines = [f"- `{t}` **{src}** {text}" + (f" (x{n})" if n > 1 else "") for t, src, text, n in reversed(rows)]
     show_doc("Errors", tag=f"{len(rows)} LOGGED", text="\n".join(lines))
-
-
-def close_doc() -> bool:
-    if STATE.get("doc"):
-        STATE.update(doc=None)
-        return True
-    return False
 
 
 def _clean_html(raw: str) -> str:
@@ -888,12 +866,11 @@ def _drop(win, card: str, target: str) -> None:
 
 
 def _dock_open(label: str) -> None:
-    from core.dock import dock
-    from plugins.hud_panels import _open
+    from core.dock import dock, open_item
 
     item = dock().find(label)
     if item:
-        STATE.toast(_open(item).upper()[:60])
+        STATE.toast(open_item(item).upper()[:60])
 
 
 def _holo() -> None:
@@ -1095,3 +1072,24 @@ def run_builtin(win, name: str) -> str:
     else:
         return ""
     return name.upper()
+
+
+def _clear_desk() -> None:
+    from core import clay
+
+    if clay.is_open():
+        clay.desk().hide()  # one thing at a time; the bodies stay on the desk
+
+
+screen.before_show[:] = [_clear_desk]
+screen.provide("builtin", run_builtin)
+screen.provide("part", lambda: _bg(_holo))
+
+
+def _code_on_tv():
+    from core import code_tv
+
+    return code_tv.BOARD, code_tv.CAMERA
+
+
+hud_mirror.code_source = _code_on_tv

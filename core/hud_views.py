@@ -163,9 +163,9 @@ def scroll_by(amount: float) -> None:
 
 def show_again() -> str:
     """The last document, back on the screen."""
-    from gui import web_hud
+    from core import screen
 
-    doc = web_hud._LAST.get("doc")
+    doc = screen.LAST.get("doc")
     if not doc:
         return "Nothing has been shown yet."
     STATE.update(doc=doc)
@@ -176,9 +176,9 @@ def show_part() -> str:
     held = STATE.get("holo") or {}
     if held.get("open"):
         return "The 3D part is already on the screen."
-    from gui import web_hud
+    from core import screen
 
-    web_hud._bg(web_hud._holo)
+    screen.call("part")
     return "The 3D part is coming up on the screen."
 
 

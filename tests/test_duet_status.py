@@ -13,7 +13,7 @@ def bridge(tmp_path, monkeypatch):
     base = tmp_path / "duet"
     base.mkdir()
     monkeypatch.setenv("DUET_DIR", str(base))
-    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr("core.duet_home.ENV_FILES", ())
     monkeypatch.setattr(duet, "HOME", tmp_path / "home")
     monkeypatch.setattr(duet, "LEDGER", tmp_path / "home" / "duet_ledger.json")
     monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))
@@ -54,7 +54,8 @@ def test_record_keeps_the_newest_and_never_the_future():
     assert duet_status.last_answer() == NOW
 
 
-def test_processed_file_updates_last_answer(bridge):
+def test_processed_file_updates_last_answer(bridge, monkeypatch):
+    monkeypatch.setattr(duet, "on_answer", [duet_status.record])
     inbox = bridge / duet.INBOX
     inbox.mkdir()
     done = bridge / duet.DONE

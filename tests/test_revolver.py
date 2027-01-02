@@ -110,7 +110,7 @@ def test_image_round_uses_the_newest_picture_and_the_part_width(monkeypatch, tmp
     import core.inventor.service as service
 
     monkeypatch.setattr(service, "service", lambda: Svc())
-    monkeypatch.setattr(revolver, "newest_image", lambda dirs=None: revolver.Path(new))
+    monkeypatch.setattr(revolver, "newest_image", lambda dirs=None: new)
     assert revolver.fire("inventor", "ref.image") == "placed"
     assert calls == [("image", {"path": str(new), "on": "top", "width": 120.0})]
     assert revolver.newest_image([tmp_path]) == new
@@ -176,11 +176,10 @@ def test_home_revolver_lists_apps_then_their_functions(monkeypatch):
 
 
 def test_app_round_opens_the_app_before_sending_keys(monkeypatch):
-    from actions import open_app
-    from core import appmenu
+    from core import app_launch, appmenu
 
     launched, sent = [], []
-    monkeypatch.setattr(open_app, "_launch_windows", lambda name: launched.append(name) or True)
+    monkeypatch.setattr(app_launch, "_launch_windows", lambda name: launched.append(name) or True)
     monkeypatch.setattr(appmenu, "current", lambda: "default")
     monkeypatch.setattr(appmenu, "send", lambda combo: sent.append(combo) or True)
     monkeypatch.setattr(revolver, "APP_WAIT", 0)

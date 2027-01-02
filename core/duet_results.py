@@ -752,10 +752,10 @@ def on_screen(text, now: datetime | None = None, sources: Sources | None = None)
         return None
     try:
         from core import reports
-        from gui import web_hud
+        from core import screen
 
         title = str(doc.meta.get("title") or "Jutarnji pregled")
-        web_hud.show_doc(title, tag="DUET", html=reports.render(title, doc.body),
+        screen.show_doc(title, tag="DUET", html=reports.render(title, doc.body),
                          text=doc.body[:4000], keep=True)
     except Exception as e:
         print(f"[Duet] overview not shown: {e}")

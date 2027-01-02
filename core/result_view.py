@@ -64,9 +64,9 @@ def show(tool: str, args: dict, result: str, player=None) -> bool:
     title, text = found
     try:
         if getattr(getattr(player, "_win", None), "web_hud", None) is not None:
-            from gui import web_hud
+            from core import screen
 
-            web_hud.show_doc(title, text=text)
+            screen.show_doc(title, text=text)
         else:
             player.show_content(title, text)
     except Exception as e:

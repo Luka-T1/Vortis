@@ -78,7 +78,7 @@ def attn(tmp_path, monkeypatch):
     monkeypatch.setattr(gi, "items", lambda: [])
     monkeypatch.setattr(confirm, "_pending", None)
     monkeypatch.setattr(outbox, "_pending", None)
-    monkeypatch.setattr("gui.web_hud.show_doc", lambda *a, **k: None)
+    monkeypatch.setattr("core.screen.show_doc", lambda *a, **k: None)
 
 
 def cached(who, text, minutes, key):
@@ -133,7 +133,7 @@ def duet_dir(tmp_path, monkeypatch):
     (base / duet.DONE).mkdir()
     monkeypatch.setenv("DUET_DIR", str(base))
     monkeypatch.setenv("DUET_LOCAL_ROOTS", str(tmp_path / "local"))
-    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr("core.duet_home.ENV_FILES", ())
     monkeypatch.setattr(duet, "HOME", tmp_path / "home")
     monkeypatch.setattr(duet, "LEDGER", tmp_path / "home" / "duet_ledger.json")
     monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))

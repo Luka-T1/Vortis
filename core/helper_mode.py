@@ -93,7 +93,7 @@ def plan(windows: list[dict], target: dict) -> list[tuple[int, int, int, int]] |
 def _dpi():
     if sys.platform != "win32":
         return nullcontext()
-    from actions.window_control import dpi_aware
+    from core.windowing import dpi_aware
 
     return dpi_aware()
 
@@ -373,7 +373,7 @@ def side_by_side(editor_hwnd: int, page: Path) -> bool:
         return False
     import ctypes
 
-    from actions import window_control as wc
+    from core import windowing as wc
 
     subprocess.Popen([edge, f"--app={page.as_uri()}"])
     view = 0

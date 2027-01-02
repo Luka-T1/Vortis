@@ -16,11 +16,12 @@ from typing import Callable
 
 import yaml
 
+from core.duet_home import _read_env_value, duet_dir
+from core.files import atomic_write
+
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / ".vortis"
 LEDGER = HOME / "duet_ledger.json"
-KEYS_FILE = HOME / "cloud-keys.env"
-ENV_FILES = (ROOT / ".env", KEYS_FILE)
 
 OUTBOX = "to-duet"
 INBOX = "duet-output"
@@ -88,27 +89,6 @@ def _warn_once(key: str, message: str) -> None:
     if key not in _warned:
         _warned.add(key)
         _log(message)
-
-
-def _read_env_value(name: str) -> str:
-    value = os.environ.get(name, "").strip()
-    if value:
-        return value
-    for path in ENV_FILES:
-        try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            continue
-        for line in lines:
-            key, sep, raw = line.partition("=")
-            if sep and key.strip() == name:
-                return raw.strip().strip('"').strip("'")
-    return ""
-
-
-def duet_dir() -> Path | None:
-    raw = _read_env_value("DUET_DIR")
-    return Path(raw).expanduser() if raw else None
 
 
 def _folder(name: str) -> Path:
@@ -204,22 +184,6 @@ def decode_text(data: bytes) -> str:
 
 def read_text(path: Path) -> str:
     return decode_text(path.read_bytes())
-
-
-def atomic_write(path: Path, text: str) -> None:
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    try:
-        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
-        raise
 
 
 def _ledger() -> dict:
@@ -998,12 +962,11 @@ def process_file(path: Path, done: Path, notify: Notify | None = None) -> bool:
         log_event("received", f"{kind} {meta.get('id', path.stem)}")
         if notify:
             _call_notify(notify, priority, tldr(meta, body), result_info(meta, body, priority))
-    try:
-        from core import duet_status
-
-        duet_status.record(meta, path)
-    except Exception as e:
-        _log(f"last answer not recorded: {e!r}")
+    for record in on_answer:
+        try:
+            record(meta, path)
+        except Exception as e:
+            _log(f"last answer not recorded: {e!r}")
     _move_to_done(path, done)
     _bad_files.discard(path.name)
     return True
@@ -1071,17 +1034,20 @@ class Poller:
                 poll_once(self.notify)
             except Exception as e:
                 _log(f"poll failed: {e!r}")
-            try:
-                from core import duet_selftest
-
-                duet_selftest.check()
-            except Exception as e:
-                _log(f"self-test check failed: {e!r}")
+            for check in on_poll:
+                try:
+                    check()
+                except Exception as e:
+                    _log(f"self-test check failed: {e!r}")
             fast = time.monotonic() < _fast_until
             self.stop_event.wait(min(self.interval, FAST_POLL_SECONDS) if fast else self.interval)
 
 
 _poller: Poller | None = None
+
+
+on_answer: list[Callable] = []
+on_poll: list[Callable[[], None]] = []
 
 
 def poller_alive() -> bool:

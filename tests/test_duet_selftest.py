@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from core import duet_bridge as duet
-from core import duet_selftest as st
+from core import duet_selftest as st, duet_start
 
 T0 = datetime(2026, 12, 14, 8, 45, tzinfo=timezone.utc)
 
@@ -25,7 +25,7 @@ def bridge(tmp_path, monkeypatch):
     base.mkdir()
     monkeypatch.setenv("DUET_DIR", str(base))
     monkeypatch.delenv("DUET_SELFTEST_MINUTES", raising=False)
-    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr("core.duet_home.ENV_FILES", ())
     monkeypatch.setattr(duet, "HOME", tmp_path / "home")
     monkeypatch.setattr(duet, "LEDGER", tmp_path / "home" / "duet_ledger.json")
     monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))
@@ -114,6 +114,10 @@ def test_poller_loop_runs_check(monkeypatch):
     calls = []
     monkeypatch.setattr(st, "check", lambda *a: calls.append(1))
     monkeypatch.setattr(duet, "poll_once", lambda notify=None: 0)
+    monkeypatch.setattr(duet, "on_answer", [])
+    monkeypatch.setattr(duet, "on_poll", [])
+    monkeypatch.setattr(duet, "start", lambda notify, interval: notify)
+    assert duet_start.start("card") == "card" and duet.on_answer
     poller = duet.Poller(interval=0)
     poller.stop_event.set()
     poller.stop_event.clear()

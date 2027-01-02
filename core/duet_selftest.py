@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timedelta
 
 from core import duet_bridge
+from core.files import atomic_write
 
 DEFAULT_MINUTES = 30
 STALE_AFTER = timedelta(hours=3)
@@ -34,7 +35,7 @@ def _load() -> dict:
 def _save(data: dict) -> None:
     try:
         _state_path().parent.mkdir(parents=True, exist_ok=True)
-        duet_bridge.atomic_write(_state_path(), json.dumps(data, ensure_ascii=False, indent=1))
+        atomic_write(_state_path(), json.dumps(data, ensure_ascii=False, indent=1))
     except OSError as e:
         duet_bridge._warn_once("selftest", f"self-test state not saved: {e}")
 
