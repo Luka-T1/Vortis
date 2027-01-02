@@ -305,6 +305,9 @@ def _self_has_keyboard() -> bool:
         return False
 
 
+SECRET_FIELD = "that is a password or other secret field; the user has to type in it themselves"
+
+
 def _resolve(target: Target, action: str, *, for_typing: bool = False
              ) -> tuple[Optional[Point], Optional[Act]]:
     """A target to a point, or a refusal that says exactly what was wrong.
@@ -339,8 +342,7 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
         # The one refusal with no override. See the module docstring.
         return None, _fail(
             action,
-            "that is a password or other secret field; the user has to type "
-            "in it themselves",
+            SECRET_FIELD,
             target=el.label, origin="element")
 
     cx, cy = el.center
@@ -719,7 +721,19 @@ _KEY_ALIASES = {
     "back": "backspace", "bksp": "backspace",
     "arrowup": "up", "arrowdown": "down",
     "arrowleft": "left", "arrowright": "right",
+    "plus": "+", "minus": "-",
 }
+_TWO_WORD_KEYS = ((r"\b(page|volume) (up|down)\b", r"\1\2"), (r"\bprint screen\b", "printscreen"),
+                  (r"\b(caps|num|scroll) lock\b", r"\1lock"), (r"\bspace bar\b", "space"),
+                  (r"\barrow (up|down|left|right)\b", r"\1"), (r"\b(up|down|left|right) arrow\b", r"\1"))
+
+
+def split_keys(keys: str) -> list[str]:
+    text = " ".join(str(keys or "").lower().split())
+    for rule, name in _TWO_WORD_KEYS:
+        text = re.sub(rule, name, text)
+    last = ["+"] if text.endswith("+") else []
+    return [normalise_key(k) for k in re.split(r"[+\s]+", text) if k] + last
 
 
 def normalise_key(name: str) -> str:
@@ -866,9 +880,12 @@ def press(keys: str, *, presses: int = 1) -> Act:
     if not ok:
         return _fail("press", why)
 
-    parts = [normalise_key(k) for k in re.split(r"[+\s]+", str(keys or "")) if k.strip()]
+    parts = split_keys(keys)
     if not parts:
         return _fail("press", "no key was given")
+    unknown = [k for k in parts if not pyautogui.isValidKey(k)]
+    if unknown:
+        return _fail("press", f"there is no key named {unknown[0]!r}", target="+".join(parts))
     if _self_has_keyboard():
         return _fail("press", SELF_FOCUS, target="+".join(parts))
 
@@ -985,11 +1002,17 @@ def type_text(text: str, *, target: Optional[Target] = None,
                detail=f"typed {shown!r} ({len(text)} chars, {how})")
 
 
+def _typing_blocked() -> str:
+    from core import screenview
+
+    return _front_sends() or (SECRET_FIELD if screenview.focused_is_secret() else "")
+
+
 def _deliver_text(text: str) -> tuple[str, str]:
     """(how it was delivered, "") or ("", why it could not be)."""
     if not text:
         return "nothing to type", ""
-    blocked = _front_sends()
+    blocked = _typing_blocked()
     if blocked:
         return "", blocked
     reasons: list[str] = []
@@ -1004,7 +1027,7 @@ def _deliver_text(text: str) -> tuple[str, str]:
             return "unicode input", ""
         reasons.append(problem)
 
-    blocked = _front_sends()
+    blocked = _typing_blocked()
     if blocked:
         return "", blocked
     problem = _paste(text)
@@ -1015,7 +1038,7 @@ def _deliver_text(text: str) -> tuple[str, str]:
     # The last resort, and only for plain ASCII: key presses, which are right
     # on a US layout and may alter symbols on others. Said in the result.
     if _is_ascii(text):
-        blocked = _front_sends()
+        blocked = _typing_blocked()
         if blocked:
             return "", blocked
         pyautogui.write(text, interval=ASCII_INTERVAL)
