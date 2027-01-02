@@ -28,10 +28,10 @@ def new_id() -> str:
     return f"t{time.strftime('%m%d')}{secrets.token_hex(3)}"
 
 
-def write_json(path: Path, data) -> None:
+def write_json(path: Path, data, indent: int = 1) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=indent), encoding="utf-8")
     # A virus scanner or an indexer can hold the target for a moment on Windows;
     # one of those should cost a retry, not a lost checkpoint.
     for attempt in range(5):
@@ -50,6 +50,28 @@ def read_json(path: Path, default):
         return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return default
+
+
+def read_or_set_aside(path: Path) -> dict | None:
+    for attempt in range(5):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except OSError:
+            if attempt == 4:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+            continue
+        except ValueError:
+            break
+        if isinstance(data, dict):
+            return data
+        break
+    broken = path.with_name(f"{path.name}.broken-{time.strftime('%Y%m%d-%H%M%S')}")
+    os.replace(path, broken)
+    print(f"[Store] {path.name} could not be read and was kept as {broken.name}")
+    return None
 
 
 class TaskStore:

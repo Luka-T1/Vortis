@@ -2740,7 +2740,14 @@ class JarvisLive:
             key      = args.get("key", "")
             value    = args.get("value", "")
             if key and value:
-                update_memory({category: {key: {"value": value}}})
+                try:
+                    update_memory({category: {key: {"value": value}}})
+                except OSError as e:
+                    print(f"[Memory] save_memory failed: {type(e).__name__}")
+                    return types.FunctionResponse(
+                        id=fc.id, name=name,
+                        response={"result": "Not saved: the memory file is locked right now. Tell the user."}
+                    )
                 print(f"[Memory] 💾 save_memory: {category}/{key} = [hidden] chars={len(str(value))}")
             if not self.ui.muted:
                 self.ui.set_state("LISTENING")

@@ -1310,7 +1310,10 @@ class MemoryOverlay(_HudOverlay):
 
     def _forget(self, category: str, key: str):
         from memory.memory_manager import forget
-        forget(key, category)
+        try:
+            forget(key, category)
+        except OSError as e:
+            print(f"[Memory] forget failed: {type(e).__name__}")
         # Rebuild on the NEXT event-loop turn, not inside this click handler.
         # The rebuild destroys the very ✕ button that emitted this signal, and
         # Qt is entitled to touch the sender after a slot returns; tearing it

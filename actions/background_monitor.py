@@ -3,11 +3,11 @@ BackgroundMonitor — user-configured topic watching.
 Checks DDG news once per day per topic; alerts JARVIS when a new headline appears.
 No crypto, no finance, no uninvited tracking.
 """
+import copy
 import hashlib
-import json
 import re
+from contextlib import contextmanager
 from datetime import datetime
-from pathlib import Path
 
 
 # ── Blocked categories (never monitor regardless of what user says) ────────────
@@ -29,7 +29,7 @@ def _is_blocked(topic: str) -> bool:
 # ── Slug / hash helpers ────────────────────────────────────────────────────────
 
 def _slug(topic: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", topic.lower().strip())[:40].strip("_")
+    return re.sub(r"[\W_]+", "_", topic.lower().strip())[:40].strip("_")
 
 def _title_hash(title: str) -> str:
     return hashlib.md5(title.encode("utf-8", errors="ignore")).hexdigest()[:12]
@@ -42,16 +42,25 @@ def _load() -> dict:
     data = load_memory().get("monitors", {})
     return data if isinstance(data, dict) else {}
 
-def _save(monitors: dict) -> None:
-    from memory.memory_manager import load_memory, MEMORY_PATH, _lock
-    memory = load_memory()
-    memory["monitors"] = monitors
-    with _lock:
-        MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-        MEMORY_PATH.write_text(
-            json.dumps(memory, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+@contextmanager
+def _editing():
+    from memory import memory_manager as mm
+    with mm._lock:
+        memory = mm._read()
+        monitors = memory.get("monitors")
+        if not isinstance(monitors, dict):
+            monitors = memory["monitors"] = {}
+        before = copy.deepcopy(monitors)
+        yield monitors
+        if monitors != before:
+            mm._write(memory)
+
+
+def _find(monitors: dict, topic: str) -> str | None:
+    slug = _slug(topic)
+    if slug in monitors:
+        return slug
+    return next((k for k, v in monitors.items() if v.get("topic", "").lower() == topic.lower()), None)
 
 
 # ── Public API ─────────────────────────────────────────────────────────────────
@@ -62,36 +71,30 @@ def add_monitor(topic: str) -> str:
         return "Please specify a topic to monitor."
     if _is_blocked(topic):
         return "I don't monitor crypto or financial topics."
-    monitors = _load()
-    slug = _slug(topic)
-    if slug in monitors:
-        return f"Already monitoring: {monitors[slug]['topic']}"
-    monitors[slug] = {
-        "topic":      topic,
-        "added":      datetime.now().strftime("%Y-%m-%d"),
-        "last_check": "",
-        "last_hash":  "",
-    }
-    _save(monitors)
+    with _editing() as monitors:
+        known = _find(monitors, topic)
+        if known is not None:
+            return f"Already monitoring: {monitors[known]['topic']}"
+        monitors[_slug(topic)] = {
+            "topic":      topic,
+            "added":      datetime.now().strftime("%Y-%m-%d"),
+            "last_check": "",
+            "last_hash":  "",
+        }
     print(f"[Monitor] ➕ Added: {topic}")
     return f"Now monitoring: {topic}"
 
 
 def remove_monitor(topic: str) -> str:
     topic = topic.strip().lower()
-    monitors = _load()
-    # exact slug match first
-    slug = _slug(topic)
-    if slug in monitors:
-        label = monitors.pop(slug)["topic"]
-        _save(monitors)
-        return f"Stopped monitoring: {label}"
-    # partial match fallback
-    for key, val in list(monitors.items()):
-        if topic in val.get("topic", "").lower():
-            label = monitors.pop(key)["topic"]
-            _save(monitors)
-            return f"Stopped monitoring: {label}"
+    with _editing() as monitors:
+        # exact slug match first
+        key = _find(monitors, topic)
+        # partial match fallback
+        if key is None:
+            key = next((k for k, v in monitors.items() if topic in v.get("topic", "").lower()), None)
+        if key is not None:
+            return f"Stopped monitoring: {monitors.pop(key)['topic']}"
     return f"Not found in monitored topics: {topic}"
 
 
@@ -112,7 +115,7 @@ def check_all() -> list[str]:
 
     today   = datetime.now().strftime("%Y-%m-%d")
     alerts  = []
-    changed = False
+    checked = {}
 
     for slug, data in monitors.items():
         if data.get("last_check") == today:
@@ -122,8 +125,7 @@ def check_all() -> list[str]:
         try:
             results = _ddg_news(topic, max_results=5)
             if not results:
-                monitors[slug]["last_check"] = today
-                changed = True
+                checked[slug] = {"last_check": today}
                 continue
 
             top   = results[0]
@@ -132,13 +134,12 @@ def check_all() -> list[str]:
                 continue
 
             h = _title_hash(title)
-            monitors[slug]["last_check"] = today
-            changed = True
+            checked[slug] = {"last_check": today}
 
             if h == data.get("last_hash"):
                 continue                 # same headline as last check — no alert
 
-            monitors[slug]["last_hash"] = h
+            checked[slug]["last_hash"] = h
 
             snippet = top.get("snippet", "")[:150]
             source  = top.get("source", "")
@@ -153,7 +154,10 @@ def check_all() -> list[str]:
         except Exception as e:
             print(f"[Monitor] ⚠️ Check failed for '{topic}': {e}")
 
-    if changed:
-        _save(monitors)
+    if checked:
+        with _editing() as fresh:
+            for slug, fields in checked.items():
+                if slug in fresh and fresh[slug].get("topic") == monitors[slug].get("topic"):
+                    fresh[slug].update(fields)
 
     return alerts
