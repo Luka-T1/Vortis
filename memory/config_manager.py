@@ -264,6 +264,15 @@ def save_hud_style(style: str) -> None:
     _save_flag("hud_style", s if s in HUD_STYLES else "face")
 
 
+def get_camera_home() -> bool:
+    return load_api_keys().get("camera_home") is True
+
+
+def save_camera_home(on: bool) -> None:
+    if get_camera_home() != bool(on):
+        _save_flag("camera_home", bool(on))
+
+
 UI_LOOK_CHOICES = {"motion": ("full", "calm", "off"), "backdrop": ("grid", "stars", "plain"),
                    "centre": ("none", "arc"), "glass": ("solid", "normal", "clear")}
 UI_LOOK_DEFAULTS = {"motion": "full", "backdrop": "grid", "glow": True,

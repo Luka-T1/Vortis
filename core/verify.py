@@ -37,6 +37,10 @@ def _screenshot() -> bytes:
     return buf.getvalue()
 
 
+class NoLocalModel(RuntimeError):
+    pass
+
+
 def _local(image: bytes, prompt: str, timeout: float) -> str:
     import httpx
 
@@ -45,8 +49,8 @@ def _local(image: bytes, prompt: str, timeout: float) -> str:
     conf = models.ollama_config(models.settings())
     model = str(conf.get("vision_model") or conf.get("model") or "")
     base = str(conf.get("base_url") or "").rstrip("/")
-    if not model or not base:
-        raise RuntimeError("no local model")
+    if not model or not base or not models.last_installed(base):
+        raise NoLocalModel
     base = base[:-3] if base.endswith("/v1") else base
     body = {"model": model, "stream": False, "think": False, "format": "json",
             "options": {"temperature": 0},
@@ -90,6 +94,8 @@ def visible(what: str, timeout: float = 40.0) -> tuple[bool | None, str]:
             ok, problem = _parse(ask(image, prompt, timeout))
             if ok is not None:
                 return ok, problem
+        except NoLocalModel:
+            continue
         except Exception as e:
             print(f"[Verify] {ask.__name__.strip('_')} check failed: {str(e)[:120]}")
     return None, "no model could check the screen"

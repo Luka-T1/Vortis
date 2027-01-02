@@ -174,6 +174,7 @@ def test_stop_button_and_voice_both_cut_the_report():
     for method in ("_stop_by_hand", "_bargein"):
         j = MagicMock()
         j._barge_pre = []
+        j._go_quiet = lambda why, j=j: main.JarvisLive._go_quiet(j, why)
         getattr(main.JarvisLive, method)(j)
         assert j._reports.cut.called and j.interrupt.called
 

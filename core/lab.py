@@ -34,6 +34,10 @@ def _endpoint() -> dict:
 
 def open_lab(kind: str, params: dict, meta: dict | None = None) -> dict:
     src = page(kind).read_text(encoding="utf-8")
+    if kind == "formula":
+        from core.gesture_modes import hands
+
+        hands(True)
     sid = secrets.token_hex(4)
     with _lock:
         _current.clear()

@@ -126,3 +126,14 @@ def test_the_interrupting_voice_does_not_become_the_room():
     for _ in range(LOUD_BLOCKS):
         room.hear(loud)
     assert room.stands_out(LOUD_BLOCKS)
+
+
+def test_a_gap_in_speech_makes_the_next_reserve_larger(monkeypatch):
+    main = pytest.importorskip("main")
+    quarter = 12000
+    j, writes, go, out = live(main, [(0, quarter), (0.45, 1920), (0.05, 6000), (0.05, 9600), (0.01, 9600)], done=False)
+    j.set_speaking = lambda on: setattr(j, "_is_speaking", on)
+    monkeypatch.setattr(main.sd, "RawOutputStream", out)
+    asyncio.run(go())
+    assert j._reserve == 2
+    assert writes[1][1] >= 14400

@@ -37,7 +37,7 @@ class TvProbe:
 
 def rows(*, tv_host: str, tv_online: bool | None, viewers: int, tv_viewing: bool, phone_token: bool,
          phone_running: bool, muted: bool, mic_name: str, gestures_on: bool,
-         hands_seen: bool) -> list:
+         hands_seen: bool, hands_on: bool = True) -> list:
     out = [[f"PC · {platform.node().upper()[:16]}", "ONLINE", True, ""]]
     if muted:
         out.append(["MICROPHONE", "MUTED", False, "Unmute to give voice commands"])
@@ -45,6 +45,8 @@ def rows(*, tv_host: str, tv_online: bool | None, viewers: int, tv_viewing: bool
         out.append(["MICROPHONE", (mic_name or "DEFAULT").upper()[:18], True, ""])
     if not gestures_on:
         out.append(["CAMERA · HANDS", "OFF", False, "Turn gestures on in settings"])
+    elif not hands_on:
+        out.append(["CAMERA · HANDS", "ON REQUEST", False, "Say 'gestures on'"])
     else:
         out.append(["CAMERA · HANDS", "TRACKING" if hands_seen else "READY", True, ""])
     if not tv_host:

@@ -319,6 +319,10 @@ def all_resting(ladder) -> bool:
     return bool(ladder) and all(_cooling(m) for m in ladder)
 
 
+def resting(tier: str) -> bool:
+    return all_resting(_LADDERS.get(tier) or ())
+
+
 def usable_rungs(ladder) -> list:
     """The rungs worth trying now, in ladder order.
 
@@ -869,9 +873,10 @@ def call(contents, tier: str = FAST, config=None,
                 key_refused = True
                 print(f"[Gemini] the API key was refused — {msg[:120]}")
             elif is_quota_error(msg):
-                _cool(model, quota_rest(msg))
+                rest = quota_rest(msg)
+                _cool(model, rest)
                 print(f"[Gemini] {model}: out of quota — skipping it for "
-                      f"{_COOLDOWN_SECONDS // 60} minutes")
+                      f"{round(rest / 60)} minutes")
             elif is_gone_error(msg):
                 _cool(model, _GONE_SECONDS)
                 print(f"[Gemini] {model}: unavailable to this key — set aside")
