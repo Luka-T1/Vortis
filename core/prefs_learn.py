@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 from core import llm_cli, profile
+from core.files import atomic_write
 
 SECTION = "## Learned"
 MAX_ITEMS = 6
@@ -81,6 +82,6 @@ def apply(changes: dict, path: Path | None = None) -> str:
             at += 1
         kept[at:at] = adds
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(kept).rstrip() + "\n", encoding="utf-8")
+    atomic_write(path, "\n".join(kept).rstrip() + "\n")
     stamp = time.strftime("%Y-%m-%d %H:%M")
     return f"Profile updated {stamp}: {len(adds)} added, {len(drop)} removed."

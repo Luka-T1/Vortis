@@ -8,6 +8,8 @@ from pathlib import Path
 
 import yaml
 
+from core.files import atomic_write
+
 DATA = Path(__file__).resolve().parent / "data"
 HOME = Path.home() / ".vortis" / "formula"
 DEFAULT = DATA / "default.yaml"
@@ -123,9 +125,7 @@ def save(data: dict, name: str, home: Path | None = None) -> Path:
     folder = (home or HOME) / "setups"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{s}.yaml"
-    tmp = path.with_suffix(".part")
-    tmp.write_text(yaml.safe_dump(out, sort_keys=False, allow_unicode=True), encoding="utf-8")
-    tmp.replace(path)
+    atomic_write(path, yaml.safe_dump(out, sort_keys=False, allow_unicode=True))
     return path
 
 

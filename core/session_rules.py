@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from core.files import atomic_write
+
 PATH = Path.home() / ".vortis" / "session_rules.json"
 IDLE_RESET = 6 * 3600
 MAX_RULES = 12
@@ -76,9 +78,7 @@ def _load() -> dict:
 def _save(data: dict) -> None:
     data["touched"] = time.time()
     PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(PATH)
+    atomic_write(PATH, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def _changed() -> None:

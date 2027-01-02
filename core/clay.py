@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from core import clay_net
+from core.files import atomic_write
 from core.hud_state import STATE
 
 FILE = Path.home() / ".vortis" / "clay.json"
@@ -198,9 +199,7 @@ class Desk:
     def _save(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".part")
-            tmp.write_text(json.dumps({"n": self._n, "name": self.name, "parts": self.parts}), encoding="utf-8")
-            tmp.replace(self.path)
+            atomic_write(self.path, json.dumps({"n": self._n, "name": self.name, "parts": self.parts}))
         except OSError as e:
             print(f"[Clay] not saved: {e}")
 

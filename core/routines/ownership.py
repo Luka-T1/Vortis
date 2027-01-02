@@ -4,6 +4,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.files import atomic_write
+
 DUET = "duet"
 VORTIS = "vortis"
 
@@ -170,7 +172,7 @@ def set_owner(key: str, who: str) -> None:
     data = _overrides()
     data[key] = who
     OWNERS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OWNERS_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    atomic_write(OWNERS_PATH, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def table_text() -> str:

@@ -5,6 +5,8 @@ import threading
 import time
 from pathlib import Path
 
+from core.files import atomic_write
+
 PATH = Path.home() / ".vortis" / "health.json"
 DEFAULTS = {"water_goal": 2500, "kcal_goal": 2300}
 _lock = threading.Lock()
@@ -28,9 +30,7 @@ def _save(data: dict, path: Path) -> None:
     days = sorted(data["days"])
     for old in days[:-90]:
         data["days"].pop(old, None)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    atomic_write(path, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def _day(data: dict, day: str) -> dict:

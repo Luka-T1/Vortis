@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from core import send_guard, social_publish
+from core.files import atomic_write
 
 HOME = Path.home() / ".vortis"
 PATH = HOME / "social_queue.json"
@@ -172,15 +173,7 @@ def _load() -> dict:
 
 def _write_atomic(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, path)
-    finally:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+    atomic_write(path, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def _save(data: dict) -> None:

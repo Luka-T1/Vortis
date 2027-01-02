@@ -13,6 +13,8 @@ import threading
 import time
 from pathlib import Path
 
+from core.files import atomic_write
+
 URL = "https://api.anthropic.com/v1/claude_code/routines/{}/fire"
 VERSION = "2023-06-01"
 NAMESPACE = "duet_wake"
@@ -65,7 +67,7 @@ def _reserve() -> bool:
             return False
         try:
             STATE.parent.mkdir(parents=True, exist_ok=True)
-            STATE.write_text(json.dumps(rows + [now]), encoding="utf-8")
+            atomic_write(STATE, json.dumps(rows + [now]))
         except OSError:
             return False
     return True

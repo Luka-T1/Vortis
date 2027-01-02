@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from urllib.parse import urlparse
 
+from core.files import atomic_write
+
 PATH = Path.home() / ".vortis" / "mail_sites.json"
 DEFAULT = ("mail.google.com",)
 KNOWN = ("mail.google.com", "outlook.live.com", "outlook.office.com", "outlook.office365.com",
@@ -45,7 +47,7 @@ def allowed() -> list:
 
 def _save(hosts: list) -> None:
     PATH.parent.mkdir(parents=True, exist_ok=True)
-    PATH.write_text(json.dumps(sorted(set(hosts)), indent=1), encoding="utf-8")
+    atomic_write(PATH, json.dumps(sorted(set(hosts)), indent=1))
 
 
 def is_allowed(url: str) -> bool:

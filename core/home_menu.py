@@ -14,6 +14,8 @@ import json
 import threading
 from pathlib import Path
 
+from core.files import atomic_write
+
 PATH = Path.home() / ".vortis" / "home_menu.json"
 KINDS = ("builtin", "panel", "app", "url", "ask")
 BUILTINS = ("holo", "tv", "phone", "camera", "view", "memory", "inventor", "clay")
@@ -150,7 +152,7 @@ class HomeMenu:
     def _save(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self._items, indent=1), encoding="utf-8")
+            atomic_write(self.path, json.dumps(self._items, indent=1))
         except OSError as e:
             print(f"[Menu] could not save {self.path}: {e}")
 

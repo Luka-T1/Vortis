@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from core import confirm, last_utterance, names, outcome
+from core.files import atomic_write
 
 HOME = Path.home() / ".vortis"
 RATE_PATH = HOME / "outbox_rate.json"
@@ -180,7 +181,7 @@ def record_send(platform: str, now: float | None = None) -> None:
         data[platform] = _recent(platform, now) + [now]
         try:
             RATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-            RATE_PATH.write_text(json.dumps(data), encoding="utf-8")
+            atomic_write(RATE_PATH, json.dumps(data))
         except OSError:
             pass
 

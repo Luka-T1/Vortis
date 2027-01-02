@@ -5,6 +5,8 @@ import json
 import time
 from pathlib import Path
 
+from core.files import atomic_write
+
 BASE = Path.home() / ".vortis"
 MARKS = BASE / "first_steps.json"
 
@@ -51,7 +53,7 @@ def mark(key: str, path: Path | None = None) -> None:
     data[key] = time.time()
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(data), encoding="utf-8")
+        atomic_write(target, json.dumps(data))
     except Exception:
         pass
 
