@@ -184,8 +184,8 @@ def new_year(args: dict) -> str:
 def weather(args: dict) -> str | None:
     if "weekday" in args:
         return None
-    from actions.weather_report import _remembered_city
     from core import weather_met
+    from core.home_city import _remembered_city
 
     city = _remembered_city()
     if not city:

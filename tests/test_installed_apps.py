@@ -63,24 +63,25 @@ def test_find_by_meaning_only_accepts_listed_names(listed, monkeypatch):
 
 def test_open_app_refuses_an_unlisted_program_without_searching(listed, monkeypatch):
     import actions.open_app as O
+    from core import app_launch
     monkeypatch.setattr(O, "_SYSTEM", "Windows")
     monkeypatch.setattr(O.appidentity, "running", lambda *a, **k: [])
     monkeypatch.setattr(I, "_ask_model", lambda prompt: None)
     searched = []
-    monkeypatch.setattr(O, "_desktop_search", lambda name: searched.append(name) or True)
+    monkeypatch.setattr(app_launch, "_desktop_search", lambda name: searched.append(name) or True)
     r = O.open_app({"app_name": "zzqx frobnicator"})
     assert r.startswith("status=failed") and "no program called" in r
     assert searched == []
 
 
 def test_last_resort_search_only_without_a_list(monkeypatch):
-    import actions.open_app as O
+    from core import app_launch
     searched = []
-    monkeypatch.setattr(O, "_desktop_search", lambda name: searched.append(name) or True)
+    monkeypatch.setattr(app_launch, "_desktop_search", lambda name: searched.append(name) or True)
     monkeypatch.setattr(I, "catalog", lambda refresh=False: list(APPS))
-    assert O._last_resort("whatever") is False and searched == []
+    assert app_launch._last_resort("whatever") is False and searched == []
     monkeypatch.setattr(I, "catalog", lambda refresh=False: [])
-    assert O._last_resort("whatever") is True and searched == ["whatever"]
+    assert app_launch._last_resort("whatever") is True and searched == ["whatever"]
 
 
 def test_scheme_names_are_startable():

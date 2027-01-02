@@ -14,15 +14,7 @@ Adapted from MARK 58 - JARVIS (c) 2026 FatihMakes, CC BY-NC 4.0.
 """
 from __future__ import annotations
 
-
-def _remembered_city() -> str:
-    try:
-        from memory.memory_manager import load_memory
-        city = (load_memory().get("identity") or {}).get("city") or {}
-        value = city.get("value") if isinstance(city, dict) else city
-        return str(value or "").strip()
-    except Exception:
-        return ""
+from core.home_city import _remembered_city
 
 
 def _mm(value) -> str:

@@ -263,7 +263,7 @@ def _named(folder: Path, name: str) -> list[Path]:
 
 
 def _inside(folder: Path, name: str) -> Path:
-    from actions.dev_agent import _safe_rel
+    from core.code_files import _safe_rel
 
     rel = _safe_rel(folder, name)
     if not rel:
@@ -273,7 +273,7 @@ def _inside(folder: Path, name: str) -> Path:
 
 def resolve(file: str = "", project: str = "", language: str = "") -> tuple[Path, Path]:
     """(project folder, file). The file may not exist yet."""
-    from actions.dev_agent import _refusal
+    from core.code_files import _refusal
     from core import projects
 
     file, project = file.strip().strip('"'), project.strip()
@@ -412,7 +412,7 @@ def _prompt(rel: str, instruction: str, old: str, problem: str) -> str:
 
 def compose(rel: str, instruction: str, old: str, model=None) -> str:
     """The new content of the file. Two attempts, then a CodeError."""
-    from actions.dev_agent import _get_model, _rejected, _strip_fences, _syntax_error
+    from core.code_files import _get_model, _rejected, _strip_fences, _syntax_error
 
     model = model or _get_model()
     was_broken = bool(_syntax_error(rel, old)) if old.strip() else False
@@ -497,7 +497,7 @@ def open_editor(folder: Path, path: Path, line: int) -> bool:
     """Open the file at the line in VS Code and bring it to the front."""
     import subprocess
 
-    from actions.dev_agent import _vscode_executable
+    from core.code_files import _vscode_executable
 
     exe = _vscode_executable(path)
     if not exe:
@@ -518,11 +518,9 @@ def open_editor(folder: Path, path: Path, line: int) -> bool:
 
 def focus_editor() -> bool:
     try:
-        from actions.window_control import window_control
-        from core import outcome
+        from core import windowing
 
-        said = window_control({"action": "focus", "app": "Visual Studio Code"})
-        return not outcome.is_problem(said)
+        return windowing.focus("Visual Studio Code")
     except Exception as e:
         print(f"[CodeTV] VS Code was not brought to the front: {e}")
         return False

@@ -655,7 +655,7 @@ def get_output_volume(name: str = "") -> Optional[int]:
         except Exception as e:
             print(f"[Audio] could not read '{name}' volume: {e}")
     try:
-        from actions.computer_settings import volume_get
+        from core.volume import volume_get
         return volume_get()
     except Exception as e:
         print(f"[Audio] could not read the output volume: {e}")
@@ -681,7 +681,7 @@ def set_output_volume(percent: int, name: str = "") -> bool:
         print(f"[Audio] '{name}' has no separate volume control here — "
               f"setting the system level instead.")
     try:
-        from actions.computer_settings import volume_set, volume_get
+        from core.volume import volume_set, volume_get
         volume_set(percent)
         now = volume_get()
         return now is None or abs(now - percent) <= 3

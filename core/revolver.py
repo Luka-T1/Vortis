@@ -3,7 +3,6 @@ from __future__ import annotations
 import itertools
 import time
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable, Optional
 
 KINDS = ("key", "inventor", "view", "holo", "say", "hud", "app", "url")
@@ -11,10 +10,8 @@ BLOCKED_KEYS = {"alt+f4", "ctrl+w", "ctrl+q", "ctrl+shift+w", "ctrl+f4", "ctrl+n
 BLOCKED_ACTIONS = {"new_part", "launch", "launch_app", "open", "close", "quit", "exit", "shutdown"}
 MATERIAL_ORDER = ("al7075", "ti64", "cfrp", "steel4340")
 SNAP_STEPS = (0.5, 1.0, 5.0, 10.0)
-IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".bmp")
-from core.user_dirs import folder as _user_folder
+from core.pictures import REF_DIR, newest_image
 
-REF_DIR = _user_folder("documents") / "Vortis" / "Inventor" / "refs"
 MAX_CHAMBERS = 6
 MAX_ROUNDS = 6
 
@@ -247,21 +244,6 @@ def holo(tool: dict) -> str:
     return f"{name.upper()} ON THE HOLOGRAM" + (f" · {tool['step']:g} MM" if "step" in tool else "")
 
 
-def newest_image(dirs=None) -> Optional[Path]:
-    home = Path.home()
-    dirs = dirs or (REF_DIR, _user_folder("pictures"), _user_folder("downloads"), _user_folder("desktop"))
-    best = None
-    for d in dirs:
-        try:
-            for f in Path(d).iterdir():
-                if f.suffix.lower() in IMAGE_TYPES and f.is_file():
-                    if best is None or f.stat().st_mtime > best.stat().st_mtime:
-                        best = f
-        except OSError:
-            continue
-    return best
-
-
 def _part_width(svc) -> Optional[float]:
     size = (svc.last or {}).get("size_mm")
     return size[0] if size else None
@@ -311,7 +293,7 @@ def _app_round(r: Round) -> str:
 
     name, combo = r.arg
     if name and (combo is None or appmenu.current() == "default"):
-        from actions.open_app import _launch_windows
+        from core.app_launch import _launch_windows
 
         if not _launch_windows(name):
             return f"COULD NOT OPEN {name.upper()}"

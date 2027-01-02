@@ -7,7 +7,6 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Optional
 
 
 def get_base_dir():
@@ -23,6 +22,9 @@ PROJECTS_DIR     = _user_folder("desktop") / "JarvisProjects"
 MAX_FIX_ATTEMPTS = 5
 # Model choice, timeout and fallback ladder all live in core/gemini.py.
 from core import gemini
+from core.code_files import (_coding_provider, _get_model, _looks_truncated, _PLACEHOLDER,  # noqa: F401
+                             _refusal, _rejected, _safe_rel, _SKIP_DIRS, _strip_fences, _syntax_error,
+                             _vscode_executable)
 
 MODEL_PLANNER    = gemini.SMART
 MODEL_WRITER     = gemini.SMART
@@ -31,46 +33,6 @@ def _get_api_key() -> str:
     with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
         from core.secretstore import reveal_tree
         return reveal_tree(json.load(f))["gemini_api_key"]
-
-
-def _coding_provider() -> str:
-    """The service chosen under ENGINE & PROVIDERS → CODING, or ''."""
-    try:
-        from memory.config_manager import get_coding_provider
-        return get_coding_provider()
-    except Exception:
-        return ""
-
-
-def _get_model(model_name: str = gemini.SMART):
-    """Planning and writing whole files — the reasoning tier, and a long
-    deadline because the answer is a source file rather than a sentence.
-
-    A coding model chosen in the panel is tried first, with the Gemini ladder
-    behind it. Its deadline is longer still: a reasoning model thinks before
-    it writes, and a whole file from one routinely takes past a minute."""
-    provider = _coding_provider()
-
-    class _W:
-        def generate_content(self, contents):
-            resp = gemini.call(contents, tier=model_name,
-                               timeout_ms=180000 if provider else 60000,
-                               provider=provider)
-            if resp is None:
-                raise RuntimeError("every model on the ladder failed")
-            return resp
-
-    return _W()
-
-
-def _strip_fences(text: str) -> str:
-    # A reasoning model's thinking, when a server passes it through inline.
-    # Saved to disk it is a syntax error on line one of every file.
-    text = re.sub(r"(?is)<think(?:ing)?>.*?</think(?:ing)?>", "", text or "")
-    text = text.strip()
-    text = re.sub(r"^```[a-zA-Z]*\r?\n?", "", text)
-    text = re.sub(r"\r?\n?```\s*$", "", text)
-    return text.strip()
 
 
 def _is_rate_limit(error: Exception) -> bool:
@@ -286,27 +248,6 @@ def _install_dependencies(dependencies: list[str], project_dir: Path) -> str:
         return "Dependency install timed out (non-fatal)."
     except Exception as e:
         return f"Install error (non-fatal): {e}"
-
-def _vscode_executable(project_dir: Path) -> Optional[str]:
-    found = [shutil.which("code")]
-    local = Path.home() / "AppData" / "Local" / "Programs" / "Microsoft VS Code"
-    found += [str(local / "Code.exe"), str(local / "bin" / "code.cmd"),
-              r"C:\Program Files\Microsoft VS Code\Code.exe",
-              r"C:\Program Files\Microsoft VS Code\bin\code.cmd"]
-    for item in found:
-        if not item:
-            continue
-        path = Path(item)
-        if not path.is_file():
-            continue
-        if path.suffix.lower() in (".cmd", ".bat"):
-            exe = path.parent.parent / "Code.exe"
-            if exe.is_file():
-                return str(exe)
-            if re.search(r'[&|<>^%!"]', str(project_dir)):
-                continue
-        return str(path)
-    return None
 
 
 def _open_vscode(project_dir: Path) -> bool:
@@ -699,9 +640,6 @@ def _build_project(
 #   is changed, and the whole job is one entry on the shared undo stack: "undo"
 #   puts every file back and removes the ones it created.
 
-_SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "venv", ".venv", "env",
-              "__pycache__", ".mypy_cache", ".pytest_cache", "dist", "build",
-              ".idea", ".vscode", ".next", "target", ".jarvis_backup"}
 _BACKUP_DIR     = ".jarvis_backup"
 _MAX_FILE_CHARS = 120_000     # bigger than this is generated or data, not code
 _CONTEXT_CHARS  = 350_000     # file text sent to plan; MiniMax M3.1 takes 512K tokens
@@ -824,21 +762,6 @@ def _resolve_folder(raw: str) -> Path | None:
     return None
 
 
-def _refusal(folder: Path) -> str:
-    """Why this folder must not be handed to a model to rewrite, or ''."""
-    home = Path.home().resolve()
-    if folder == home or folder.parent == folder:
-        return "That is your whole home folder or a drive — pick a project folder inside it, sir."
-    low = str(folder).lower().replace("\\", "/")
-    for bad in ("/windows", "/program files", "/programdata", "/usr/", "/system/"):
-        if bad in low + "/":
-            return "That is a system folder, sir — I will not let a model rewrite it."
-    if folder in {(home / n).resolve() for n in ("Desktop", "Documents", "Downloads")} | {
-            _user_folder(n).resolve() for n in ("desktop", "documents", "downloads")}:
-        return "That is a whole personal folder, sir — pick the project folder inside it."
-    return ""
-
-
 def _read_text(path: Path) -> str | None:
     """The file as text, or None for anything binary, huge or unreadable."""
     try:
@@ -953,22 +876,6 @@ def _json_object(text: str) -> dict:
     return value
 
 
-def _safe_rel(folder: Path, rel: str) -> str | None:
-    """A model-supplied path, as a clean relative path inside the folder, or
-    None if it points anywhere else."""
-    rel = str(rel or "").strip().replace("\\", "/").lstrip("/")
-    if not rel or rel.startswith("~") or ":" in rel:
-        return None
-    parts = Path(rel).parts
-    if ".." in parts or any(p in _SKIP_DIRS for p in parts):
-        return None
-    try:
-        (folder / rel).resolve().relative_to(folder)
-    except (ValueError, OSError):
-        return None
-    return Path(rel).as_posix()
-
-
 def _plan_changes(folder: Path, instruction: str, context: str) -> dict:
     prompt = f"""You are a senior engineer changing an existing project.
 
@@ -1006,32 +913,6 @@ Rules:
 JSON:"""
     resp = _get_model(MODEL_PLANNER).generate_content(prompt)
     return _json_object(resp.text)
-
-
-_PLACEHOLDER = re.compile(
-    r"(rest of (the )?(file|code)|remaining code|unchanged code|code unchanged|"
-    r"same as before|existing code here|\.\.\. ?\(?unchanged)", re.IGNORECASE)
-
-
-def _rejected(rel: str, old: str, new: str) -> str:
-    """Why a new version of a file must not be saved, or ''."""
-    if _looks_truncated(old, new):
-        return "the model returned an incomplete file"
-    from core.code_checks import dropped_data
-    lost = dropped_data(rel, old, new) if old else ""
-    if lost:
-        return f"the new version silently drops existing settings ({lost})"
-    return ""
-
-
-def _looks_truncated(old: str, new: str) -> bool:
-    """A model that answers with "# rest of the file unchanged" has not written
-    the file — saving it would delete everything that comment stands for."""
-    if not new.strip():
-        return True
-    if _PLACEHOLDER.search(new) and not _PLACEHOLDER.search(old or ""):
-        return True
-    return bool(old) and len(old) > 2000 and len(new) < len(old) * 0.3
 
 
 _WRITTEN_CHARS = 150_000    # code from earlier files of the same job, per prompt
@@ -1147,21 +1028,6 @@ JSON:"""
         if isinstance(item, dict) and item.get("path") in written and item.get("problem"):
             out[item["path"]] = (out.get(item["path"], "") + " " + str(item["problem"])).strip()
     return out
-
-
-def _syntax_error(rel: str, text: str) -> str:
-    """'' when the file parses, else the error. Only formats that can be
-    checked without running anything."""
-    try:
-        if rel.endswith(".py"):
-            compile(text, rel, "exec")
-        elif rel.endswith(".json"):
-            json.loads(text)
-    except SyntaxError as e:
-        return f"{type(e).__name__}: {e.msg} (line {e.lineno})"
-    except ValueError as e:
-        return f"invalid JSON: {e}"
-    return ""
 
 
 _BRIEF_DIR = BASE_DIR / "config" / "project_briefs"
