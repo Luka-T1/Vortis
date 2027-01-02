@@ -397,7 +397,7 @@ def _deliver(draft: Draft) -> str:
             except Exception:
                 pass
     if outcome.is_problem(result):
-        _say("Tell the user, in one or two short sentences in Serbian (ekavian), "
+        _say("Tell the user, in one or two short sentences in the language you speak with them, "
              "exactly what this says happened, and if the message was not sent "
              "or not confirmed say that plainly: " + result)
     return result

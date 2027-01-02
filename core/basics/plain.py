@@ -63,8 +63,14 @@ def instruction(text: str) -> str:
     text = str(text or "")
     if not is_raw(text) or len(text) > 1200:
         return text
-    return (f"Zadatak nije uspeo. Reci korisniku na srpskom tačno ovu rečenicu i ništa više: „{sorry(text)}“ "
-            "Ne pozivaj nijedan alat.")
+    return failed(text)
+
+
+def failed(error) -> str:
+    from core import session_rules
+
+    return (f"The task failed. Tell the user exactly this sentence and nothing else, {session_rules.spoken()}: "
+            f"„{sorry(error)}“ Call no tools.")
 
 
 def log_line(text):

@@ -135,6 +135,13 @@ def language() -> str:
     return state()["language"] or followed_language() or default_language()
 
 
+def spoken() -> str:
+    lang = language()
+    if is_serbian(lang):
+        return "in Serbian (ekavian)"
+    return f"in {lang} (translate the given text into {lang} when it is in another language)"
+
+
 # ── "answer in the language I use" ───────────────────────────────────────────
 # Off until the user asks for it: a language they chose is never overruled by a guess.
 AUTO = ("auto", "automatic", "any", "follow", "same", "mine")
