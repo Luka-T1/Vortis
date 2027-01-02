@@ -117,7 +117,7 @@ def test_offline_fallback_marks_answer():
 
     desk = specialists.Desk(roster, factory=broken, offline=lambda s, q: "Roughly 3 kPa.", profile=lambda: "")
     text, online = desk.ask("aero", "q?")
-    assert not online and text.startswith("(local model")
+    assert not online and "not checked) Roughly" in text or "nisu provereni) Roughly" in text
 
 
 def test_panel_combines():

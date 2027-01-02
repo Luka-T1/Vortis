@@ -449,7 +449,7 @@ class ClaudeAccountLLM:
                  *, timeout: float | None = None,
                  temperature: float | None = None,
                  model: str | None = None, effort: str | None = None,
-                 session: str | None = None) -> tuple[str, list[FunctionCall]]:
+                 session: str | None = None, run_tool=None) -> tuple[str, list[FunctionCall]]:
         """One answer for side calls. A named session stays open and warm between calls."""
         with self._side_lock:
             runner = self._runner_for(session)
@@ -488,7 +488,7 @@ class ClaudeAccountLLM:
                 "effort": effort,
                 "prompt": prompt,
             })
-            out = self._collect(runner, turn, timeout or TURN_TIMEOUT, keep=bool(session))
+            out = self._collect(runner, turn, timeout or TURN_TIMEOUT, keep=bool(session), run_tool=run_tool)
             runner.used_at = time.monotonic()
             done = getattr(runner, "last_done", None)
             if done:
@@ -523,7 +523,7 @@ class ClaudeAccountLLM:
 
     @staticmethod
     def _collect(runner: Runner, turn: str, timeout: float,
-                 keep: bool = False) -> tuple[str, list[FunctionCall]]:
+                 keep: bool = False, run_tool=None) -> tuple[str, list[FunctionCall]]:
         text: list[str] = []
         deadline = time.monotonic() + timeout
         while True:
@@ -544,6 +544,10 @@ class ClaudeAccountLLM:
             elif kind == "call":
                 call = FunctionCall(id=str(ev.get("call_id")), name=str(ev.get("name")),
                                     args=ev.get("args") or {})
+                if run_tool:
+                    text.clear()
+                    runner.send({"type": "result", "call_id": call.id, "content": str(run_tool(call))})
+                    continue
                 runner.send({"type": "close"})
                 return "".join(text).strip(), [call]
             elif kind == "done":

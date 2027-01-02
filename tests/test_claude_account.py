@@ -100,6 +100,16 @@ class ClaudeAccountTest(unittest.TestCase):
         again, _ = self.llm.complete([{"role": "user", "content": "hello"}], timeout=30)
         self.assertEqual(again, "Hello, there.")
 
+    def test_tools_run_inside_one_session(self):
+        tools = [{"type": "function", "function": {"name": "open_app", "description": "d",
+                                                    "parameters": {"type": "object", "properties": {}}}}]
+        seen = []
+        text, calls = self.llm.complete([{"role": "user", "content": "open"}], tools, timeout=30,
+                                        run_tool=lambda c: seen.append(c.args) or "done")
+        self.assertEqual((text, calls), ("Result: done.", []))
+        self.assertEqual(seen, [{"app_name": "Notepad"}])
+        self.assertEqual(len(self.sessions()), 1)
+
     def test_named_session_stays_warm(self):
         self.llm.prewarm("think", "sys")
         a, _ = self.llm.complete([{"role": "user", "content": "hello"}], timeout=30,

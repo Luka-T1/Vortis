@@ -75,7 +75,7 @@ def test_analysis_with_a_chart_survives_a_gemini_503(down, deep_think):
     player = Player()
     deep_think._work(QUESTION, "", "normal", player)
     assert down["seen"][0] == "gemini" and down["seen"][-1] == "claude"
-    assert player.images == [("chart.png", "Snaga")]
+    assert "```chart" in player.content[0][1] and not player.images
     assert "Motor B je jači." in player.said[0]
     assert down["claude"].calls[0]["model"] == "sonnet"
 
@@ -84,7 +84,7 @@ def test_claude_is_not_touched_while_a_cheaper_model_answers(down, deep_think):
     down["answers"]["deepseek"] = ANSWER
     player = Player()
     deep_think._work(QUESTION, "", "normal", player)
-    assert down["seen"] == ["gemini", "deepseek"] and player.images
+    assert down["seen"] == ["gemini", "deepseek"] and "```chart" in player.content[0][1]
     assert not down["claude"].calls
 
 
@@ -96,7 +96,7 @@ def test_the_claude_switch_and_daily_budget_still_hold(down, deep_think, blocked
         down["claude_ready"] = False
     player = Player()
     deep_think._work(QUESTION, "", "normal", player)
-    assert not down["claude"].calls and not player.images
+    assert not down["claude"].calls and not player.content
     assert "could not be finished" in player.said[0]
 
 

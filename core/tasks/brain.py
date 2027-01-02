@@ -146,12 +146,61 @@ def _ask_provider(model: str, system: str, turns: list, decls) -> dict:
                       for i, c in enumerate(calls or [])]}
 
 
+HEDGE_S = 4.0
+HEDGE_HARD_S = 12.0
 WALK_BUDGET_S = 45.0
 SLOW_RUNG_S = 8.0
 
 
+def quick(model: str) -> bool:
+    return "lite" in model
+
+
+def race(system: str, turns: list, decls: list | None, budget: float | None = None,
+         head_start: float = HEDGE_S) -> dict:
+    """The strong models first; if they are slow, the quick ones join in and the first good answer wins."""
+    import queue
+    import threading
+
+    budget = budget or WALK_BUDGET_S
+    began = time.monotonic()
+    done: queue.Queue = queue.Queue()
+
+    def start(want) -> None:
+        def work() -> None:
+            try:
+                left = budget - (time.monotonic() - began)
+                done.put(ask(system, turns, decls, providers=False, alone=False, budget=left, want=want))
+            except Exception as e:
+                done.put(e)
+        threading.Thread(target=work, name="model-race", daemon=True).start()
+
+    start(lambda m: not quick(m))
+    errors, running, joined = [], 1, False
+    while running or not joined:
+        left = budget - (time.monotonic() - began)
+        try:
+            got = done.get(timeout=max(0.05, left + 1.0 if joined else min(head_start, left)))
+        except queue.Empty:
+            if joined:
+                errors.append(NoModel("the time for this answer is spent", transient=True))
+                break
+            got = None
+        if isinstance(got, dict):
+            return got
+        if got is not None:
+            errors.append(got)
+            running -= 1
+        if not joined:
+            joined = True
+            running += 1
+            start(quick)
+    raise NoModel("; ".join(str(e)[:160] for e in errors),
+                  transient=any(getattr(e, "transient", False) for e in errors))
+
+
 def ask(system: str, turns: list, decls: list | None, providers: bool = True, alone: bool = True,
-        budget: float | None = None) -> dict:
+        budget: float | None = None, want=None) -> dict:
     """One model turn: {"text": str, "calls": [...]}. Raises NoModel."""
     from contextlib import nullcontext
 
@@ -162,7 +211,7 @@ def ask(system: str, turns: list, decls: list | None, providers: bool = True, al
     rungs: list = []
     if gemini.api_key():
         ladder = [m for m in gemini._LADDERS[gemini.SMART]
-                  if m != gemini.LIVE and not m.startswith(gemini.PROVIDER_PREFIX)]
+                  if m != gemini.LIVE and not m.startswith(gemini.PROVIDER_PREFIX) and (want is None or want(m))]
         if gemini.all_resting(ladder):
             if not alone:
                 raise NoModel("every Gemini model is resting after a 429 quota error", transient=True)

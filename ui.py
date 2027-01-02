@@ -313,13 +313,13 @@ class JarvisUI:
         """Thread-safe: display content in the panel below the HUD."""
         if title != "Morning brief":
             try:
-                from core import reports
-                reports.remember(title, text)
+                from core import charts, reports
+                reports.remember(title, charts.BLOCK.sub("", text))
             except Exception:
                 pass
-        self._win._content_sig.emit(title[:48], text[:4000])
+        self._win._content_sig.emit(title[:48], text[:60000])
         self._check_shown(f"a text panel titled '{title[:48]}'",
-                          lambda: self._win._content_sig.emit(title[:48], text[:4000]))
+                          lambda: self._win._content_sig.emit(title[:48], text[:60000]))
 
     def show_code_job(self, job: dict) -> None:
         """Thread-safe: draw the coding agent's live progress in the panel."""

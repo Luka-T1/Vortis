@@ -29,8 +29,11 @@ TITLES = {"gemini": "GEMINI", "deepseek": "DEEPSEEK", "ollama": "OLLAMA", "claud
 KEYS_FILE = Path.home() / ".vortis" / "cloud-keys.env"
 QUOTA_COOL = 600.0
 FAIL_COOL = 45.0
+CLAUDE_COOL = 1800.0
+PATIENCE = 20.0
 PROBE_TTL = 30.0
 THINK = re.compile(r"<think>.*?</think>\s*", re.S)
+SPENT = re.compile(r"(?:usage|weekly|session|hour|opus|sonnet) limit|limit reached|hit your .{0,30}limit", re.I)
 QUOTA = ("429", "quota", "rate limit", "resource_exhausted", "insufficient balance", "402")
 
 DEFAULTS = {
@@ -190,6 +193,8 @@ def cooling(rung: str) -> bool:
 def cool(rung: str, error: str) -> None:
     low = error.lower()
     seconds = QUOTA_COOL if any(q in low for q in QUOTA) else FAIL_COOL
+    if rung == "claude":
+        seconds = CLAUDE_COOL
     with _cool_lock:
         _cool[rung] = time.monotonic() + seconds
 
@@ -358,7 +363,8 @@ def ladder(level: str, cfg: dict | None = None, rescue: bool = False) -> list[st
     order = [r for r in (cfg.get("order") or []) if r in names] or list(DEFAULT_ORDER)
     rungs = [r for r in dict.fromkeys(order) if not cooling(r) and configured(r, cfg)]
     mode = str(cfg.get("claude") or "hard").lower()
-    if (mode == "always" or (mode != "never" and (level == HARD or rescue))) and configured("claude", cfg):
+    if (mode == "always" or (mode != "never" and (level == HARD or rescue))) and not cooling("claude") \
+            and configured("claude", cfg):
         rungs.append("claude")
     return rungs
 
@@ -450,6 +456,8 @@ class Cascade:
                 with TRACKER.run(rung, model, job):
                     wait = timeout if left is None else min(timeout or left, left)
                     limit = {} if left is None else {"budget": left}
+                    if left is None and self.rescue and rung == "gemini" and rung != rungs[-1]:
+                        limit = {"budget": PATIENCE}
                     reply = self._ask(rung, system, turns, decls, level, cfg, wait, temperature, claude, **limit)
                     problem = check(reply["text"], reply["calls"], decls)
                     if problem:
@@ -462,6 +470,8 @@ class Cascade:
                 errors.append(f"{rung}: {msg[:120]}")
                 if rung not in ("claude", "gemini") and not isinstance(e, BadAnswer):
                     cool(rung, msg)
+                elif rung == "claude" and SPENT.search(msg):
+                    cool(rung, msg)
                 self.log(f"[Models] {rung} failed for {job}: {msg[:160]}")
         raise NoModel("no model answered: " + "; ".join(errors[-4:]))
 
@@ -471,6 +481,9 @@ class Cascade:
 
         if rung == "gemini":
             extra = {} if budget is None else {"budget": budget}
+            if self.rescue:
+                return brain.race(system, turns, decls,
+                                  head_start=brain.HEDGE_HARD_S if level == HARD else brain.HEDGE_S, **extra)
             return brain.ask(system, turns, decls, providers=False, alone=False, **extra)
         msgs = brain.to_openai(turns, system)
         if not system:
@@ -552,7 +565,7 @@ def rows(limit: int = 4) -> list[list]:
             job = str(busy[n].get("job") or "").upper()
             out.append([TITLES[n], job[:24], 1, "WORKING", True])
             continue
-        if n == "claude":
+        if n == "claude" and not cooling(n):
             mode = str(cfg.get("claude") or "hard").lower()
             ready = mode != "never"
             out.append([TITLES[n], "HARD TASKS ONLY" if mode == "hard" else mode.upper(), .5 if ready else 0,
