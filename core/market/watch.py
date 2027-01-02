@@ -84,14 +84,14 @@ class Source:
         self.alpaca = alpaca_keys
         self.backoff_until = 0.0
 
-    def chart(self, symbol: str, interval: str = "1m") -> Series:
+    def chart(self, symbol: str, interval: str = "1m", span: str = "1d") -> Series:
         if time.monotonic() < self.backoff_until:
             raise MarketError("Yahoo asked to slow down; waiting")
         last = ""
         for host in YAHOO_HOSTS:
             url = f"https://{host}/v8/finance/chart/{symbol.upper().replace('.', '-')}"
             try:
-                r = self.http.get(url, params={"range": "1d", "interval": interval, "includePrePost": "false"},
+                r = self.http.get(url, params={"range": span, "interval": interval, "includePrePost": "false"},
                                   headers={"User-Agent": UA}, timeout=10)
             except requests.RequestException as e:
                 last = str(e)
