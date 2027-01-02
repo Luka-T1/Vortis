@@ -27,7 +27,7 @@ READS = {
     "file_controller": ("list", "find", "largest", "disk_usage", "info"),
     "sensors": ("list",),
     "session_rules": ("list",),
-    "market": ("account",),
+    "market": ("account", "auto_status", "ideas"),
     "optimizer": ("status", "report"),
     "health_log": ("today", "goal"),
     "shopping_list": ("list", "spent"),

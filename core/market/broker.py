@@ -74,13 +74,22 @@ class Paper:
         return self._call("GET", "/v2/positions")
 
     def open_orders(self) -> list:
-        return self._call("GET", "/v2/orders", params={"status": "open"})
+        return self._call("GET", "/v2/orders", params={"status": "open", "limit": 500})
+
+    def clock(self) -> dict:
+        return self._call("GET", "/v2/clock")
 
     def submit(self, tool_input: dict) -> dict:
         return self._call("POST", "/v2/orders", json=to_rest(tool_input))
 
     def cancel_all(self) -> list:
         return self._call("DELETE", "/v2/orders") or []
+
+    def cancel_entries(self) -> list:
+        entries = [o for o in self.open_orders() if o.get("side") == "buy"]
+        for o in entries:
+            self._call("DELETE", f"/v2/orders/{o['id']}")
+        return entries
 
     def close_all(self) -> list:
         return self._call("DELETE", "/v2/positions", params={"cancel_orders": "true"}) or []

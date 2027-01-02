@@ -85,6 +85,7 @@ CASES: tuple[Case, ...] = (
     _c("sr", "Napravi mi tabelu troškova za januar u Excelu.", "documents"),
     _c("sr", "Kolika je cena akcije Nvidia?", "market", "stock_watch"),
     _c("sr", "Prati uživo akciju Tesle na ekranu.", "stock_watch", "live_plot"),
+    _c("sr", "Predloži mi akcije koje vredi pogledati ove nedelje.", "market"),
     _c("sr", "Šta smo prošle nedelje pričali o Erasmusu?", "recall"),
     _c("sr", "Poništi to što si upravo uradio.", "undo"),
     _c("sr", "Prekini zadatak koji trenutno radiš u pozadini.", "task_control", "background_tasks"),
