@@ -69,3 +69,51 @@ def test_a_server_gets_every_file_it_needs(tmp_path):
     done = subprocess.run([sys.executable, "-c", cloud._IMPORT_CHECK_CODE, *own], cwd=tmp_path,
                           capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr[-600:]
+
+
+@pytest.fixture
+def own_model(monkeypatch):
+    from core import gemini, models
+    from memory import config_manager
+    from providers import registry
+
+    asked = []
+
+    class Mine:
+        def complete(self, messages, tools=None, *, timeout=None, temperature=None):
+            asked.append(messages[-1]["content"])
+            return "Mine answered.", []
+
+    monkeypatch.setattr(config_manager, "get_providers", lambda: {
+        "mode": "pipeline", "pipeline": {"llm": "openai_compat"},
+        "creds": {"openai_compat": {"base_url": "http://127.0.0.1:9/v1", "model": "mine"}}})
+    monkeypatch.setattr(registry, "build", lambda pid, cfg: Mine())
+    monkeypatch.setattr(gemini, "api_key", lambda *a, **k: "")
+    monkeypatch.setattr(gemini, "_prov_cache", (-1.0, "", False))
+    models.reset_cooling()
+    return asked
+
+
+@pytest.mark.parametrize("prompt", ["What is the capital of France?", "Write a python script that sorts files"])
+def test_own_model_answers_side_jobs(own_model, prompt):
+    from core import models
+
+    reply = models.Cascade(label="t").turn("", [{"role": "user", "text": prompt}], cheap_only=True)
+    assert reply["rung"] == models.OWN and reply["text"] == "Mine answered."
+
+
+def test_typed_text_reaches_the_own_model():
+    import asyncio
+    from types import SimpleNamespace
+
+    import main
+
+    got = []
+
+    class Session:
+        async def send_client_content(self, *, turns, turn_complete=True):
+            got.append(turns["parts"][0]["text"])
+
+    app = SimpleNamespace(session=Session(), _engine_caps={"tools": True})
+    asyncio.run(main.JarvisLive._send_text(app, "hello"))
+    assert got == ["hello"]

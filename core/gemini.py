@@ -694,8 +694,8 @@ def _provider_settings() -> tuple[str, bool]:
             return _prov_cache[1], _prov_cache[2]
 
     try:
-        from memory.config_manager import get_sidecar_first, get_sidecar_provider
-        pid, first = get_sidecar_provider(), get_sidecar_first()
+        from memory.config_manager import get_sidecar_first, get_sidecar_provider, own_model
+        pid, first = get_sidecar_provider() or own_model(), get_sidecar_first()
     except Exception:
         pid, first = "", False
 

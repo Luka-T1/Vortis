@@ -72,7 +72,7 @@ Minimal example:
 }
 ```
 
-To run Vortis on your own model, leave the Gemini key empty on the setup screen. The ENGINE & PROVIDERS panel opens; choose Ollama, LM Studio, llama.cpp, vLLM, another hosted service or "Something else" with your own address, then press TEST.
+To run Vortis on your own model, leave the Gemini key empty on the setup screen. The ENGINE & PROVIDERS panel opens; choose Ollama, LM Studio, llama.cpp, vLLM, another hosted service or "Something else" with your own address, then press TEST. That model then also answers side jobs, such as summaries and questions about documents. A model on your own computer is given only the most important tools at first; raise "Tool limit" in the same panel if it can handle more.
 
 Optional values in `.env` or `~/.vortis/cloud-keys.env`:
 

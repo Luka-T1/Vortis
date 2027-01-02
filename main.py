@@ -1845,7 +1845,7 @@ class JarvisLive:
         session = self.session
         if session is None:
             raise RuntimeError("no live session")
-        if _gemini.realtime_text(LIVE_MODEL):
+        if self._engine_caps is None and _gemini.realtime_text(LIVE_MODEL):
             await session.send_realtime_input(text=text)
             self._arm_stall()
         else:

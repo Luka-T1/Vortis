@@ -16,6 +16,7 @@ from providers.base import FunctionCall
 EASY, NORMAL, HARD = "easy", "normal", "hard"
 GRADES = (EASY, NORMAL, HARD)
 CHEAP = ("gemini", "deepseek", "ollama")
+OWN = "own"
 EXTRA = {
     "groq": {"base_url": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b",
              "strong_model": "", "key_env": "GROQ_API_KEY", "timeout": 60},
@@ -25,7 +26,8 @@ EXTRA = {
                 "strong_model": "mistral-large-latest", "key_env": "MISTRAL_API_KEY", "timeout": 90},
 }
 DEFAULT_ORDER = ("gemini", "deepseek", "groq", "openrouter", "mistral", "ollama")
-TITLES = {"gemini": "GEMINI", "deepseek": "DEEPSEEK", "ollama": "OLLAMA", "claude": "CLAUDE", "manus": "MANUS"}
+TITLES = {"gemini": "GEMINI", "deepseek": "DEEPSEEK", "ollama": "OLLAMA", "claude": "CLAUDE", "manus": "MANUS",
+          OWN: "MY MODEL"}
 KEYS_FILE = Path.home() / ".vortis" / "cloud-keys.env"
 QUOTA_COOL = 600.0
 FAIL_COOL = 45.0
@@ -314,6 +316,12 @@ def _ollama_up(base: str) -> bool:
 
 def configured(rung: str, cfg: dict | None = None, probe: bool = True) -> bool:
     cfg = cfg or settings()
+    if rung == OWN:
+        from memory.config_manager import get_provider_config, own_model
+        from providers import registry
+
+        pid = own_model()
+        return bool(pid) and not registry.missing_fields(pid, get_provider_config(pid))
     if rung == "gemini":
         try:
             from core import gemini
@@ -344,6 +352,10 @@ def configured(rung: str, cfg: dict | None = None, probe: bool = True) -> bool:
 
 
 def model_of(rung: str, level: str, cfg: dict, probe: bool = True) -> str:
+    if rung == OWN:
+        from memory.config_manager import get_provider_config, own_model
+
+        return str(get_provider_config(own_model()).get("model") or "")
     if rung == "deepseek":
         dc = cfg.get("deepseek") or {}
         return str((dc.get("strong_model") if level == HARD else "") or dc.get("model") or "")
@@ -362,6 +374,10 @@ def ladder(level: str, cfg: dict | None = None, rescue: bool = False) -> list[st
     names = known(cfg)
     order = [r for r in (cfg.get("order") or []) if r in names] or list(DEFAULT_ORDER)
     rungs = [r for r in dict.fromkeys(order) if not cooling(r) and configured(r, cfg)]
+    from memory.config_manager import own_model
+
+    if own_model() and not cooling(OWN) and configured(OWN, cfg):
+        rungs.insert(0, OWN)
     mode = str(cfg.get("claude") or "hard").lower()
     if (mode == "always" or (mode != "never" and (level == HARD or rescue))) and not cooling("claude") \
             and configured("claude", cfg):
@@ -433,10 +449,11 @@ class Cascade:
         if strong:
             # Code, repairs and writing go to Claude alone, also on the cheap_only paths.
             mode = str(cfg.get("claude") or "hard").lower()
-            rungs = ["claude"] if mode != "never" and "claude" not in skip and not cooling("claude") \
-                and configured("claude", cfg) else []
+            own = [r for r in rungs if r == OWN]
+            rungs = own + (["claude"] if mode != "never" and "claude" not in skip and not cooling("claude") \
+                and configured("claude", cfg) else [])
             if not rungs:
-                raise NoModel("code and writing need Claude, which is not available; send it to Duet (to-duet)")
+                raise NoModel("code and writing need Claude, which is not available")
         elif level != EASY:
             rungs = [r for r in rungs if r != "ollama"]      # the small local model only answers short things
         if not rungs:
@@ -494,6 +511,13 @@ class Cascade:
             else:
                 text, calls = self.claude().complete(msgs, schema_openai(decls), timeout=timeout,
                                                      temperature=temperature)
+        elif rung == OWN:
+            from memory.config_manager import get_provider_config, own_model
+            from providers import registry
+
+            pid = own_model()
+            text, calls = registry.build(pid, get_provider_config(pid)).complete(
+                msgs, tools=schema_openai(decls), timeout=timeout or 120, temperature=temperature)
         else:
             if rung == "deepseek":
                 conf = deepseek_config(cfg)
