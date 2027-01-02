@@ -193,8 +193,7 @@ def loft(k, p: dict, rep: Report) -> dict:
             rep.add(compare(f"loft {name} end face areas", want, got, 0.01, "mm2"))
         else:
             rep.add(flag(f"loft {name} end faces", False, f"{len(caps)} planar faces created"))
-        lo, hi = min(areas), max(areas)
-        rep.add(flag(f"loft {name} volume inside the section hull", lo * 0 < delta,
+        rep.add(flag(f"loft {name} added volume", delta > 0,
                      f"volume {delta:.6g} mm3, end areas {areas[0]:.6g} / {areas[-1]:.6g}"))
     else:
         rep.add(flag(f"loft {name} changed the body", abs(delta) > 1e-6))
