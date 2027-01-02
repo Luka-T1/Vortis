@@ -749,7 +749,7 @@ class DashboardServer:
         self._tokens: dict[str, float]    = {}
         self._token_keys: dict[str, str]  = {}   # auth_token → session_key
         self._aes_cache:  dict[str, bytes]= {}   # session_key → AES bytes
-        self._clients: set[WebSocket]     = set()
+        self._clients: dict[WebSocket, str] = {}
         self._history: list[dict]         = []
         self._command_queue               = asyncio.Queue()
         self._wake_callback               = None
@@ -852,38 +852,48 @@ class DashboardServer:
     def set_connect_callback(self, fn) -> None:
         self._connect_callback = fn
 
+    def _valid(self, tok: str) -> bool:
+        """Is this token live? Expired ones are dropped as they are found,
+        which keeps the sweep free and needs no background timer."""
+        if not tok:
+            return False
+        issued = self._tokens.get(tok)
+        if issued is None:
+            return False
+        if time.time() - issued > _TOKEN_TTL_SECONDS:
+            self._tokens.pop(tok, None)
+            self._token_keys.pop(tok, None)
+            return False
+        return True
+
+    async def _drop_dead_clients(self) -> None:
+        for ws, tok in list(self._clients.items()):
+            if not self._valid(tok):
+                self._clients.pop(ws, None)
+                try:
+                    await ws.close(code=4001)
+                except Exception:
+                    pass
+
     # ── broadcast ────────────────────────────────────────────────────────
 
     async def broadcast(self, msg: dict) -> None:
         self._history.append(msg)
         if len(self._history) > 300:
             self._history = self._history[-300:]
-        dead: set[WebSocket] = set()
+        await self._drop_dead_clients()
         for ws in list(self._clients):
             try:
                 await ws.send_json(msg)
             except Exception:
-                dead.add(ws)
-        self._clients -= dead
+                self._clients.pop(ws, None)
 
     # ── FastAPI app ───────────────────────────────────────────────────────
 
     def _build_app(self) -> "FastAPI":
         app = FastAPI(docs_url=None, redoc_url=None)
 
-        def _valid(tok: str) -> bool:
-            """Is this token live? Expired ones are dropped as they are found,
-            which keeps the sweep free and needs no background timer."""
-            if not tok:
-                return False
-            issued = self._tokens.get(tok)
-            if issued is None:
-                return False
-            if time.time() - issued > _TOKEN_TTL_SECONDS:
-                self._tokens.pop(tok, None)
-                self._token_keys.pop(tok, None)
-                return False
-            return True
+        _valid = self._valid
 
         def _auth(req: Request) -> bool:
             return _valid(req.headers.get("authorization", "")
@@ -1040,6 +1050,8 @@ class DashboardServer:
             self._token_keys = {k: v for k, v in self._token_keys.items() if k == mine}
             if keep is not None:
                 self._tokens[mine] = keep
+            self._pending_keys.clear()
+            await self._drop_dead_clients()
             return JSONResponse({"ok": True, "revoked": count, "sessions_ended": live})
 
         @app.post("/api/command")
@@ -1084,6 +1096,9 @@ class DashboardServer:
             try:
                 while True:
                     data = await websocket.receive_bytes()
+                    if not _valid(tok):
+                        await websocket.close(code=4001)
+                        break
                     try:
                         self._phone_audio_queue.put_nowait(
                             {"data": data, "mime_type": "audio/pcm"}
@@ -1192,7 +1207,7 @@ class DashboardServer:
                 await websocket.close(code=4001)
                 return
             await websocket.accept()
-            self._clients.add(websocket)
+            self._clients[websocket] = tok
             for entry in self._history[-50:]:
                 try:
                     await websocket.send_json(entry)
@@ -1201,6 +1216,9 @@ class DashboardServer:
             try:
                 while True:
                     data = await websocket.receive_json()
+                    if not _valid(tok):
+                        await websocket.close(code=4001)
+                        break
                     if data.get("type") == "command":
                         enc = data.get("enc", "")
                         t   = self._decrypt(tok, enc) if enc else (data.get("text") or "").strip()
@@ -1211,7 +1229,7 @@ class DashboardServer:
             except WebSocketDisconnect:
                 pass
             finally:
-                self._clients.discard(websocket)
+                self._clients.pop(websocket, None)
 
         return app
 
