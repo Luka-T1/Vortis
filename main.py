@@ -680,6 +680,7 @@ class JarvisLive:
         self._vision_busy          = False   # True while a vision capture/inject cycle is in flight
         self._interrupted          = False   # True while draining audio after user interrupt
         self._interrupted_until    = float('inf')
+        self._turn_open            = False
         self._barge_run            = 0
         self._barge_pre            = []
         # Which engine is holding the conversation, and what it can do.
@@ -2375,7 +2376,7 @@ class JarvisLive:
 
     def interrupt(self, why: str = "app") -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
-        self._interrupted = True
+        self._interrupted = getattr(self, "_turn_open", False)
         self._interrupted_until = float('inf')
         self._cuts = getattr(self, "_cuts", 0) + 1
         hold = getattr(self, "_hold", None)
@@ -3232,6 +3233,11 @@ class JarvisLive:
                     # the branches below — a tool call, a transcript or a bare
                     # keepalive all count.
                     self._clear_stall()
+                    _sc = response.server_content
+                    if response.data or response.tool_call or (_sc and (
+                            getattr(_sc.output_transcription, "text", "")
+                            or getattr(_sc.input_transcription, "text", ""))):
+                        self._turn_open = True
 
                     # ── Session resumption ───────────────────────────────────
                     # The server sends this periodically. `resumable` goes false
@@ -3348,6 +3354,7 @@ class JarvisLive:
                                         _confirm.resolve(_ok)
 
                         if sc.turn_complete:
+                            self._turn_open = False
                             self._nap_voice.turn_over()
                             if self._turn_done_event:
                                 self._turn_done_event.set()
@@ -3447,6 +3454,7 @@ class JarvisLive:
                             turn_tools += 1
                             fr = await self._answer_tool(fc)
                             fn_responses.append(fr)
+                        self._turn_open = True
                         await self.session.send_tool_response(
                             function_responses=fn_responses
                         )
@@ -4170,7 +4178,7 @@ class JarvisLive:
                 # declarations depend on what the engine can serve. On a default
                 # install this returns None in a few microseconds and nothing
                 # below behaves any differently.
-                self._engine_caps = self._resolve_engine_caps()
+                self._engine_caps = await asyncio.to_thread(self._resolve_engine_caps)
                 if self._engine_caps is None and not _gemini_usable():
                     # Nothing can hold the conversation: Gemini has no key (or the
                     # user chose not to use it) and no local engine is set up.
@@ -4205,6 +4213,7 @@ class JarvisLive:
                     _orig_send = session.send_client_content
 
                     async def _send_and_arm(*a, **kw):
+                        self._turn_open = True
                         result = await _orig_send(*a, **kw)
                         self._arm_stall()
                         return result
@@ -4225,6 +4234,7 @@ class JarvisLive:
                     self._vision_busy          = False
                     self._vision_last_time     = 0.0
                     self._interrupted          = False
+                    self._turn_open            = False
 
                     print("[JARVIS] Connected.")
                     if _resumed_with:
@@ -4435,7 +4445,7 @@ class JarvisLive:
                     "ConnectionRefusedError", "OSError", "Cannot connect",
                 ))
                 if is_net_err:
-                    _conn_backoff = min(getattr(self, "_conn_backoff", 3) * 2, 60)
+                    _conn_backoff = min(max(3, getattr(self, "_conn_backoff", 3) * 2), 60)
                     self._conn_backoff = _conn_backoff
                     self.ui.write_log(
                         f"NET: Connection failed — retrying in {_conn_backoff}s. "
