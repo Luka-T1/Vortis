@@ -69,3 +69,22 @@ def test_the_platform_says_which_field_is_secret(monkeypatch, element, secret):
     monkeypatch.setattr(screenview, "_HAS_PYWINAUTO", True)
     monkeypatch.setitem(sys.modules, "pywinauto.uia_defines", NS(IUIA=lambda: NS(iuia=NS(GetFocusedElement=lambda: element))))
     assert screenview.focused_is_secret() is secret
+
+
+@pytest.mark.parametrize("name, func", [
+    ("computer_control", "_type"), ("computer_control", "_smart_type"),
+    ("computer_control", "_clipboard_paste"), ("computer_settings", "type_text")])
+def test_no_typing_route_touches_a_password_field(monkeypatch, name, func):
+    import importlib
+    from unittest.mock import MagicMock
+
+    from core import screenview
+
+    mod = importlib.import_module(f"actions.{name}")
+    hands, board = MagicMock(), MagicMock()
+    monkeypatch.setattr(mod, "pyautogui", hands, raising=False)
+    monkeypatch.setattr(mod, "pyperclip", board, raising=False)
+    monkeypatch.setattr(screenview, "focused_is_secret", lambda: True)
+    with pytest.raises(RuntimeError, match="password"):
+        getattr(mod, func)("a text longer than twenty characters")
+    assert not hands.mock_calls and not board.mock_calls

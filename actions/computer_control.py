@@ -244,9 +244,17 @@ def _write(text: str, interval: float) -> None:
         pyautogui.typewrite(text[start:start + 10], interval=interval)
 
 
+def _refuse_secret() -> None:
+    from core import screenact, screenview
+
+    if screenview.focused_is_secret():
+        raise RuntimeError(screenact.SECRET_FIELD)
+
+
 def _type(text: str, interval: float = 0.03) -> str:
     _require_pyautogui()
     time.sleep(0.3)
+    _refuse_secret()
     before = _before()
     _write(text, interval)
     return f"Typed: {text[:60]}{'…' if len(text) > 60 else ''}" + _arrived(text, before)
@@ -254,6 +262,7 @@ def _type(text: str, interval: float = 0.03) -> str:
 
 def _smart_type(text: str, clear_first: bool = True) -> str:
     _require_pyautogui()
+    _refuse_secret()
     if clear_first:
         _clear_field()
         time.sleep(0.1)
@@ -368,6 +377,7 @@ def _clipboard_get() -> str:
 
 
 def _clipboard_paste(text: str) -> str:
+    _refuse_secret()
     if _require_pyperclip():
         pyperclip.copy(text)
         time.sleep(0.1)
