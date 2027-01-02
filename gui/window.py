@@ -1228,8 +1228,8 @@ class MainWindow(QMainWindow):
             ("HEALTH", f"{t.health}%"),
         ]
         try:
-            from core.tasks import desktop
-            eng = desktop.engine()
+            desktop = sys.modules.get("core.tasks.desktop")
+            eng = desktop.engine() if desktop else None
             tasks = eng.list(30) if eng else []
             self.hud.tasks_running = sum(1 for x in tasks if x["status"] in ("running", "queued"))
         except Exception:

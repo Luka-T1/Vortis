@@ -43,7 +43,7 @@ def _prewarm() -> None:
         except Exception:
             pass
 
-    for name in ("sounddevice", "numpy", "PyQt6.QtWebEngineWidgets"):
+    for name in ("sounddevice", "numpy", "PyQt6.QtWebEngineWidgets", "google.genai"):
         threading.Thread(target=load, args=(name,), daemon=True).start()
 
 

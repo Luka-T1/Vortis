@@ -17,6 +17,8 @@ from PyQt6.QtGui import (QBrush, QColor, QFont, QLinearGradient, QPainter,
                          QPainterPath, QPen, QRadialGradient)
 from PyQt6.QtWidgets import QSizePolicy, QWidget
 
+from core import swap
+
 from gui.hud import HudCanvas
 from gui.style import px_font
 
@@ -93,7 +95,7 @@ class Telemetry:
         now, net = time.time(), psutil.net_io_counters()
         if now - self._swap_t >= 30.0:
             self._swap_t = now
-            self.swap = psutil.swap_memory().percent
+            self.swap = swap.percent()
         dt = max(0.2, now - self._net_t)
         self.up = (net.bytes_sent - self._net.bytes_sent) * 8 / dt / 1e6
         self.down = (net.bytes_recv - self._net.bytes_recv) * 8 / dt / 1e6
