@@ -34,9 +34,9 @@ SESSION = "think"
 SYSTEM = (
     "You are the reasoning core of a voice assistant. Work the problem carefully "
     "and accurately, and keep earlier questions in this session in mind. Reply in "
-    "the language named on the first line of the request. Write formulas in plain readable text "
-    "with Unicode symbols (∇f, x², √, ≤), never LaTeX. Start with one or two short spoken sentences that give "
-    "the answer, then a line with three dashes, then the full working, formulas "
+    "the language named on the first line of the request. Write every formula in LaTeX, "
+    "on its own line between $$ marks or inline between $ marks, and short numbered steps. Start with one or two short spoken sentences that give "
+    "the answer without LaTeX, then a line with three dashes, then the full working, formulas "
     "and numbers for the screen, in Markdown. Always include a graph when numbers, "
     "trends or comparisons are involved, and make the spoken part brief. Add it as a fenced block tagged chart holding JSON: "
     "{\"type\": \"line|bar|scatter\", \"title\": str, \"x_label\": str, "
@@ -72,16 +72,23 @@ def _work(question: str, language: str, depth: str, player) -> None:
     lang = _sr.language() or "English"
     deep = depth.lower().startswith("deep")
     try:
-        if deep:
-            from core.models import TRACKER
+        from core.models import SPENT, TRACKER, cool, cooling
+
+        text = ""
+        if deep and not cooling("claude"):
 
             llm = _llm()
-            with TRACKER.run("claude", str(getattr(llm, "model", "") or ""), "deep think"):
-                text, _ = llm.complete(
-                    [{"role": "system", "content": _system()},
-                     {"role": "user", "content": f"Language: {lang}.\n\n{question}"}],
-                    timeout=600, model=llm.model, effort="high", session=SESSION)
-        else:
+            try:
+                with TRACKER.run("claude", str(getattr(llm, "model", "") or ""), "deep think"):
+                    text, _ = llm.complete(
+                        [{"role": "system", "content": _system()},
+                         {"role": "user", "content": f"Language: {lang}.\n\n{question}"}],
+                        timeout=600, model=llm.model, effort="high", session=SESSION)
+            except Exception as e:
+                if not SPENT.search(str(e)):
+                    raise
+                cool("claude", str(e))
+        if not text:
             from core.router import Router
 
             text = Router("think", rescue=True).think(_system(), f"Language: {lang}.\n\n{question}")
@@ -90,24 +97,18 @@ def _work(question: str, language: str, depth: str, player) -> None:
             player.write_log(f"SYS: deep_think failed: {e}")
         _say(player, f"The analysis could not be finished ({e}). Tell the user briefly in {lang}.")
         return
-    from core.charts import extract, render
+    from core.charts import extract
 
-    body, charts = extract(text)
-    spoken, detail = _split(body)
+    spoken, detail = _split(text)
     if player:
         try:
-            player.show_content("Analysis", detail or body)
+            player.show_content("Analysis", detail or text)
         except Exception:
             pass
-        for spec in charts[:1]:
-            try:
-                player.show_image(str(render(spec)), str(spec.get("title") or "Chart"))
-            except Exception as e:
-                player.write_log(f"SYS: chart failed: {e}")
     _say(player, (
         f"Your analysis of \"{question[:200]}\" is ready and is on the screen. "
         f"Say this answer to the user now, naturally, in {lang}, without adding to it: "
-        f"{spoken or detail[:600]}"))
+        f"{extract(spoken or detail)[0][:600]}"))
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:

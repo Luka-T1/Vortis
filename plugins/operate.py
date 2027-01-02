@@ -61,25 +61,19 @@ def _work(task: str, language: str, deep: bool, player) -> None:
         return
     finally:
         sensors.stop("operator")
-    from core.charts import extract, render
+    from core.charts import extract
 
-    body, charts = extract(text)
-    spoken, _, detail = body.partition("\n---")
+    spoken, _, detail = text.partition("\n---")
     spoken, detail = spoken.strip(), detail.strip()
     if player:
         try:
-            player.show_content("Operator", detail or body)
+            player.show_content("Operator", detail or text)
         except Exception:
             pass
-        for spec in charts[:1]:
-            try:
-                player.show_image(str(render(spec)), str(spec.get("title") or "Chart"))
-            except Exception as e:
-                _log(player, f"SYS: chart failed: {e}")
     _say(player, (
         f"The task \"{task[:200]}\" is finished and the result is on the screen. "
         f"Say this result to the user now, naturally, in {lang}, without adding to it: "
-        f"{spoken or detail[:600]}"))
+        f"{extract(spoken or detail)[0][:600]}"))
 
 
 def _known(task: str) -> str:

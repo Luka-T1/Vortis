@@ -35,11 +35,12 @@ class Mode:
 MODES = {m.key: m for m in (
     Mode("study", "učenje", False, frozenset(("message", "todoist", "report")),
          "The user is studying. Explain step by step in short pieces and check understanding with one "
-         "short question. When they are solving an exercise themselves, give a hint before the full "
+         "short question. A direct question gets its answer first, in the same turn, and then the explanation; "
+         "maths goes to solve_math. When they are solving an exercise themselves, give a hint before the full "
          "solution, unless they ask for the solution. No small talk, news or unrelated suggestions."),
     Mode("work", "rad", False, frozenset(("message", "report")),
          "The user is working. Give the result first, in as few words as possible. Do not narrate steps, "
-         "make small talk or suggest anything unrelated."),
+         "wait for a specialist when you or solve_math can answer now, make small talk or suggest anything unrelated."),
     Mode("rest", "odmor", True, frozenset(("todoist",)),
          "The user is resting. Be relaxed and warm. Do not bring up work, studying, deadlines or tasks "
          "unless the user does."),

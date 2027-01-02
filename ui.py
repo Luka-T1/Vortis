@@ -313,8 +313,8 @@ class JarvisUI:
         """Thread-safe: display content in the panel below the HUD."""
         if title != "Morning brief":
             try:
-                from core import reports
-                reports.remember(title, text)
+                from core import charts, reports
+                reports.remember(title, charts.BLOCK.sub("", text))
             except Exception:
                 pass
         self._win._content_sig.emit(title[:48], text[:60000])
