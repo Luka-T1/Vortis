@@ -317,9 +317,9 @@ class JarvisUI:
                 reports.remember(title, text)
             except Exception:
                 pass
-        self._win._content_sig.emit(title[:48], text[:4000])
+        self._win._content_sig.emit(title[:48], text[:60000])
         self._check_shown(f"a text panel titled '{title[:48]}'",
-                          lambda: self._win._content_sig.emit(title[:48], text[:4000]))
+                          lambda: self._win._content_sig.emit(title[:48], text[:60000]))
 
     def show_code_job(self, job: dict) -> None:
         """Thread-safe: draw the coding agent's live progress in the panel."""

@@ -321,27 +321,18 @@ def say(player, instruction: str) -> None:
 
 
 def present(player, title: str, question: str, text: str) -> None:
-    from core.charts import extract, render
+    from core.charts import extract
 
-    body, charts = extract(text)
-    spoken, _, detail = body.partition("\n---")
+    spoken, _, detail = text.partition("\n---")
     spoken, detail = spoken.strip(), detail.strip()
     if player:
         try:
-            player.show_content(title, detail or body)
+            player.show_content(title, detail or text)
         except Exception:
             pass
-        for spec in charts[:2]:
-            try:
-                player.show_image(str(render(spec)), str(spec.get("title") or "Chart"))
-            except Exception as e:
-                try:
-                    player.write_log(f"SYS: chart failed: {e}")
-                except Exception:
-                    pass
     say(player, (
         f"The {title} answer to \"{question[:200]}\" is on the screen. Say this to the user now, "
-        f"naturally, without adding to it: {spoken or detail[:600]}"))
+        f"naturally, without adding to it: {extract(spoken or detail)[0][:600]}"))
 
 
 def _extend() -> None:
