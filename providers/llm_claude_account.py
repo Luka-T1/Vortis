@@ -137,6 +137,7 @@ def close_idle() -> int:
 SPARE_IDLE_S = 900.0
 _reaper: Optional[threading.Thread] = None
 _reaper_lock = threading.Lock()
+_reaper_pause = threading.Event()
 
 
 def close_spare(now: float | None = None) -> int:
@@ -156,7 +157,7 @@ def close_spare(now: float | None = None) -> int:
 
 def _reap() -> None:
     while True:
-        time.sleep(60.0)
+        _reaper_pause.wait(60.0)
         try:
             if close_spare():
                 print("[Runner] closed, unused for a while")
