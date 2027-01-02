@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from actions import web_search
+from core import ddg
 
 
 def _fake(answers):
@@ -26,15 +26,15 @@ def _fake(answers):
 
 def test_an_empty_ddg_answer_is_tried_once_more(monkeypatch):
     answers = [RuntimeError("No results found."), [{"title": "T", "body": "B", "href": "u"}]]
-    monkeypatch.setattr(web_search, "_get_ddgs", lambda: _fake(answers))
-    got = web_search._ddg_search("q", pause=0)
+    monkeypatch.setattr(ddg, "_get_ddgs", lambda: _fake(answers))
+    got = ddg._ddg_search("q", pause=0)
     assert got == [{"title": "T", "snippet": "B", "url": "u"}] and answers == []
 
 
 def test_ddg_gives_up_after_two_tries(monkeypatch):
     answers = [RuntimeError("x"), [], ["never"]]
-    monkeypatch.setattr(web_search, "_get_ddgs", lambda: _fake(answers))
-    assert web_search._ddg_search("q", pause=0) == [] and answers == [["never"]]
+    monkeypatch.setattr(ddg, "_get_ddgs", lambda: _fake(answers))
+    assert ddg._ddg_search("q", pause=0) == [] and answers == [["never"]]
 
 
 def test_resting_search_models_are_not_asked_again(monkeypatch):

@@ -86,7 +86,7 @@ from core.action_loader import strip_meta
 from actions.screen_processor  import _capture_camera, _capture_screen
 from actions.system_monitor    import SystemMonitor, get_system_status
 from actions.proactive         import ProactiveEngine
-from actions.background_monitor import (
+from core.monitors import (
     add_monitor, remove_monitor, list_monitors, check_all as monitor_check_all,
 )
 from actions.web_search        import _news as _fetch_news_sync
@@ -814,7 +814,9 @@ class JarvisLive:
         self._last_reply_at = 0.0
         lifecycle.bind(player=self.ui, say=self.deliver_say, ready=self._delivery_ready)
         duet_bridge.bind_sinks(card=self._duet_card, notify=self._duet_notice)
-        self._duet = duet_bridge.start(notify=self._on_duet)
+        from core import duet_start
+
+        self._duet = duet_start.start(notify=self._on_duet)
         self._start_local_watch()
 
         # Tool access for plugins that ORCHESTRATE other tools rather than doing
