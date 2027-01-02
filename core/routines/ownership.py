@@ -4,6 +4,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from core import duet_home
+
 DUET = "duet"
 VORTIS = "vortis"
 
@@ -42,7 +44,7 @@ ROUTINES = (
     Routine("opening_briefing", "Uvodni brifing", MOVED, DUET,
             "pri pokretanju Vortisa, jednom po pokretanju",
             "Pozdrav i kratke vesti na temu koju korisnik prati.",
-            ("briefing",), "vesti po temama: hakatoni Srbija, hapšenja Srbija, nove tehnologije, fizika, mehanika"),
+            ("briefing",), "vesti po temama koje korisnik prati"),
     Routine("news_watch", "Praćenje vesti", MOVED, DUET,
             "na 30 minuta",
             "Javlja nove naslove na temama koje korisnik prati.",
@@ -53,7 +55,7 @@ ROUTINES = (
             ("checkin",)),
     Routine("hackathon_radar", "Radar hakatona", MOVED, DUET,
             "svaki dan u 07:00",
-            "Novi hakatoni koji odgovaraju AID profilu. Kod u Vortisu je uklonjen, Duet radi dnevni pregled hakatona.",
+            "Novi hakatoni koji odgovaraju profilu korisnika. Kod u Vortisu je uklonjen, Duet radi dnevni pregled hakatona.",
             ("hackathon_radar",), "Devpost, Devfolio"),
     Routine("todoist_overdue", "Todoist zadaci koji kasne", MOVED, DUET,
             "dvaput dnevno, jutro 08-12h i popodne 14-18h",
@@ -111,6 +113,8 @@ ROUTINES = (
             "Odbrojavanje koje korisnik pokrene."),
 )
 
+DUET_ONLY = frozenset(("hackathon_radar", "duet_poll", "duet_scan", "duet_selftest"))
+
 _BY_KEY = {r.key: r for r in ROUTINES}
 _BY_BUILTIN = {name: r for r in ROUTINES for name in r.builtins}
 
@@ -134,7 +138,9 @@ def owner(key: str) -> str:
     if routine.category != MOVED:
         return routine.owner
     chosen = _overrides().get(key)
-    return chosen if chosen in (DUET, VORTIS) else routine.owner
+    if chosen in (DUET, VORTIS):
+        return chosen
+    return routine.owner if duet_home.linked() else VORTIS
 
 
 def vortis_runs(key: str) -> bool:
@@ -152,9 +158,10 @@ def builtin_runs_here(name: str) -> bool:
 
 
 def entries() -> list[dict]:
+    linked = duet_home.linked()
     return [{"key": r.key, "name": r.name, "category": r.category, "owner": owner(r.key),
              "schedule": r.schedule, "description": r.description, "sources": r.sources}
-            for r in ROUTINES]
+            for r in ROUTINES if linked or r.key not in DUET_ONLY]
 
 
 def owned_by(who: str) -> list[dict]:

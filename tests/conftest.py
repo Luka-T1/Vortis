@@ -67,6 +67,11 @@ def _routines_owned_here(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _duet_linked(tmp_path, monkeypatch):
+    monkeypatch.setenv("DUET_DIR", str(tmp_path / "duet"))
+
+
+@pytest.fixture(autouse=True)
 def _clean_last_utterance():
     from core import last_utterance
 
