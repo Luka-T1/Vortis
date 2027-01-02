@@ -30,7 +30,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         return "Za koji repozitorijum da pripremim popravku?"
 
     def announce(text: str) -> None:
-        specialists.say(player, f"Tell the user exactly this, in Serbian: {text}")
+        from core import session_rules
+
+        specialists.say(player, f"Tell the user exactly this, {session_rules.spoken()}: {text}")
 
     if not repo_check.start(action, repo, announce):
         return "Provera repozitorijuma je već u toku, javiću kad bude gotova."

@@ -17,6 +17,8 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
+from core import duet_home
+
 _BASE = Path(__file__).resolve().parent.parent.parent
 _lock = threading.Lock()
 _engine = None
@@ -47,7 +49,7 @@ def seed_defaults(engine, brief_enabled: bool) -> None:
                    options={"news": True, "news_topic": "top world news today", "extra": ""})
     if engine.find_builtin("checkin") is None:
         engine.add(name="Check-in", kind="builtin", builtin="checkin",
-                   trigger={"type": "idle", "minutes": 15, "cooldown": 20}, system=True, quiet=True,
+                   trigger={"type": "idle", "minutes": 15, "cooldown": 20}, system=True, quiet=True, enabled=duet_home.linked(),
                    options={"focuses": list(DEFAULT_FOCUSES)})
     if engine.find_builtin("news_watch") is None:
         engine.add(name="News watch", kind="builtin", builtin="news_watch",
@@ -75,12 +77,12 @@ def attach(host, log=print):
                         trigger={"type": "time", "rule": {"type": "weekly", "time": "08:00",
                                                           "days": [1, 2, 3, 4, 5, 6, 7]}},
                         system=True, quiet=True, options={"language": "English", "drafts": True})
-            if eng.find_builtin("duet_scan") is None:
+            if duet_home.linked() and eng.find_builtin("duet_scan") is None:
                 eng.add(name="Duet scan", kind="builtin", builtin="duet_scan",
                         trigger={"type": "time", "rule": {"type": "weekly", "time": "20:30",
                                                           "days": [1, 2, 3, 4, 5, 6, 7]}},
                         system=True, quiet=True)
-            if eng.find_builtin("duet_selftest") is None:
+            if duet_home.linked() and eng.find_builtin("duet_selftest") is None:
                 eng.add(name="Duet self-test", kind="builtin", builtin="duet_selftest",
                         trigger={"type": "time", "rule": {"type": "weekly", "time": "08:45",
                                                           "days": [1, 2, 3, 4, 5, 6, 7]}},

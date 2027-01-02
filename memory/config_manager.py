@@ -648,6 +648,14 @@ def get_pipeline() -> dict:
     return dict(val) if isinstance(val, dict) else {}
 
 
+def own_model() -> str:
+    """The user's own model when it holds the conversation, or ''."""
+    if get_provider_mode() != PROVIDER_MODE_PIPELINE:
+        return ""
+    pid = str(get_pipeline().get("llm") or "").strip()
+    return "" if pid == "claude_account" else pid
+
+
 def get_sidecar_provider() -> str:
     """The provider id used for one-shot calls when Gemini cannot answer them,
     or '' for none.

@@ -11,6 +11,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from core.files import atomic_write
+
 STORE = Path.home() / ".vortis" / "optimizer.json"
 SAMPLE_SECONDS = 30.0
 WINDOW = 10
@@ -318,7 +320,7 @@ class Optimizer:
             with self.lock:
                 data = {"enabled": self.enabled, "voice": self.voice, "dismissed": self.dismissed,
                         "findings": [asdict(f) for f in self.findings.values()]}
-            self.store.write_text(json.dumps(data, indent=1), encoding="utf-8")
+            atomic_write(self.store, json.dumps(data, indent=1))
         except Exception as e:
             self.log(f"[Optimizer] could not save: {e}")
 

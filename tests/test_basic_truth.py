@@ -155,9 +155,9 @@ def test_github_waiting_uses_the_same_window_as_the_spoken_answer(monkeypatch):
     def ago(hours):
         return (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat().replace("+00:00", "Z")
 
-    rows = [{"repository": {"full_name": "Luka-T1/Dummy"}, "subject": {"title": "comment"},
+    rows = [{"repository": {"full_name": "someuser/Dummy"}, "subject": {"title": "comment"},
              "updated_at": ago(54), "reason": "comment"},
-            {"repository": {"full_name": "Luka-T1/Old"}, "subject": {"title": "stale"},
+            {"repository": {"full_name": "someuser/Old"}, "subject": {"title": "stale"},
              "updated_at": ago(80), "reason": "comment"}]
     monkeypatch.setattr(truth, "_gh", lambda *a: rows if a[0] == "api" else [])
     assert truth.github()["recent"] == 1

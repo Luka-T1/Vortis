@@ -10,11 +10,9 @@ INTERESTS_PATH = social_state.HOME / "social_interests.json"
 STATE = social_state.HOME / "repo_suggestions.json"
 SHOWN_LIMIT = 1500
 DEFAULT_INTERESTS = {
-    "robotika i samopopravljive mašine": ["self-healing robot", "fault tolerant robotics"],
-    "neurokompjuting": ["neuromorphic computing", "spiking neural network"],
-    "orkestracija agenata": ["agent orchestration", "multi-agent framework"],
-    "Formula Student i dinamika vozila": ["formula student", "vehicle dynamics simulation"],
-    "automatizacija CAD-a": ["cad automation", "cadquery"],
+    "veštačka inteligencija": ["ai agents", "local llm"],
+    "alati za programere": ["developer tools", "command line tool"],
+    "automatizacija": ["home automation", "desktop automation"],
 }
 SAFE = re.compile(r"[^A-Za-z0-9 .+\-]")
 NAME = re.compile(r"[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+")

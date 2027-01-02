@@ -23,16 +23,25 @@ ANSWER_WAIT_S = 8.0
 SPOKEN_LIMIT = 420
 HAND_S = 25.0
 STALE_S = 30.0
-EXACT = "Izgovori na srpskom tačno ovu rečenicu, reč po reč, bez ijedne reči više i bez pozivanja alata: "
+EXACT = "Izgovori tačno ovu rečenicu, na jeziku na kom je napisana, reč po reč, bez ijedne reči više i bez pozivanja alata: "
 GIVEN = "Odgovor je već izračunat i prikazan korisniku, ništa više ne proveravaj. " + EXACT
 READ_ONLY = "Nijedan alat nije potreban. Izgovori samo rečenicu koju si upravo dobio."
 AGAIN = "[Veza je prekinuta usred odgovora i korisnik ga nije dobio. Odgovori sada na ovo:]\n"
 LATE = "Korisnik je već dobio odgovor na ovo. Ne radi ništa i ne govori ništa."
-SIDE_SYSTEM = ("Ti si Vortis, lični asistent. Odgovaraš na srpskom, ekavica, latinica, najviše tri kratke rečenice, korisnika oslovljavaš sa ser. "
+SIDE_SYSTEM = ("Ti si Vortis, lični asistent. Odgovaraš na jeziku korisnikove poruke (srpski je ekavica, latinica), najviše tri kratke rečenice, korisnika oslovljavaš sa ser. "
                "Nemaš pristup računaru, kalendaru, porukama ni internetu i ne smeš da tvrdiš da si nešto uradio. "
                "Ako je tražena radnja ili podatak koji nemaš, odgovori samo: DALJE")
 ADDRESSED = re.compile(r"^(?:koliko|koji|koja|koje|kako|kad|kada|gde|ko|sta|zasto|da|li|ima|imam|jel|je|proveri|pokazi|otvori|pokreni|reci|kazi|"
                        r"napravi|napisi|nadji|objasni|testiraj|izracunaj|zatvori|ugasi|upali|pusti|posalji|podseti|dodaj|obrisi|prevedi|procitaj)$")
+
+
+def apology(text: str, error="") -> str:
+    from core import session_rules
+
+    tokens = words(text)
+    if session_rules.is_serbian() or match(text) is not None or any(ADDRESSED.match(t) for t in tokens):
+        return plain.sorry(error)
+    return "I cannot answer that right now, sir. Please try again in a few minutes."
 
 
 def shorten(text: str, limit: int = SPOKEN_LIMIT) -> str:
@@ -112,7 +121,7 @@ class Basics:
             self.handle(text)
         except Exception as e:
             traceback.print_exc()
-            self.reply(text, plain.sorry(e), SORRY)
+            self.reply(text, apology(text, e), SORRY)
 
     def handle(self, text: str) -> None:
         hit = match(text)
@@ -232,14 +241,14 @@ class Basics:
                 self.fallback(text, "model timeout")
         except Exception as e:
             traceback.print_exc()
-            self.reply(text, plain.sorry(e), SORRY)
+            self.reply(text, apology(text, e), SORRY)
 
     def fallback(self, text: str, error: str) -> None:
         said, problem = side_answer(text)
         if said:
             self.reply(text, said, SIDE_MODEL)
         else:
-            self.reply(text, plain.sorry(problem or error), SORRY)
+            self.reply(text, apology(text, problem or error), SORRY)
 
 
 def side_answer(text: str, limit: float = SIDE_WAIT_S) -> tuple[str, str]:

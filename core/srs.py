@@ -7,6 +7,8 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
+from core.files import atomic_write
+
 PATH = Path.home() / ".vortis" / "cards.json"
 _lock = threading.Lock()
 
@@ -21,9 +23,7 @@ def _load(path: Path) -> list[dict]:
 
 def _save(cards: list[dict], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cards, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    atomic_write(path, json.dumps(cards, ensure_ascii=False, indent=1))
 
 
 def schedule(card: dict, quality: int, today: date | None = None) -> dict:

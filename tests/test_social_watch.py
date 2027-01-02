@@ -147,7 +147,7 @@ def gh_fake(stars=3, followers=("a",), events=(), issues=()):
         if args == ("api", "user"):
             return {"login": "me", "followers": len(followers)}
         if "user/repos" in args:
-            return [{"full_name": "me/r", "stargazers_count": stars}, {"full_name": "me/realware", "stargazers_count": 9}]
+            return [{"full_name": "me/r", "stargazers_count": stars}, {"full_name": "me/hidden-repo", "stargazers_count": 9}]
         if "user/followers" in args:
             return [{"login": n} for n in followers]
         if "search/issues" in args:
@@ -163,7 +163,8 @@ def gh_fake(stars=3, followers=("a",), events=(), issues=()):
     return gh
 
 
-def test_github_profile_baseline_then_changes():
+def test_github_profile_baseline_then_changes(monkeypatch):
+    monkeypatch.setenv("VORTIS_BLOCKED_REPOS", "hidden-repo")
     first = github_profile.check(gh_fake())
     assert first["baseline"] and not first["new_stars"] and not first["new_followers"]
     ev = [{"id": "9", "type": "WatchEvent", "repo": {"name": "me/r"}, "actor": {"login": "bob"}}]
@@ -174,7 +175,7 @@ def test_github_profile_baseline_then_changes():
     assert second["issues"][0]["kind"] == "issue" and second["mentions"][0]["kind"] == "pomen"
     assert second["activity"][0]["who"] == "bob"
     assert github_profile.check(gh)["new_stars"] == []
-    assert "realware" not in str(second)
+    assert "hidden-repo" not in str(second)
     for call in gh.log:
         rg.check_gh(call)
 

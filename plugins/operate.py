@@ -57,7 +57,7 @@ def _work(task: str, language: str, deep: bool, player) -> None:
 
         print(f"[Operate] failed: {e}")
         _log(player, f"SYS: operator: {plain.reason(e)}")
-        _say(player, f"Zadatak nije uspeo. Reci korisniku na srpskom tačno ovu rečenicu i ništa više: „{plain.sorry(e)}“")
+        _say(player, plain.failed(e))
         return
     finally:
         sensors.stop("operator")

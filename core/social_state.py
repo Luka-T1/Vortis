@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import json
-import os
 import threading
 import unicodedata
 from pathlib import Path
+
+from core.files import atomic_write
 
 HOME = Path.home() / ".vortis"
 _lock = threading.RLock()
@@ -21,11 +22,9 @@ def load(path: Path) -> dict:
 
 def save(path: Path, data: dict) -> bool:
     path = Path(path)
-    tmp = path.with_suffix(path.suffix + ".tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, path)
+        atomic_write(path, json.dumps(data, ensure_ascii=False))
         return True
     except OSError:
         return False

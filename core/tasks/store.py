@@ -20,6 +20,8 @@ import threading
 import time
 from pathlib import Path
 
+from core.files import atomic_write
+
 _MAX_EVENTS = 200
 _KEEP_FINISHED = 100
 
@@ -30,19 +32,7 @@ def new_id() -> str:
 
 def write_json(path: Path, data, indent: int = 1) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=indent), encoding="utf-8")
-    # A virus scanner or an indexer can hold the target for a moment on Windows;
-    # one of those should cost a retry, not a lost checkpoint.
-    for attempt in range(5):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if attempt == 4:
-                tmp.unlink(missing_ok=True)
-                raise
-            time.sleep(0.05 * (attempt + 1))
+    atomic_write(path, json.dumps(data, ensure_ascii=False, indent=indent))
 
 
 def read_json(path: Path, default):

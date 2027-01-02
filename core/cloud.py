@@ -85,6 +85,7 @@ from pathlib import Path
 
 # The time rules are shared with the desktop; the names this file has always
 # used stay importable from here.
+from core.files import atomic_write
 from core.routines.rules import ALL_DAYS, describe_rule, next_fire, parse_days, parse_hhmm, rule_from_args
 from core.routines.rules import hhmm as _hhmm
 
@@ -108,17 +109,18 @@ MANIFEST = (
     "core/__init__.py", "core/cloud.py", "core/action_loader.py", "core/confirm.py",
     "core/ddg.py", "core/files.py", "core/gemini.py", "core/lazyimport.py", "core/monitors.py",
     "core/outcome.py", "core/plugin_loader.py",
-    "core/prompt.txt", "core/undo.py",
+    "core/prompt.txt", "core/undo.py", "core/duet_home.py", "core/hold.py", "core/latency.py",
+    "core/lifecycle.py", "core/model_health.py", "core/secretstore.py", "core/session_rules.py",
     # the engines both bodies run
     "core/tasks/__init__.py", "core/tasks/agents.py", "core/tasks/brain.py",
     "core/tasks/desktop.py", "core/tasks/engine.py", "core/tasks/research.py",
     "core/tasks/store.py", "core/tasks/tools.py", "core/tasks/web.py",
     "core/routines/__init__.py", "core/routines/desktop.py", "core/routines/engine.py",
-    "core/routines/rules.py",
+    "core/routines/ownership.py", "core/routines/rules.py",
     "agents/general.md", "agents/researcher.md",
     "memory/__init__.py", "memory/config_manager.py", "memory/memory_manager.py",
     "actions/file_processor.py", "actions/system_monitor.py", "actions/web_search.py",
-    "plugins/__init__.py", "plugins/_telegram_ops.py", "plugins/telegram_remote.py",
+    "plugins/__init__.py",
     "providers/__init__.py", "providers/audio.py", "providers/base.py",
     "providers/llm_openai.py", "providers/registry.py", "providers/schema.py",
     "providers/tts_system.py",
@@ -139,7 +141,7 @@ IMPORT_CHECK = (
     "core.tasks.brain", "core.tasks.engine", "core.tasks.research", "core.tasks.tools",
     "core.tasks.web", "core.routines.engine", "core.routines.rules",
     "actions.web_search", "actions.file_processor", "core.monitors",
-    "plugins.telegram_remote", "providers.registry", "providers.llm_openai",
+    "core.lifecycle", "core.secretstore", "core.session_rules", "providers.registry", "providers.llm_openai",
     "google.genai", "bs4", "requests", "pdfplumber", "cryptography", "psutil",
 )
 _IMPORT_CHECK_CODE = (
@@ -664,9 +666,7 @@ class _Doc:
             data = self._load()
             result = fn(data)
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.path)
+            atomic_write(self.path, json.dumps(data, indent=2, ensure_ascii=False))
             return result
 
 
@@ -914,7 +914,9 @@ def build_system_prompt(decls: list) -> str:
     name = (cfg.get("assistant_name") or "JARVIS").strip() or "JARVIS"
     user = (cfg.get("user_name") or "").strip()
     try:
-        template = (BASE_DIR / "core" / "prompt.txt").read_text(encoding="utf-8")
+        from core import duet_home
+
+        template = duet_home.fit_prompt((BASE_DIR / "core" / "prompt.txt").read_text(encoding="utf-8"))
     except Exception:
         template = "{capabilities}\n\n{limits}"
     swapped, n = re.subn(r"\[SELF\].*?(?=^\[[A-Z][A-Z &/-]+\]\s*$)", _CLOUD_SELF, template,

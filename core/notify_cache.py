@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable
 
 from core import names
+from core.files import atomic_write
 
 log = logging.getLogger("vortis.notify")
 
@@ -115,9 +116,7 @@ def _fresh(items: list[dict], now: datetime) -> list[dict]:
 def _write_all(items: list[dict]) -> None:
     try:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = CACHE.with_name(CACHE.name + ".tmp")
-        tmp.write_text("".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items), encoding="utf-8")
-        tmp.replace(CACHE)
+        atomic_write(CACHE, "".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items))
     except OSError:
         pass
 

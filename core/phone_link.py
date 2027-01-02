@@ -9,6 +9,8 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+from core.files import atomic_write
+
 HOME = Path.home() / ".vortis"
 CONFIG = HOME / "telegram.env"
 API = "https://api.telegram.org/bot{token}/{method}"
@@ -33,7 +35,7 @@ def read_config(path: Path = CONFIG) -> dict:
 
 def write_config(cfg: dict, path: Path = CONFIG) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(f"{k}={v}\n" for k, v in cfg.items()), encoding="utf-8")
+    atomic_write(path, "".join(f"{k}={v}\n" for k, v in cfg.items()))
 
 
 def chat_ids(cfg: dict) -> set[int]:

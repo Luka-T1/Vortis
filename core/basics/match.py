@@ -276,6 +276,9 @@ def _open(folded: str) -> Hit | None:
     return Hit("open_app", ACT, {"app_name": best.name})
 
 
+DUET_RULES = frozenset(("duet", "hackathons", "contests", "exam", "morning", "news"))
+
+
 def match(text) -> Hit | None:
     raw = str(text or "").strip()
     if not raw or len(raw) > MAX_CHARS or "\n" in raw or raw.startswith("["):
@@ -296,7 +299,10 @@ def match(text) -> Hit | None:
         return Hit(said[0], READ, said[1])
     if any(t in ORDERS for t in tokens):
         return _open(folded)
+    from core import duet_home
+
+    linked = duet_home.linked()
     for rule in RULES:
-        if _fits(rule, tokens):
+        if (linked or rule.name not in DUET_RULES) and _fits(rule, tokens):
             return Hit(rule.name, rule.kind, _args(rule.name, tokens, " ".join(tokens)))
     return _open(folded)

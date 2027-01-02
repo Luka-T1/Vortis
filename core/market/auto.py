@@ -3,9 +3,9 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
-import os
 import threading
 
+from core.files import atomic_write
 from core.market import broker, ideas, kit
 from core.market.kit import MarketError
 
@@ -33,9 +33,7 @@ def _path():
 
 def _write(path, doc: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(doc, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    atomic_write(path, json.dumps(doc, indent=2))
 
 
 def load() -> dict:

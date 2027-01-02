@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from core import helper_mode
+from core import duet_home, helper_mode
 from core.outcome import done, failed
 
 NAME = "helper_mode"
@@ -36,8 +36,8 @@ def helper(parameters: dict, player=None, speak=None, **_) -> str:
         return failed(NAME, "The window in front is private or cannot be captured; "
                             "it was not looked at.")
     except Exception as e:
-        return failed(NAME, f"Claude could not do it: {e}. This work is not given to a smaller model; "
-                            "offer to send it to Duet.")
+        return failed(NAME, f"Claude could not do it: {e}. This work is not given to a smaller model."
+                            + (" Offer to send it to Duet." if duet_home.linked() else ""))
     return failed(NAME, f"Unknown action: {action}")
 
 
