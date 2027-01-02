@@ -9,7 +9,7 @@ def bridge(tmp_path, monkeypatch):
     base = tmp_path / "duet"
     base.mkdir()
     monkeypatch.setenv("DUET_DIR", str(base))
-    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr("core.duet_home.ENV_FILES", ())
     monkeypatch.setattr(duet, "HOME", tmp_path / "home")
     monkeypatch.setattr(duet, "LEDGER", tmp_path / "home" / "duet_ledger.json")
     monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))

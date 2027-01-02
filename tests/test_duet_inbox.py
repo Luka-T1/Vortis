@@ -11,7 +11,7 @@ def base(tmp_path, monkeypatch):
     folder = tmp_path / "duet"
     (folder / duet.DONE).mkdir(parents=True)
     monkeypatch.setenv("DUET_DIR", str(folder))
-    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr("core.duet_home.ENV_FILES", ())
     monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))
     monkeypatch.setattr(duet_inbox, "_show", lambda info, player: None)
     return folder

@@ -384,7 +384,7 @@ def test_duet_file_flows_to_card_html(env, monkeypatch):
     base = env.tmp / "duet"
     base.mkdir()
     monkeypatch.setenv("DUET_DIR", str(base))
-    monkeypatch.setattr(duet, "ENV_FILES", ())
+    monkeypatch.setattr("core.duet_home.ENV_FILES", ())
     monkeypatch.setattr(duet, "HOME", env.tmp / "home")
     monkeypatch.setattr(duet, "LEDGER", env.tmp / "home" / "duet_ledger.json")
     monkeypatch.setattr(duet, "_pending_log", duet.deque(maxlen=50))
