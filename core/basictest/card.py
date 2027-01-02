@@ -25,6 +25,6 @@ def build(text: str, report: dict | None) -> str:
 
 
 def show(text: str, report: dict | None) -> None:
-    from gui import web_hud
+    from core import screen
 
-    web_hud.show_doc("OSNOVNI TEST", tag="TEST", html=build(text, report), text=text, keep=True)
+    screen.show_doc("OSNOVNI TEST", tag="TEST", html=build(text, report), text=text, keep=True)

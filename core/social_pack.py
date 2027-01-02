@@ -176,9 +176,9 @@ def handle_click(payload: dict, now: float | None = None, opener=None) -> dict:
 
 
 def _show_default(body: str, text: str) -> None:
-    from gui import web_hud
+    from core import screen
 
-    web_hud.show_doc("Dnevni pregled mreža", tag="MREŽE", html=body, text=text, keep=True)
+    screen.show_doc("Dnevni pregled mreža", tag="MREŽE", html=body, text=text, keep=True)
 
 
 def show(pack: dict | None = None, notice: str = "", show_fn=None) -> bool:

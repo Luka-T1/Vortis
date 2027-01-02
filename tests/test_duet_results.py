@@ -356,10 +356,10 @@ def test_plugin_answers_and_never_raises(box, monkeypatch):
 
 def test_overview_request_is_shown_and_not_read(box, monkeypatch):
     from core.basics import answers, match
-    from gui import web_hud
+    from core import screen
 
     shown = []
-    monkeypatch.setattr(web_hud, "show_doc", lambda title, **k: shown.append(k["text"]))
+    monkeypatch.setattr(screen, "show_doc", lambda title, **k: shown.append(k["text"]))
     assert "Sve ok" not in str(dr.on_screen("pokaži jutarnji pregled"))
     put(box, "20261215-0700_pregled.md", {"routine": "pregled", "created": stamp(7)}, "Sve ok")
     shown.clear()

@@ -92,9 +92,9 @@ def take(now: float | None = None) -> Grant | None:
 def _show(title: str, body: str) -> bool:
     try:
         from core import reports
-        from gui import web_hud
+        from core import screen
 
-        web_hud.show_doc(title, tag="MEJL", html=reports.render(title, body), text=body[:4000])
+        screen.show_doc(title, tag="MEJL", html=reports.render(title, body), text=body[:4000])
         return True
     except Exception as e:
         print(f"[Mail] could not be shown: {type(e).__name__}")

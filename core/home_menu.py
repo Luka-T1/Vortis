@@ -291,9 +291,9 @@ class HomeMenu:
             return f"{label or 'That'} is not on the main menu."
         kind, target = item["kind"], item["target"]
         if kind == "builtin":
-            from gui import web_hud
+            from core import screen
 
-            return web_hud.run_builtin(win, target) or item["label"]
+            return screen.call("builtin", win, target) or item["label"]
         if kind == "panel":
             from core import hud_views
 

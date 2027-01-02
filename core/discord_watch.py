@@ -386,9 +386,9 @@ def render(res: dict, points: list[dict] | None) -> str:
 
 
 def _show(title: str, body: str, text: str) -> None:
-    from gui import web_hud
+    from core import screen
 
-    web_hud.show_doc(title, tag="DISCORD", html=body, text=text, keep=True)
+    screen.show_doc(title, tag="DISCORD", html=body, text=text, keep=True)
 
 
 def read(show=None, http=None, ask=None, now: float | None = None) -> tuple[str, bool]:

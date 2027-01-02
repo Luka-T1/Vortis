@@ -156,6 +156,7 @@ def test_tv_routes(tmp_path, monkeypatch):
     monkeypatch.setattr(hud_mirror, "KEY_FILE", tmp_path / "key")
     monkeypatch.setattr(hud_mirror, "POLL_S", 0.2)
     monkeypatch.setattr(code_tv, "CAMERA", code_tv.Camera(grab=lambda view: b"jpg"))
+    monkeypatch.setattr(hud_mirror, "code_source", lambda: (code_tv.BOARD, code_tv.CAMERA))
     m = hud_mirror.HudMirror(port=0)
     assert m.start()
     base = f"http://127.0.0.1:{m._server.server_address[1]}"

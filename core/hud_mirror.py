@@ -11,7 +11,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
-from typing import Optional
+from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
 
 from core.hud_state import STATE, HudState
@@ -22,6 +22,7 @@ POLL_S = 10.0
 PAGE = Path(__file__).resolve().parent.parent / "gui" / "web_hud" / "hud.html"
 KEY_FILE = Path.home() / ".vortis" / "hud_key"
 IMAGES: dict = {}
+code_source: Callable | None = None
 
 
 def access_key() -> str:
@@ -112,17 +113,19 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(404, b"", "text/plain")
 
     def _code_tv(self, path: str) -> None:
-        from core import code_tv
-
+        if code_source is None:
+            self._send(404, b"", "text/plain")
+            return
+        board, camera = code_source()
         try:
             seen = int((parse_qs(urlparse(self.path).query).get("v") or ["-1"])[0])
         except ValueError:
             seen = -1
         try:
             if path == "/tv/state":
-                self._send(200, code_tv.BOARD.wait(seen, POLL_S), "application/json")
+                self._send(200, board.wait(seen, POLL_S), "application/json")
                 return
-            version, frame = code_tv.CAMERA.wait(seen, POLL_S)
+            version, frame = camera.wait(seen, POLL_S)
             self.send_response(200 if frame else 204)
             self.send_header("X-Version", str(version))
             self.send_header("Cache-Control", "no-store")

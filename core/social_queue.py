@@ -684,9 +684,9 @@ def due_slot(now: datetime | None = None, slots=None) -> str:
 
 
 def _show_default(html_text: str, text: str) -> None:
-    from gui import web_hud
+    from core import screen
 
-    web_hud.show_doc("Nacrti objava", tag="OBJAVE", html=html_text, text=text[:4000], keep=True)
+    screen.show_doc("Nacrti objava", tag="OBJAVE", html=html_text, text=text[:4000], keep=True)
 
 
 def show_package(show=None, notice: str = "") -> bool:
