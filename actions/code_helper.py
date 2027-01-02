@@ -2,6 +2,7 @@ import subprocess
 import sys
 import json
 import re
+import shlex
 import time
 from pathlib import Path
 
@@ -20,6 +21,7 @@ MAX_BUILD_ATTEMPTS = 3
 # fallback ladder. Writing a model name here is what left this file hanging
 # forever whenever that one alias was unwell.
 from core import gemini
+from core.undo import push_undo
 
 
 def _get_api_key() -> str:
@@ -93,12 +95,6 @@ def _preview(code: str, lines: int = 10) -> str:
     return preview + suffix
 
 
-def _has_error(output: str) -> bool:
-    error_signals = ["error", "exception", "traceback", "syntaxerror",
-                     "nameerror", "typeerror", "stderr", "failed", "crash"]
-    return any(s in output.lower() for s in error_signals)
-
-
 def _take_screenshot() -> Path | None:
     try:
         import pyautogui
@@ -110,11 +106,6 @@ def _take_screenshot() -> Path | None:
     except Exception as e:
         print(f"[Code] ⚠️ Screenshot failed: {e}")
         return None
-
-
-def _image_to_base64(path: Path) -> str:
-    import base64
-    return base64.b64encode(path.read_bytes()).decode("utf-8")
 
 
 _VALID_INTENTS = {"write", "edit", "explain", "run", "build", "screen_debug", "optimize"}
@@ -210,7 +201,42 @@ Fixed code:"""
     return _clean_code(response.text)
 
 
+def _arg_list(args) -> list[str]:
+    if isinstance(args, str):
+        return [a.strip("\"'") for a in shlex.split(args, posix=False)]
+    return [str(a) for a in args or []]
+
+
+def _rewrite(path: Path, old: str, new: str) -> tuple[bool, str]:
+    from actions.dev_agent import _looks_truncated
+
+    if _looks_truncated(old, new):
+        return False, f"The model returned an incomplete file, {path.name} was not changed."
+    try:
+        before = path.read_bytes() if path.exists() else None
+    except OSError as e:
+        return False, f"Could not save: {e}"
+    status = _save_file(path, new)
+    if not status.startswith("Saved"):
+        return False, status
+
+    def undo():
+        if before is None:
+            path.unlink(missing_ok=True)
+            return f"Removed '{path.name}'."
+        path.write_bytes(before)
+        return f"Restored the previous contents of '{path.name}'."
+
+    push_undo(f"changed {path.name}", undo)
+    return True, status
+
+
 def _run_file(path: Path, args: list, timeout: int) -> str:
+    return _execute(path, args, timeout)[1]
+
+
+def _execute(path: Path, args: list, timeout: int) -> tuple[str, str]:
+    """Return ("ok" | "failed" | "not run" | "timeout", text)."""
     interpreters = {
         ".py":  [sys.executable],
         ".js":  ["node"],
@@ -222,16 +248,16 @@ def _run_file(path: Path, args: list, timeout: int) -> str:
     }
     interp = interpreters.get(path.suffix.lower())
     if not interp:
-        return f"No interpreter for {path.suffix}."
+        return "not run", f"No interpreter for {path.suffix}."
     from core import send_guard
 
     refused = send_guard.code_reason([path])
     if refused:
-        return refused
+        return "not run", refused
 
     try:
         result = subprocess.run(
-            interp + [str(path)] + (args or []),
+            interp + [str(path)] + _arg_list(args),
             capture_output=True, text=True,
             encoding="utf-8", errors="replace",
             timeout=timeout, cwd=str(path.parent)
@@ -241,14 +267,17 @@ def _run_file(path: Path, args: list, timeout: int) -> str:
         parts  = []
         if output: parts.append(f"Output:\n{output}")
         if error:  parts.append(f"Stderr:\n{error}")
-        return "\n\n".join(parts) if parts else "Executed with no output."
+        if result.returncode:
+            parts.append(f"Exit code: {result.returncode}")
+        state = "failed" if result.returncode else "ok"
+        return state, "\n\n".join(parts) if parts else "Executed with no output."
 
     except subprocess.TimeoutExpired:
-        return f"Timed out after {timeout}s."
+        return "timeout", f"Timed out after {timeout}s."
     except FileNotFoundError:
-        return f"Interpreter not found: {interp[0]}."
+        return "not run", f"Interpreter not found: {interp[0]}."
     except Exception as e:
-        return f"Execution error: {e}"
+        return "not run", f"Execution error: {e}"
 
 
 def _build(description, language, output_path, args, timeout, speak=None, player=None) -> str:
@@ -274,9 +303,14 @@ def _build(description, language, output_path, args, timeout, speak=None, player
         if player:
             player.write_log(f"[Code] Attempt {attempt}...")
 
-        last_output = _run_file(path, args, timeout)
+        state, last_output = _execute(path, args, timeout)
 
-        if not _has_error(last_output):
+        if state in ("not run", "timeout"):
+            msg = (f"The code is saved to {path}, but it is not confirmed to work: {last_output}")
+            if speak: speak(msg)
+            return msg
+
+        if state == "ok":
             msg = (
                 f"Build complete, sir. "
                 f"The code is working after {attempt} attempt{'s' if attempt > 1 else ''}. "
@@ -348,7 +382,9 @@ Updated code:"""
     except Exception as e:
         return f"Could not edit code: {e}"
 
-    status = _save_file(Path(file_path), edited)
+    saved, status = _rewrite(Path(file_path), content, edited)
+    if not saved:
+        return status
     print(f"[Code] ✅ Edited: {file_path}")
     return f"File edited. {status}\n\nPreview:\n{_preview(edited)}"
 
@@ -417,7 +453,7 @@ Optimize the following code for:
 Return ONLY the optimized code — no explanation, no markdown, no backticks.
 
 Original code:
-{code[:6000]}
+{code}
 
 Optimized code:"""
 
@@ -428,12 +464,14 @@ Optimized code:"""
         return f"Could not optimize code: {e}"
 
     # Kaydet
-    if file_path:
+    if file_path and not output_path:
         save_path = Path(file_path)
     else:
         save_path = _resolve_save_path(output_path, lang)
 
-    status = _save_file(save_path, optimized)
+    saved, status = _rewrite(save_path, code, optimized)
+    if not saved:
+        return status
     print(f"[Code] ✅ Optimized: {save_path}")
 
     original_lines  = len(code.splitlines())
@@ -471,7 +509,6 @@ def _screen_debug_action(description, file_path, player, speak=None) -> str:
         from google.genai import types
 
         image_bytes  = screenshot_path.read_bytes()
-        image_base64 = _image_to_base64(screenshot_path)
 
         user_question = description or "What error or problem do you see on the screen? How can it be fixed?"
 
@@ -509,14 +546,7 @@ Be specific and actionable. If you see an error message, quote it exactly."""
             pass
 
         if file_path and file_content:
-
-            code_match = re.search(r"```[a-zA-Z]*\n(.*?)```", analysis, re.DOTALL)
-            if code_match:
-                fixed_code = code_match.group(1).strip()
-                save_path  = Path(file_path)
-                _save_file(save_path, fixed_code)
-                analysis += f"\n\n✅ Fixed code has been saved to: {file_path}"
-                print(f"[Code] ✅ Fixed code saved: {file_path}")
+            analysis += f"\n\n{file_path} was not changed. Use the edit action to apply the fix."
 
         return analysis
 
