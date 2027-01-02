@@ -517,12 +517,16 @@ class OpenAICompatLLM:
                     if payload == "[DONE]":
                         break
                     try:
-                        delta = ((json.loads(payload).get("choices") or [{}])[0]
+                        frame = json.loads(payload)
+                        failed = frame.get("error")
+                        delta = ((frame.get("choices") or [{}])[0]
                                  .get("delta") or {})
                     except Exception:
                         # One malformed frame must not end the answer. Servers
                         # do emit keepalives and comments that are not JSON.
                         continue
+                    if failed:
+                        raise RuntimeError(_terse(payload))
                     if delta.get("content"):
                         yield {"text": delta["content"]}
                     if delta.get("tool_calls"):
@@ -611,8 +615,10 @@ class OpenAICompatLLM:
                      "image_url": {"url": f"data:image/png;base64,{self._PIXEL}"}},
                 ]}], timeout=timeout)
             return True
-        except Exception:
-            return False
+        except Exception as e:
+            if _refuses_image(e):
+                return False
+            raise
 
     def ensure_vision_known(self, save=None) -> bool:
         """Find out whether this model can see, once, and remember the answer.
@@ -635,6 +641,7 @@ class OpenAICompatLLM:
         """
         if self._vision_known == self.model:
             return bool(self.caps.get("vision"))
+        self.caps["vision"] = False
         seen = self.can_see()
         self.caps["vision"] = seen
         self._vision_known = self.model
@@ -677,8 +684,11 @@ class OpenAICompatLLM:
         note = ""
         if check_vision:
             self._vision_known = ""          # TEST always re-measures
-            seen = self.ensure_vision_known()
-            note = "  |  can see images" if seen else "  |  text only"
+            try:
+                seen = self.ensure_vision_known()
+                note = "  |  can see images" if seen else "  |  text only"
+            except Exception:
+                note = "  |  could not check images"
         return True, f"Answered in {took:.2f}s{note}"
 
 
@@ -700,6 +710,11 @@ def _gemini_signatures(messages: list[dict]) -> list[dict]:
             fixed.append(tc)
         out.append(dict(m, tool_calls=fixed))
     return out
+
+
+def _refuses_image(exc: Exception) -> bool:
+    text = str(exc)
+    return text[:3] in ("400", "415", "422") or "image" in text.lower()
 
 
 def _with_address(exc: Exception, base: str) -> Exception:
