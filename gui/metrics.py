@@ -96,6 +96,7 @@ class _SysMetrics:
         self._last_net = psutil.net_io_counters()
         self._last_net_t = time.time()
         self._running = True
+        self._pause = threading.Event()
         self._slow_from = time.monotonic() + SLOW_PROBES_AFTER_S
         # Probe caches — GPU (NVML) and temperature (WMI) are the expensive
         # queries; initialise their handles once and reuse them instead of
@@ -119,7 +120,7 @@ class _SysMetrics:
                 self._update()
             except Exception:
                 pass
-            time.sleep(2.0)
+            self._pause.wait(2.0)
 
     def _update(self):
         cpu = psutil.cpu_percent(interval=None)
