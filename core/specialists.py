@@ -10,6 +10,8 @@ from typing import Callable
 
 from core import pycalc
 
+ASKS_CODE = re.compile(r"(?:napi[sš]|da[jt]|poka[zž]|prika[zž])\w*\b.{0,25}\b(?:kod|program)|\bcode\b|python|\bscript|skript|matlab|\bsql\b", re.I)
+CODE = re.compile(r"```(?:python|py)\b[^\n]*\n(.*?)```\s*", re.S | re.I)
 REPO_DIR = Path(__file__).resolve().parent.parent / "specialists"
 USER_DIR = Path.home() / ".vortis" / "specialists"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
@@ -27,9 +29,11 @@ RULES = (
     "standard, code or source a rule comes from. When a result depends on a value the user did not "
     "give, say which value you assumed. Check numeric results once more (units, order of magnitude, "
     "limits) before you answer. If you do not know, say so.\n\n"
-    "Reply in English. Start with one or two short spoken sentences that give the answer, then a "
-    "line with three dashes, then the full working for the screen in Markdown: formulas, numbers, "
-    "assumptions, and what to check next. Whenever a graph makes the answer clearer, add it as a "
+    "Reply in English. Start with one or two short spoken sentences that give the answer in plain words "
+    "without LaTeX, then a "
+    "line with three dashes, then the full working for the screen in Markdown: short numbered steps, "
+    "every formula in LaTeX on its own line between $$ marks, numbers, assumptions, and what to check "
+    "next. Show program code only when the user asked for code. Whenever a graph makes the answer clearer, add it as a "
     "fenced block tagged chart holding JSON: {\"type\": \"line|bar|scatter\", \"title\": str, "
     "\"x_label\": str, \"y_label\": str, \"series\": [{\"name\": str, \"x\": [numbers or labels], "
     "\"y\": [numbers]}]} with real computed values, at most 400 points per series."
@@ -223,34 +227,55 @@ class Desk:
         model = "opus" if deep else spec.model
         effort = "high" if deep else spec.effort
         route = {k: v for k, v in (("level", level), ("skip", tuple(skip))) if v}
+        skip = tuple(skip)
+        found: list[str] = []
+
+        def use(c) -> str:
+            tool = TOOLS.get(c.name)
+            try:
+                result = tool.run(c.args or {}) if tool and tool in tools else f"error: no tool {c.name}"
+            except Exception as e:
+                result = f"error: {e}"
+            log(f"[Specialists] {name} used {c.name}")
+            if "error:" not in str(result):
+                found.append(str(result)[:3000])
+            return result
+
+        from core import models
+
         try:
             llm = self._llm(name)
             text = ""
+            models.note_rung("")
             for _ in range(MAX_TOOL_ROUNDS + 1):
-                text, calls = llm.complete(msgs, schemas, timeout=timeout, model=model, effort=effort, **route)
+                text, calls = llm.complete(msgs, schemas, timeout=timeout, model=model, effort=effort,
+                                           run_tool=use if tools else None, **route)
                 if not calls:
                     break
+                if models.last_rung() not in ("", "gemini"):
+                    route["skip"] = tuple(dict.fromkeys(skip + ("gemini",)))
                 msgs.append({"role": "assistant", "content": text, "tool_calls": [
                     {"function": {"name": c.name, "arguments": json.dumps(c.args, ensure_ascii=False)}}
                     for c in calls]})
                 for c in calls:
-                    tool = TOOLS.get(c.name)
-                    try:
-                        result = tool.run(c.args or {}) if tool and tool in tools else f"error: no tool {c.name}"
-                    except Exception as e:
-                        result = f"error: {e}"
-                    log(f"[Specialists] {name} used {c.name}")
-                    msgs.append({"role": "tool", "name": c.name, "content": result})
+                    msgs.append({"role": "tool", "name": c.name, "content": use(c)})
             else:
                 text = text or "I ran out of steps before finishing."
         except Exception as e:
             if not spec.offline:
                 raise
-            log(f"[Specialists] {name} on the local model: {e}")
-            text = self._offline(system_for(spec), question)
+            log(f"[Specialists] {name} on the reserve model: {e}")
+            known = "\n\nValues already computed for this question:\n" + "\n\n".join(found[-3:]) if found else ""
+            got = self._offline(system_for(spec), question + known)
+            text, computed = got if isinstance(got, tuple) else (got, False)
+            computed = computed or bool(found)
             if not text:
                 raise RuntimeError(f"no model answered: {e}") from e
-            text = "(local model, no calculations checked) " + text
+            if not computed:
+                from core import session_rules
+
+                text = ("(rezervni model, računi nisu provereni) " if session_rules.is_serbian()
+                        else "(reserve model, calculations not checked) ") + text
             return text, False
         self.remember(name, question, text)
         return text, True
@@ -299,10 +324,29 @@ def _claude():
     return Router("specialist", rescue=True)
 
 
-def _offline(system: str, question: str) -> str:
+def _offline(system: str, question: str) -> tuple[str, bool]:
     from core import gemini
 
-    return gemini.text(f"{system}\n\nQuestion:\n{question}", tier=gemini.SMART, timeout_ms=120_000)
+    def ask(extra: str) -> str:
+        return gemini.text(f"{system}\n\nQuestion:\n{question}\n\n{extra}", tier=gemini.SMART, timeout_ms=40_000)
+
+    extra = ("You cannot call tools now. If the answer needs any calculation, reply only with one ```python block "
+             "that computes and prints every value (sympy and numpy are available); you will get its output and "
+             "answer then. Otherwise answer now.")
+    draft = ask(extra)
+    code = CODE.search(draft)
+    if not code or "\n---" in draft:
+        return draft, False
+    for last in (False, True):
+        out = pycalc.run(code.group(1), timeout=20)
+        if "error:" not in out:
+            return ask(f"These values were computed for you:\n{out}\n\nWrite the answer now from these values "
+                       "only, in the required form, without code."), True
+        if last:
+            break
+        code = CODE.search(ask(f"{extra}\n\nThis code failed:\n{code.group(1)}\n\n{out}\n\nCorrect it.")) or code
+    return ask("You cannot calculate now. Answer with the method and formulas, and say that no number was "
+               "computed."), False
 
 
 def _profile() -> str:
@@ -323,6 +367,8 @@ def say(player, instruction: str) -> None:
 def present(player, title: str, question: str, text: str) -> None:
     from core.charts import extract
 
+    if not ASKS_CODE.search(question):
+        text = CODE.sub("", text).strip() or text
     spoken, _, detail = text.partition("\n---")
     spoken, detail = spoken.strip(), detail.strip()
     if player:
