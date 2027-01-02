@@ -66,7 +66,7 @@ def revolve(k, p: dict, rep: Report) -> dict:
                 and abs(geom.dot(geom.unit(f.normal), direc)) < 1e-3]
         if len(caps) >= 2:
             a = geom.angle_between(caps[0].normal, caps[1].normal)
-            rep.add(compare(f"revolve {name} angle", min(angle, 360 - angle), min(a, 360 - a), TOL_DEG, "deg",
+            rep.add(compare(f"revolve {name} angle", abs(180 - angle), a, TOL_DEG, "deg",
                             "angle between the two end faces"))
         else:
             rep.add(flag(f"revolve {name} end faces", op_name != "new_body", f"{len(caps)} end faces found"))
@@ -309,18 +309,23 @@ def combine(k, p: dict, rep: Report) -> dict:
     after = measure.solids(k.cd)
     v_after = sum(measure.body_volume(b) for b in after)
     vb = vols[int(p["base"])]
+    used = {int(t) for t in tools}
+    keep = bool(p.get("keep_tools"))
+    rest = sum(v for i, v in vols.items() if i != int(p["base"]) and (keep or i not in used))
+    joined = [vb] + [vols[i] for i in used]
+    slack = max(1e-6, 2e-6 * total_before)
     if op_name == "join":
-        rep.add(flag(f"combine {name} union volume bounds", max(vols.values()) - 1e-6 <= v_after <= total_before + 1e-6,
-                     f"{v_after:.6g} between {max(vols.values()):.6g} and {total_before:.6g}"))
-        rep.add(flag(f"combine {name} merged bodies", len(after) < len(solids)))
+        rep.add(flag(f"combine {name} union volume bounds",
+                     max(joined) + rest - slack <= v_after <= sum(joined) + rest + slack,
+                     f"{v_after:.6g} between {max(joined) + rest:.6g} and {sum(joined) + rest:.6g}"))
+        rep.add(flag(f"combine {name} merged bodies", len(after) <= len(solids) - (0 if keep else 1)))
     elif op_name == "cut":
-        # bodies that take no part in the cut stay in the total
-        rest = total_before - vb - (0 if p.get("keep_tools") else sum(vols[int(t)] for t in tools))
-        slack = max(1e-6, 2e-6 * total_before)      # what body_volume may be off by
         rep.add(flag(f"combine {name} cut volume bounds", rest - slack <= v_after <= vb + rest + slack,
                      f"{v_after:.6g} between {rest:.6g} and {vb + rest:.6g}"))
     else:
-        rep.add(flag(f"combine {name} intersection volume bounds", 0 < v_after <= min(vols.values()) + 1e-6))
+        rep.add(flag(f"combine {name} intersection volume bounds",
+                     rest + (slack if rest else 0) < v_after <= min(joined) + rest + slack,
+                     f"{v_after:.6g} between {rest:.6g} and {min(joined) + rest:.6g}"))
     return {"summary": f"combine {name} {op_name}", "feature": name, "volume_before_mm3": total_before,
             "volume_after_mm3": v_after}
 

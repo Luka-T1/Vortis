@@ -21,6 +21,7 @@ OPERATIONS = {"join": JOIN, "cut": CUT, "intersect": INTERSECT, "new_body": NEW_
 DIRECTIONS = {"up": POSITIVE, "positive": POSITIVE, "down": NEGATIVE, "negative": NEGATIVE,
               "both": SYMMETRIC, "symmetric": SYMMETRIC}
 PLANES = {"yz": 1, "xz": 2, "xy": 3}
+FAR_SIDES, NEAR_SIDES = ("top", "back", "right"), ("bottom", "front", "left")
 EPS = 1e-4
 
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -54,6 +55,10 @@ def part(app):
     if doc is None or doc.DocumentType != PART_DOCUMENT:
         raise ModelError("no open part (.ipt); say 'new part'")
     return doc, doc.ComponentDefinition
+
+
+class _OtherDimension(Exception):
+    pass
 
 
 class Transaction:
@@ -147,7 +152,7 @@ def sketch_plane(cd, plane: str = "xy", offset_mm: Any = 0, on: str = ""):
     if on and has_body(cd):
         lo, hi = bounds(cd)
         axis = {"xy": 2, "xz": 1, "yz": 0}[plane]
-        offset += hi[axis] if on in ("top", "back", "right") else lo[axis]
+        offset += hi[axis] if on in FAR_SIDES else lo[axis]
     if abs(offset) < EPS:
         return cd.Sketches.Add(base)
     wp = cd.WorkPlanes.AddByPlaneAndOffset(base, offset)
@@ -210,7 +215,12 @@ def extrude(app, shape: str, p: dict) -> str:
         on = "top"
     direction = DIRECTIONS.get(str(p.get("direction") or "").lower())
     if direction is None:
-        direction = NEGATIVE if op_name == "cut" and on == "top" else POSITIVE
+        plane = str(p.get("plane") or "").lower()
+        side = plane if plane in FAR_SIDES + NEAR_SIDES else on
+        inward = op_name in ("cut", "intersect")
+        into_body = NEGATIVE if side in FAR_SIDES else POSITIVE
+        out_of_body = NEGATIVE if side in NEAR_SIDES and body else POSITIVE
+        direction = into_body if inward else out_of_body
     with Transaction(app, doc, f"{op_name} {shape}"):
         sk = sketch_plane(cd, p.get("plane") or "xy", p.get("offset", 0), on)
         draw(app, sk, shape, p)
@@ -788,9 +798,18 @@ def resize_axis(app, p: dict) -> str:
                     continue
             except Exception:
                 continue
-            with Transaction(app, doc, f"resize {name}"):
-                prm.Expression = expr(round(target, 3))
-                doc.Update()
+            try:
+                with Transaction(app, doc, f"resize {name}"):
+                    old = prm.Expression
+                    prm.Expression = expr(round(target, 3))
+                    doc.Update()
+                    lo, hi = bounds(cd)
+                    if abs((hi[axis] - lo[axis]) * 10 - target) > 0.01:
+                        prm.Expression = old
+                        doc.Update()
+                        raise _OtherDimension
+            except _OtherDimension:
+                continue
             return f"{name.upper()} {cur:g} -> {target:g} mm through {prm.Name}"
     face = _planar_extreme(cd, axis)
     if not face:
