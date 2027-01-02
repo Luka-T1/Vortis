@@ -225,6 +225,7 @@ _FIRST_SOUND = CHUNK_SIZE / RECEIVE_SAMPLE_RATE      # ~43 ms
 _SPK_LATENCY = 0.3
 _START_BYTES = 7200
 _START_WAIT = 0.25
+_RESERVE_MAX = 4
 _SPEECH_OVER = 0.7
 _GAP_LOG = 0.03
 _CURSOR_SLACK = 0.15
@@ -3544,8 +3545,9 @@ class JarvisLive:
             raise
 
     async def _start_buffer(self, chunk: bytes) -> bytes:
-        cuts, limit, buf = self._cuts, time.monotonic() + _START_WAIT, bytearray(chunk)
-        while len(buf) < _START_BYTES:
+        reserve = getattr(self, "_reserve", 1)
+        cuts, limit, buf = self._cuts, time.monotonic() + _START_WAIT * reserve, bytearray(chunk)
+        while len(buf) < _START_BYTES * reserve:
             try:
                 buf.extend(self.audio_in_queue.get_nowait())
                 continue
@@ -3638,6 +3640,9 @@ class JarvisLive:
                 if late > 0:
                     if self._is_speaking and self._play_cursor and late > _GAP_LOG:
                         print(f"[JARVIS] 🔊 Speech ran dry for {late*1000:.0f} ms")
+                        self._reserve = min(_RESERVE_MAX, getattr(self, "_reserve", 1) * 2)
+                    elif not self._is_speaking:
+                        self._reserve = 1
                     chunk = await self._start_buffer(chunk)
                     if not chunk:
                         continue
