@@ -333,8 +333,10 @@ def github() -> dict | None:
               r.get("updated_at"), r.get("reason")) for r in rows]
     items += [((p.get("repository") or {}).get("nameWithOwner"), p.get("title"), p.get("updatedAt"), "review_requested")
               for p in pulls]
+    from core import github_inbox
+
     for repo, title, when, reason in items:
-        if "realware" in f"{repo} {title}".lower() or (repo, title) in seen:
+        if github_inbox.blocked(repo, title) or (repo, title) in seen:
             continue
         seen.add((repo, title))
         reviews += reason == "review_requested"

@@ -82,7 +82,7 @@ def test_new_mail_lists_without_opening(claude, screen):
 
 
 def test_an_unexpected_answer_is_not_passed_on(monkeypatch, screen):
-    monkeypatch.setattr(connectors, "ask", lambda *a, **k: "Dear Luka, tajni tekst")
+    monkeypatch.setattr(connectors, "ask", lambda *a, **k: "Dear Ana, tajni tekst")
     assert "tajni" not in connectors.mail_new({}) and not screen
 
 

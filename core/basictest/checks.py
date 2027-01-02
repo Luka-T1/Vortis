@@ -251,7 +251,9 @@ class Judge:
 
     def check_github(self, s, nums, want, seen):
         found = truth.github()
-        if "realware" in s:
+        from core import github_inbox
+
+        if github_inbox.blocked(s):
             return False, "pominje blokiran repozitorijum"
         if found is None:
             return "nedostup" in s or "nije dostup" in s or _says_none(s), "GitHub se ne javlja"

@@ -68,7 +68,7 @@ def test_odd_documents_give_nothing(doc):
 
 def test_import_reads_folder_and_zip_once(drive):
     put(drive, [new_entry("first111", "a")])
-    with zipfile.ZipFile(drive / "instagram-luka.zip", "w") as z:
+    with zipfile.ZipFile(drive / "instagram-ana.zip", "w") as z:
         z.writestr("your_instagram_activity/saved/saved_posts.json", json.dumps(OLD))
         z.writestr("../evil.txt", "x")
     assert ig.import_new([drive]) == {"files": 2, "new": 2, "total": 2, "bad": 0}

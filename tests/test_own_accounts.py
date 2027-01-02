@@ -54,7 +54,7 @@ def opened(monkeypatch):
 
 
 # ── the incident ──────────────────────────────────────────────────────────────
-@pytest.mark.parametrize("to", ["Marko", "Marko (You)", "", "+381601112223", "Luka", "svi", "ja i Marko", "ekipa (ti)"])
+@pytest.mark.parametrize("to", ["Marko", "Marko (You)", "", "+381601112223", "Ana", "svi", "ja i Marko", "ekipa (ti)"])
 def test_no_contact_can_be_written_to_at_any_step(own, opened, to):
     assert outbox.propose("whatsapp", to, "zdravo").startswith("status=failed")
     assert outbox._deliver(outbox.Draft("whatsapp", to, "zdravo")).startswith("status=failed")

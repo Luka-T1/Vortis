@@ -12,6 +12,8 @@ PATCH = "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(repo_fix, "STATE", tmp_path / "fixes.json")
     monkeypatch.setattr(repo_fix, "_actions", {})
+    monkeypatch.setattr(repo_fix, "_account", {"login": "someuser", "id": "1"})
+    monkeypatch.setenv("VORTIS_BLOCKED_REPOS", "hidden-repo")
     monkeypatch.setattr(send_guard, "switch_reason", lambda: "")
     monkeypatch.setattr(webbrowser, "open", lambda *a, **k: pytest.fail("real browser reached"))
 
@@ -19,15 +21,15 @@ def env(tmp_path, monkeypatch):
 def fake_gh(*args):
     path = args[1]
     if path.startswith("user/repos"):
-        return [{"full_name": "Luka-T1/tool", "default_branch": "main"},
-                {"full_name": "Luka-T1/realware", "default_branch": "main"},
+        return [{"full_name": "someuser/tool", "default_branch": "main"},
+                {"full_name": "someuser/hidden-repo", "default_branch": "main"},
                 {"full_name": "other/thing", "default_branch": "main"},
-                {"full_name": "Luka-T1/forked", "default_branch": "main", "fork": True}]
-    assert "realware" not in path and "other/" not in path and "forked" not in path
+                {"full_name": "someuser/forked", "default_branch": "main", "fork": True}]
+    assert "hidden-repo" not in path and "other/" not in path and "forked" not in path
     if "/actions/runs" in path:
-        return {"workflow_runs": [{"id": 7, "name": "tests", "conclusion": "failure", "html_url": "https://github.com/Luka-T1/tool/actions/runs/7"}]}
+        return {"workflow_runs": [{"id": 7, "name": "tests", "conclusion": "failure", "html_url": "https://github.com/someuser/tool/actions/runs/7"}]}
     if "/issues" in path:
-        return [{"number": 3, "title": "crash on start", "html_url": "https://github.com/Luka-T1/tool/issues/3"},
+        return [{"number": 3, "title": "crash on start", "html_url": "https://github.com/someuser/tool/issues/3"},
                 {"number": 4, "title": "a PR", "pull_request": {}, "html_url": "x"}]
     raise AssertionError(path)
 
@@ -41,7 +43,7 @@ class Git:
         name = next((c for c in cmd[1:] if not c.startswith("-") and "=" not in c), "")
         if self.fail == name:
             return type("D", (), {"returncode": 1, "stdout": "", "stderr": "boom"})()
-        out = self.head if "rev-parse" in cmd else ("https://github.com/Luka-T1/tool/pull/9" if cmd[1:3] == ["pr", "create"] else "")
+        out = self.head if "rev-parse" in cmd else ("https://github.com/someuser/tool/pull/9" if cmd[1:3] == ["pr", "create"] else "")
         return type("D", (), {"returncode": 0, "stdout": out, "stderr": ""})()
 
 
@@ -56,13 +58,13 @@ def prepared(tmp_path, git=None):
 
 def test_scan_reads_only_own_repos_and_dedups():
     fresh = repo_fix.scan(fake_gh)
-    assert {i["kind"] for i in fresh} == {"ci", "issue"} and all(i["repo"] == "Luka-T1/tool" for i in fresh)
+    assert {i["kind"] for i in fresh} == {"ci", "issue"} and all(i["repo"] == "someuser/tool" for i in fresh)
     assert repo_fix.scan(fake_gh) == []
     assert len(repo_fix.items()) == 2
 
 
-@pytest.mark.parametrize("repo,ok", [("Luka-T1/tool", True), ("Luka-T1/realware", False), ("luka-t1/REALWARE", False),
-                                     ("Luka-T1/Vortis", True), ("someone/tool", False), ("Luka-T1/../x", False), ("tool", False)])
+@pytest.mark.parametrize("repo,ok", [("someuser/tool", True), ("someuser/hidden-repo", False), ("someuser/HIDDEN-REPO", False),
+                                     ("someuser/Vortis", True), ("someone/tool", False), ("someuser/../x", False), ("tool", False)])
 def test_eligible(repo, ok):
     assert (repo_fix.eligible(repo) == "") is ok
 
@@ -82,12 +84,12 @@ def test_prepare_makes_separate_branch_and_pushes_nothing(tmp_path):
     subcommands = [next(c for c in cmd[1:] if c in repo_fix.GIT_ALLOWED) for cmd, _ in git.calls]
     assert "push" not in subcommands and "checkout" in subcommands and "commit" in subcommands
     commit = next(cmd for cmd, _ in git.calls if "commit" in cmd)
-    assert "Co-Authored" not in " ".join(commit) and "user.name=Luka T" in commit
+    assert "Co-Authored" not in " ".join(commit) and "user.name=someuser" in commit
     assert repo_fix.find(item["id"])["status"] == "prepared"
 
 
 def test_prepare_refuses_blocked_repo(tmp_path):
-    state = {"items": {"aa": {"id": "aa", "kind": "issue", "repo": "Luka-T1/realware", "title": "t", "url": "u",
+    state = {"items": {"aa": {"id": "aa", "kind": "issue", "repo": "someuser/hidden-repo", "title": "t", "url": "u",
                               "base": "main", "status": "found", "ref": "1"}}}
     social_state.save(repo_fix.STATE, state)
     git = Git()

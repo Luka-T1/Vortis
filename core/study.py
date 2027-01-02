@@ -5,7 +5,7 @@ from typing import Callable
 
 LESSON_PROMPT = (
     "You are a patient, precise tutor. Build a short lesson that makes the topic easy to "
-    "understand, for a university student. Split it into {steps} small steps that build on each "
+    "understand, for a student. Split it into {steps} small steps that build on each "
     "other, from the core idea to the detail. Every fact must be correct; if the student gave "
     "material, follow it and its notation. Write in {lang}. Formulas in plain Unicode (∇f, x², √, ≤), "
     "never LaTeX.\n"

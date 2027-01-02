@@ -3,7 +3,7 @@
 Finding bugs is read only (gh api GET through readonly_guard). A proposed fix lives on its own
 local branch of a scratch clone. Pushing that branch and opening a DRAFT pull request happens
 only on the user's click, bound to the exact commit the user saw; merging is never done here.
-The private repository "realware" and every repository of another owner are refused.
+Repositories listed in VORTIS_BLOCKED_REPOS and every repository of another owner are refused.
 """
 from __future__ import annotations
 
@@ -20,10 +20,8 @@ from urllib.parse import quote
 
 from core import github_inbox, readonly_guard, send_guard, social_state
 
-OWNER = "Luka-T1"
 STATE = social_state.HOME / "repo_fixes.json"
 CLONES = social_state.HOME / "fixes"
-GIT_USER = ("Luka T", "299528708+Luka-T1@users.noreply.github.com")
 REPO_CAP = 25
 ISSUE_CAP = 5
 ITEM_LIMIT = 200
@@ -36,6 +34,7 @@ FORBIDDEN_PATH = re.compile(r"(^|/)(\.git|\.github/workflows|\.ssh|\.aws)(/|$)|(
 SLUG = re.compile(r"^[A-Za-z0-9_.\-]+$")
 _lock = threading.RLock()
 _actions: dict[str, dict] = {}
+_account: dict = {}
 
 
 class FixRefused(RuntimeError):
@@ -54,11 +53,26 @@ def _item_id(kind: str, repo: str, ref) -> str:
     return hashlib.sha1(f"{kind}:{repo}:{ref}".encode()).hexdigest()[:8]
 
 
+def account() -> dict:
+    """The GitHub account gh is signed in with; empty when there is none."""
+    if not _account:
+        try:
+            data = _gh_get("api", "user")
+        except Exception:
+            return {}
+        if isinstance(data, dict) and data.get("login") and data.get("id"):
+            _account.update(login=str(data["login"]), id=str(data["id"]))
+    return dict(_account)
+
+
 def eligible(repo: str) -> str:
     """Return a refusal reason, or an empty string when the repository may be touched."""
     owner, _, name = str(repo or "").partition("/")
-    if owner.lower() != OWNER.lower() or not SLUG.match(name or "") or "/" in name:
-        return "samo repoi naloga " + OWNER
+    mine = account().get("login", "")
+    if not mine:
+        return "GitHub nalog nije povezan (gh auth login)"
+    if owner.lower() != mine.lower() or not SLUG.match(name or "") or "/" in name:
+        return "samo repoi naloga " + mine
     if github_inbox.blocked(repo):
         return "ovaj repo je zabranjen"
     return ""
@@ -155,8 +169,11 @@ def _git(args, cwd, runner=None):
     exe = shutil.which("git")
     if not exe and runner is None:
         raise RuntimeError("git nije instaliran")
+    me = account()
+    name = me.get("login", "vortis")
+    mail = f"{me['id']}+{name}@users.noreply.github.com" if me else "vortis@localhost"
     run = runner or subprocess.run
-    done = run([exe or "git", "-c", f"user.name={GIT_USER[0]}", "-c", f"user.email={GIT_USER[1]}",
+    done = run([exe or "git", "-c", f"user.name={name}", "-c", f"user.email={mail}",
                 "-c", "commit.gpgsign=false", *args], cwd=str(cwd), capture_output=True, text=True,
                encoding="utf-8", errors="replace", timeout=TIMEOUT, shell=False)
     if done.returncode != 0:

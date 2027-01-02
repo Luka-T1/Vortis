@@ -3,9 +3,9 @@ from __future__ import annotations
 import subprocess
 from datetime import datetime, timezone
 
-from core import readonly_guard
+from core import duet_home, readonly_guard
 
-BLOCKED = ("realware",)
+BLOCKED_KEY = "VORTIS_BLOCKED_REPOS"
 TIMEOUT = 25
 LIMIT = 30
 REASONS = {"review_requested": "review", "mention": "pomen", "team_mention": "pomen",
@@ -13,9 +13,13 @@ REASONS = {"review_requested": "review", "mention": "pomen", "team_mention": "po
 SEARCH_FIELDS = "repository,title,number,url,updatedAt"
 
 
+def blocked_names() -> tuple:
+    return tuple(n.strip().lower() for n in duet_home._read_env_value(BLOCKED_KEY).split(",") if n.strip())
+
+
 def blocked(*parts) -> bool:
     text = " ".join(str(p or "") for p in parts).lower()
-    return any(name in text for name in BLOCKED)
+    return any(name in text for name in blocked_names())
 
 
 def _gh(*args: str):
