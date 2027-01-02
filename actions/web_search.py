@@ -85,6 +85,9 @@ def _gemini_search(query: str) -> str:
 
     from core import gemini
 
+    if gemini.resting(gemini.SEARCH):
+        raise _QuotaCooldown("every search model is resting")
+
     # Grounded search reads a live page, so it gets a longer deadline than the
     # default — but it still HAS one, and it still walks the fallback ladder.
     try:
