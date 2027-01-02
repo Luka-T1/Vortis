@@ -54,6 +54,7 @@ _OS = platform.system()
 CACHE_S = 600                 # the list is read again after this long, or on a miss
 MISS_REREAD_S = 60
 WARM_DELAY_S = 20.0
+SAVED_GOOD_S = 86400.0
 STORE = Path.home() / ".vortis" / "installed_apps.json"
 MIN_SHARED = 5                # letters a shared run needs before it counts
 SHARED_RATIO = 0.75           # ...and the share of the shorter name it must cover
@@ -328,8 +329,18 @@ def _save(apps: list[App]) -> None:
         print(f"[installed_apps] list not saved: {exc}")
 
 
+def _saved_age() -> float:
+    try:
+        return max(0.0, time.time() - STORE.stat().st_mtime)
+    except OSError:
+        return float("inf")
+
+
 def warm() -> None:
-    _refresh_later(WARM_DELAY_S if _known()[1] else 0.0)
+    if not _known()[1]:
+        _refresh_later(0.0)
+    elif _saved_age() >= SAVED_GOOD_S:
+        _refresh_later(WARM_DELAY_S)
 
 
 # ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ SPEAK_COOLDOWN = 45 * 60.0
 REPEAT_AFTER = 6 * 3600.0
 MIN_IDLE = 120.0
 SLOW_EVERY = 3600.0
+FIRST_SLOW = 600.0
 TOKEN_DAY_LIMIT = 400_000
 IGNORED = {"system idle process", "idle", "system", "registry", "memory compression", "secure system"}
 BROWSERS = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "chrome", "msedge", "firefox"}
@@ -290,7 +291,7 @@ class Optimizer:
         self.enabled = True
         self.voice = True
         self.last_spoken = 0.0
-        self.last_slow = 0.0
+        self.last_slow = self.clock() - SLOW_EVERY + FIRST_SLOW
         self.lock = threading.Lock()
         self.stop_flag = threading.Event()
         self.thread: threading.Thread | None = None
@@ -403,7 +404,7 @@ class Optimizer:
             if not self.enabled or not AWAKE.is_set():
                 continue
             try:
-                slow = self.clock() - self.last_slow >= SLOW_EVERY
+                slow = self.clock() - self.last_slow >= SLOW_EVERY and self.idle() >= MIN_IDLE
                 self.scan(slow)
                 self.maybe_speak()
             except Exception as e:

@@ -4,11 +4,9 @@ import platform
 from pathlib import Path
 from datetime import datetime
 
-try:
-    import send2trash
-    _SEND2TRASH = True
-except ImportError:
-    _SEND2TRASH = False
+from importlib.util import find_spec
+
+_SEND2TRASH = find_spec("send2trash") is not None
 
 from core import send_guard
 from core.undo import push_undo
@@ -176,6 +174,8 @@ def _safe_trash(target: Path) -> str:
             "Run: pip install send2trash — "
             "Permanent deletion is disabled for safety."
         )
+    import send2trash
+
     send2trash.send2trash(str(target))
     return f"Moved to Trash: {target.name}"
 
