@@ -1,6 +1,7 @@
 #computer_control.py
 import io
 import json
+import os
 import platform
 import re
 import string
@@ -402,11 +403,14 @@ def _focus_window(title: str) -> str:
 
     if os_name == "windows":
         try:
-            script = f'(New-Object -ComObject WScript.Shell).AppActivate("{title}")'
-            subprocess.run(
+            script = "(New-Object -ComObject WScript.Shell).AppActivate($env:VORTIS_WINDOW_TITLE)"
+            result = subprocess.run(
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                capture_output=True, timeout=5, **_WIN_HIDE,
+                capture_output=True, text=True, timeout=5,
+                env={**os.environ, "VORTIS_WINDOW_TITLE": title}, **_WIN_HIDE,
             )
+            if result.stdout.strip() != "True":
+                return f"focus_window failed: no window titled '{title}' came forward"
             time.sleep(0.3)
             return f"Focused window: {title}"
         except Exception as e:
@@ -818,8 +822,7 @@ def computer_control(
             profile = _user_profile()
             value   = profile.get(field, "")
             if not value:
-                value = _random_data(field)
-                print(f"[ComputerControl] ⚠️ No '{field}' in memory, using random: {value}")
+                return f"status=failed: no '{field}' is saved about the user, ask them for it"
             return value
 
         return f"Unknown action: '{action}'"

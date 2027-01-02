@@ -12,6 +12,7 @@ import threading
 import webbrowser
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
+from urllib.parse import quote_plus
 
 from core import appidentity, outcome
 
@@ -813,7 +814,13 @@ class _BrowserSession:
         await self._launch()
         # If somehow page got closed, open a fresh one
         if self._page is None or self._page.is_closed():
-            self._page = await self._context.new_page()
+            try:
+                self._page = await self._context.new_page()
+            except Exception:
+                self._context = self._page = None
+                await self._launch()
+                if self._page is None:
+                    self._page = await self._context.new_page()
             await asyncio.sleep(0.2)
         return self._page
 
@@ -822,16 +829,21 @@ class _BrowserSession:
         url      = _normalize_url(url)
         page     = await self._get_page()
         prev_url = page.url
+        problem  = ""
 
         async def _do_goto(p: Page) -> str:
             """Attempt navigation and return the resulting URL (may still be blank)."""
+            nonlocal problem
+            problem = ""
             try:
                 await p.goto(url, wait_until="domcontentloaded", timeout=30_000)
                 await asyncio.sleep(0.3)
             except PlaywrightTimeout:
                 pass   # page may have partially loaded — check URL below
             except Exception as e:
-                print(f"[Browser] goto exception (non-fatal): {e}")
+                print(f"[Browser] goto exception: {e}")
+                if "ERR_ABORTED" not in str(e):
+                    problem = str(e).splitlines()[0]
             return p.url
 
         result_url = await _do_goto(page)
@@ -844,6 +856,9 @@ class _BrowserSession:
                 result_url = await _do_goto(new_page)
             except Exception as e:
                 print(f"[Browser] New-tab retry failed: {e}")
+
+        if problem:
+            return outcome.failed("browser_control", f"the page did not open: {problem}", url=url)
 
         if result_url and result_url not in ("about:blank", "", None):
             # Verified, and cheaply: this is the page's OWN url read back after
@@ -876,7 +891,7 @@ class _BrowserSession:
 
     async def search(self, query: str, engine: str = "google") -> str:
         base = _SEARCH_ENGINES.get(engine.lower(), _SEARCH_ENGINES["google"])
-        return await self.go_to(base + query.replace(" ", "+"))
+        return await self.go_to(base + quote_plus(query))
 
     async def click(self, selector: str = None, text: str = None) -> str:
         page = await self._get_page()
@@ -1270,7 +1285,7 @@ def browser_control(
         if action == "search":
             base    = _SEARCH_ENGINES.get(params.get("engine", "google").lower(),
                                           _SEARCH_ENGINES["google"])
-            nav_url = base + params.get("query", "").replace(" ", "+")
+            nav_url = base + quote_plus(params.get("query", ""))
         else:
             nav_url = params.get("url", "").strip()
 

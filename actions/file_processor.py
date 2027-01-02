@@ -318,6 +318,13 @@ def _process_text_doc(path: Path, file_type: str, action: str,
         return f"AI processing failed: {e}"
 
 
+def _same(column, value):
+    try:
+        return column.astype(float) == float(value)
+    except (TypeError, ValueError):
+        return column.astype(str).str.casefold() == str(value).casefold()
+
+
 def _process_data(path: Path, file_type: str, action: str,
                   params: dict, speak=None) -> str:
     try:
@@ -329,7 +336,8 @@ def _process_data(path: Path, file_type: str, action: str,
 
     try:
         if file_type == "csv":
-            df = pd.read_csv(path, encoding="utf-8", errors="replace")
+            df = pd.read_csv(path, sep="\t" if path.suffix.lower() == ".tsv" else ",",
+                             encoding="utf-8", encoding_errors="replace")
         else:
             df = pd.read_excel(path)
     except Exception as e:
@@ -383,11 +391,11 @@ def _process_data(path: Path, file_type: str, action: str,
         if not col or col not in df.columns:
             return f"Column '{col}' not found. Available: {', '.join(df.columns)}"
         try:
-            if condition == "equals":     filtered = df[df[col] == value]
+            if condition == "equals":     filtered = df[_same(df[col], value)]
             elif condition == "contains": filtered = df[df[col].astype(str).str.contains(str(value), case=False)]
             elif condition == "gt":       filtered = df[df[col] > float(value)]
             elif condition == "lt":       filtered = df[df[col] < float(value)]
-            else:                         filtered = df[df[col] == value]
+            else:                         filtered = df[_same(df[col], value)]
             out = _output_path(path, "filtered", ".csv")
             filtered.to_csv(out, index=False)
             return f"Filtered: {len(filtered)} rows match. Saved: {out.name}"
@@ -400,7 +408,11 @@ def _process_data(path: Path, file_type: str, action: str,
         try:
             sorted_df = df.sort_values(col, ascending=asc)
             out = _output_path(path, "sorted", path.suffix)
-            sorted_df.to_csv(out, index=False)
+            if file_type == "csv":
+                sorted_df.to_csv(out, index=False, sep="\t" if path.suffix.lower() == ".tsv" else ",")
+            else:
+                out = out.with_suffix(".xlsx")
+                sorted_df.to_excel(out, index=False)
             return f"Sorted by '{col}'. Saved: {out.name}"
         except Exception as e:
             return f"Sort failed: {e}"
@@ -587,6 +599,14 @@ def _process_audio(path: Path, action: str, params: dict, speak=None) -> str:
 
     return f"Unknown audio action: '{action}'. Try: transcribe, info, convert, trim"
 
+def _ffmpeg(args: list, out: Path, timeout: int) -> None:
+    done = subprocess.run(["ffmpeg", *args], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=timeout)
+    if done.returncode or not out.exists() or not out.stat().st_size:
+        last = (done.stderr or "").strip().splitlines()[-1:] or ["no output was produced"]
+        raise RuntimeError(last[0])
+
+
 def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
     action = action or "info"
 
@@ -624,10 +644,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found. Install ffmpeg to extract audio."
         out = _output_path(path, "audio", ".mp3")
         try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path), "-q:a", "0", "-map", "a", str(out), "-y"],
-                capture_output=True, timeout=300
-            )
+            _ffmpeg(["-i", str(path), "-q:a", "0", "-map", "a", str(out), "-y"], out, 300)
             return f"Audio extracted. Saved: {out.name}"
         except Exception as e:
             return f"Extract audio failed: {e}"
@@ -639,11 +656,11 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found."
         out = _output_path(path, f"trim", path.suffix)
         try:
-            cmd = ["ffmpeg", "-i", str(path), "-ss", str(start)]
+            cmd = ["-i", str(path), "-ss", str(start)]
             if end:
                 cmd += ["-to", str(end)]
             cmd += ["-c", "copy", str(out), "-y"]
-            subprocess.run(cmd, capture_output=True, timeout=600)
+            _ffmpeg(cmd, out, 600)
             return f"Trimmed video saved: {out.name}"
         except Exception as e:
             return f"Trim failed: {e}"
@@ -654,11 +671,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found."
         out = _output_path(path, f"frame_{timestamp.replace(':', '')}", ".jpg")
         try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path), "-ss", timestamp,
-                 "-vframes", "1", str(out), "-y"],
-                capture_output=True, timeout=30
-            )
+            _ffmpeg(["-i", str(path), "-ss", timestamp, "-vframes", "1", str(out), "-y"], out, 30)
             return f"Frame extracted at {timestamp}. Saved: {out.name}"
         except Exception as e:
             return f"Extract frame failed: {e}"
@@ -669,13 +682,8 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found."
         out = _output_path(path, f"compressed_crf{crf}", ".mp4")
         try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path),
-                 "-c:v", "libx264", "-crf", str(crf),
-                 "-preset", "medium", "-c:a", "copy",
-                 str(out), "-y"],
-                capture_output=True, timeout=1800
-            )
+            _ffmpeg(["-i", str(path), "-c:v", "libx264", "-crf", str(crf),
+                     "-preset", "medium", "-c:a", "copy", str(out), "-y"], out, 1800)
             before = _file_size_str(path)
             after  = _file_size_str(out)
             return f"Compressed: {before} → {after}. Saved: {out.name}"
@@ -687,11 +695,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found. Needed for video transcription."
         tmp_audio = Path(tempfile.mktemp(suffix=".mp3"))
         try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path), "-q:a", "0", "-map", "a",
-                 str(tmp_audio), "-y"],
-                capture_output=True, timeout=300
-            )
+            _ffmpeg(["-i", str(path), "-q:a", "0", "-map", "a", str(tmp_audio), "-y"], tmp_audio, 300)
             result = _process_audio(tmp_audio, "transcribe", params, speak)
             return result
         except Exception as e:
@@ -706,10 +710,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found."
         out = _output_path(path, "converted", f".{fmt}")
         try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path), str(out), "-y"],
-                capture_output=True, timeout=1800
-            )
+            _ffmpeg(["-i", str(path), str(out), "-y"], out, 1800)
             return f"Converted to {fmt.upper()}. Saved: {out.name}"
         except Exception as e:
             return f"Convert failed: {e}"
