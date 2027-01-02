@@ -41,6 +41,6 @@ def test_change_is_pushed_once(monkeypatch):
 def test_idle_throttle_present_in_page():
     page = web_hud.PAGE.read_text(encoding="utf-8")
     assert "function restful()" in page
-    assert "setTimeout(()=>{restT=0;kick(0);},1000)" in page
+    assert "setTimeout(()=>{restT=0;kick(0);},restSoft?SOFT_MS:1000)" in page
     assert "function kick(hold)" in page and "kick(1500)" in page
     assert "if(restful()&&now-prev<100)" not in page
