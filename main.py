@@ -110,6 +110,7 @@ from core                      import voicecmd
 from core                      import toolguard
 from core.action_loader        import discover_actions
 from core.echo                 import EchoGuard
+from core.hush                 import NOTE as HUSH_NOTE, Hush, is_stop
 from core.self_echo            import SelfEcho, words as self_echo_words
 from core.turn_taking          import USER, Floor, Hold
 from core.viseme               import VisemeStream
@@ -673,6 +674,7 @@ class JarvisLive:
         self._loop                     = None
         self._is_speaking         = False
         self._speaking_lock       = threading.Lock()
+        self._hush                = Hush()
         self._phone_active        = False   # True while phone mic is streaming; pauses PC mic
         self._pending_vision       = None    # (img_bytes, mime_type, question, angle) to inject after tool response
         self._vision_cam_active    = False   # True if camera was opened for vision → auto-close after response
@@ -1000,6 +1002,8 @@ class JarvisLive:
         if getattr(self, "_napping", False):
             return
         self._napping = True
+        if getattr(self, "_hush", None) is not None:
+            self._hush.end()
         self._nap_deep = sleep_mode.settings()["deep"] if deep is None else deep
         self._nap_notes: list[str] = []
         self._nap_voice = NapVoice()
@@ -1793,6 +1797,9 @@ class JarvisLive:
         if getattr(self, "_test_running", False):
             self._held_says = [*getattr(self, "_held_says", []), instruction]
             return
+        if self._is_hushed():
+            self._say_later(instruction)
+            return
         loop = getattr(self, "_loop", None)
         if not loop or not self.session:
             return
@@ -1869,7 +1876,7 @@ class JarvisLive:
     def _report_gate(self) -> bool:
         from core import confirm, inputlock, session_rules as _sr
 
-        if _sr.quiet() or getattr(self.ui, "muted", False) or inputlock.held() or confirm.pending_key():
+        if _sr.quiet() or self._is_hushed() or getattr(self.ui, "muted", False) or inputlock.held() or confirm.pending_key():
             return False
         if self._napping or (self._wake_enabled and not self._awake) or getattr(self, "_test_running", False):
             return False
@@ -1878,7 +1885,7 @@ class JarvisLive:
     def _report_say(self, text: str, prompt: str) -> bool | None:
         from core.basics import speech
 
-        if getattr(self, "_napping", False):
+        if getattr(self, "_napping", False) or self._is_hushed():
             return None
         if self._loop and self.session:
             self._self_echo.said(text)
@@ -1917,6 +1924,8 @@ class JarvisLive:
                     self._to_say = None
                     return
                 text = self._to_say.pop(0)
+            while self._is_hushed():
+                time.sleep(0.5)
             end = time.monotonic() + _TURN_WAIT
             while getattr(self, "session", None) is None and time.monotonic() < end:
                 time.sleep(0.5)
@@ -1929,6 +1938,9 @@ class JarvisLive:
         if getattr(self, "_napping", False):
             self._nap_notes.append(text)
             return True
+        if self._is_hushed():
+            self._say_later(text)
+            return True
         with _UNASKED:
             end = time.monotonic() + _TURN_WAIT
             while getattr(self, "session", None) and not self._talk_free() and time.monotonic() < end:
@@ -1937,6 +1949,9 @@ class JarvisLive:
                 time.sleep(0.1)
             if getattr(self, "_napping", False):
                 self._nap_notes.append(text)
+                return True
+            if self._is_hushed():
+                self._say_later(text)
                 return True
             return self._deliver_now(text, timeout)
 
@@ -2135,6 +2150,10 @@ class JarvisLive:
         if self._wake_enabled and not self._awake:
             self.ui.write_log("SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first.")
             return
+        if is_stop(text):
+            self._go_quiet("typed")
+            return
+        self._hush.end()
         lifecycle.registry().user_turn(text)
         from core.operate import mail_access
 
@@ -2175,7 +2194,7 @@ class JarvisLive:
     def _say_exactly(self, text: str) -> None:
         from core.basics import service, speech
 
-        if getattr(self, "_test_running", False) or not text:
+        if getattr(self, "_test_running", False) or not text or self._is_hushed():
             return
         if speech.available():
             live = self._loop and self.session and self.audio_in_queue is not None
@@ -2223,6 +2242,9 @@ class JarvisLive:
     def set_speaking(self, value: bool):
         with self._speaking_lock:
             changed, self._is_speaking = self._is_speaking != value, value
+        hush = getattr(self, "_hush", None)
+        if changed and not value and hush is not None:
+            hush.quiet()
         if changed and file_mic.folder():
             print(f"[Test] {'speaking' if value else 'quiet'}")
         if value:
@@ -2322,8 +2344,21 @@ class JarvisLive:
         killphrase.exit_now(0)
 
     def _stop_by_hand(self) -> None:
+        self._go_quiet("hand")
+
+    def _is_hushed(self) -> bool:
+        hush = getattr(self, "_hush", None)
+        return hush is not None and hush.on() is True
+
+    def _go_quiet(self, why: str) -> None:
+        self._hush.start(self._is_speaking)
+        with _SAY_QUEUE:
+            waiting = getattr(self, "_to_say", None)
+            if waiting:
+                waiting.clear()
+        self._held_says = []
         self._reports.cut()
-        self.interrupt("hand")
+        self.interrupt(why)
 
     def _own_voice(self, raw: str) -> bool:
         from core import killphrase
@@ -2333,7 +2368,7 @@ class JarvisLive:
         text = self._self_echo.collect(raw)
         if not text:
             return False
-        if any(killphrase.is_kill(t) or voicecmd.parse(t) for t in (raw, text)) or match(fold(text).split()):
+        if any(killphrase.is_kill(t) or voicecmd.parse(t) or is_stop(t) for t in (raw, text)) or match(fold(text).split()):
             return False
         got = self_echo_words(text)
         if STOP_WORDS & set(got) or (got and any(w.startswith(got[-1]) for w in STOP_WORDS)):
@@ -2659,6 +2694,9 @@ class JarvisLive:
 
         if self._basics.stale:
             return types.FunctionResponse(id=fc.id, name=fc.name, response={"result": service.LATE, "silent": True})
+        if self._hush.refuses_tools() is True:
+            print(f"[JARVIS] {fc.name} not run, the user said stop")
+            return types.FunctionResponse(id=fc.id, name=fc.name, response={"result": HUSH_NOTE, "silent": True})
         given = await asyncio.to_thread(self._voice_turn.tool_reply)
         if given is not None:
             print(f"[Basics] {fc.name} skipped, the answer was already there")
@@ -3234,6 +3272,18 @@ class JarvisLive:
             self._vision_busy = False
         return True
 
+    def _vision_answered(self) -> None:
+        if not self._vision_close_pending:
+            return
+        self._vision_close_pending = False
+        self._vision_busy = False
+
+        async def _cam_close():
+            await asyncio.sleep(2.0)
+            self.ui.stop_camera_stream()
+
+        self._keep_task(asyncio.create_task(_cam_close()))
+
     async def _receive_audio(self):
         print("[JARVIS] 👂 Recv started")
         out_buf, in_buf = [], []
@@ -3280,6 +3330,8 @@ class JarvisLive:
                         self._last_reply_at = time.monotonic()
                         if self._interrupted and time.monotonic() < self._interrupted_until:
                             pass  # discard: interrupted
+                        elif self._is_hushed() is True:
+                            pass
                         elif self._napping and not self._nap_voice.sound():
                             pass
                         elif self._basics.stale:
@@ -3316,7 +3368,7 @@ class JarvisLive:
                             self._play_cursor = 0.0
 
                         if sc.output_transcription and sc.output_transcription.text:
-                            txt = _clean_transcript(sc.output_transcription.text)
+                            txt = "" if self._is_hushed() is True else _clean_transcript(sc.output_transcription.text)
                             self._self_echo.said(txt or "")
                             # A turn that involves a tool call passes through
                             # several turn_completes, and the API re-sends the
@@ -3340,6 +3392,11 @@ class JarvisLive:
                                     _heard_from = time.monotonic()
                                     lifecycle.registry().user_turn(txt)
                                 in_buf.append(txt)
+                                if self._hush.heard(sc.input_transcription.text, self._last_reply_at) is True:
+                                    print("[JARVIS] told to stop, staying quiet")
+                                    self._go_quiet("voice")
+                                elif self._hush.end() is True:
+                                    self._interrupted = False
                                 self._voice_turn.heard(sc.input_transcription.text)
                                 from core import last_utterance
 
@@ -3386,7 +3443,7 @@ class JarvisLive:
 
                             # If this turn_complete ends an interrupted response, clear the
                             # flag and skip all further processing for that turn.
-                            if self._interrupted:
+                            if self._interrupted or self._is_hushed() is True:
                                 self._interrupted = False
                                 if in_buf:
                                     self._reports.heard(" ".join(in_buf))
@@ -3396,6 +3453,7 @@ class JarvisLive:
                                 self._voice_turn.reset()
                                 self._basics.clear()
                                 self._visemes.reset()
+                                self._vision_answered()
                                 continue
 
                             full_in = " ".join(in_buf).strip()
@@ -3456,14 +3514,7 @@ class JarvisLive:
                                     }))
                             out_buf = []
 
-                            if self._vision_close_pending:
-                                # This turn_complete IS the vision answer — close camera + release busy flag
-                                self._vision_close_pending = False
-                                self._vision_busy = False
-                                async def _cam_close():
-                                    await asyncio.sleep(2.0)
-                                    self.ui.stop_camera_stream()
-                                self._keep_task(asyncio.create_task(_cam_close()))
+                            self._vision_answered()
 
                     if response.tool_call:
                         fn_responses = []
