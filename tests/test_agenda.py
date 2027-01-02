@@ -305,3 +305,31 @@ def test_week_file_keeps_existing_future_events_and_reminds_on_a_future_day(stor
     assert agenda.tick(datetime(2026, 12, 19, 7, 45, tzinfo=TZ)) == 1
     assert agenda.tick(datetime(2026, 12, 19, 7, 46, tzinfo=TZ)) == 0
     assert "za sat vremena" in store[0][0] and "za 15 minuta" in store[1][0]
+
+
+def test_card_shows_the_local_time():
+    entry = agenda.parse(EVENTS_ONLY)
+    local = datetime(2026, 12, 14, 9, tzinfo=TZ).astimezone().strftime("%H:%M")
+    assert f"Prvi u {local}: Predavanje" in agenda.card_text(entry)
+
+
+def test_reminder_shows_the_time_on_the_users_clock(store):
+    agenda.store(EVENTS_ONLY, DAY)
+    assert agenda.tick(datetime(2026, 12, 14, 10, 0, tzinfo=timezone(timedelta(hours=2)))) == 1
+    assert "u 11:00" in store[0][0]
+
+
+def test_events_are_sorted_by_moment_not_by_text():
+    rows = [{"title": "Later", "start": "2026-12-14T09:30:00+00:00"},
+            {"title": "Sooner", "start": "2026-12-14T10:00:00+01:00"}]
+    assert [e["title"] for e in agenda.parse({"date": "2026-12-14", "events": rows})["events"]] == ["Sooner", "Later"]
+    agenda.store({"date": "2026-12-14", "events": rows[:1]}, DAY, source="a")
+    entry = agenda.store({"date": "2026-12-14", "events": rows[1:]}, DAY, source="b")
+    assert [e["title"] for e in entry["events"]] == ["Sooner", "Later"]
+
+
+def test_time_without_a_zone_uses_the_offset_of_its_own_day(monkeypatch):
+    monkeypatch.setattr(duet, "_now", lambda: datetime(2026, 12, 14, 12, tzinfo=timezone(timedelta(hours=-9))))
+    for wall in (datetime(2027, 1, 15, 9), datetime(2027, 7, 15, 9)):
+        assert duet.aware(wall.isoformat()).timestamp() == wall.timestamp()
+    assert duet.aware("2027-01-15T09:00", TZ) == datetime(2027, 1, 15, 9, tzinfo=TZ)
