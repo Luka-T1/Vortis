@@ -142,32 +142,44 @@ class Router:
 
     def complete(self, messages: list[dict], tools: list[dict] | None = None, *, timeout: float | None = None,
                  temperature: float | None = None, model: str | None = None, effort: str | None = None,
-                 session: str | None = None, level: str = "", skip: tuple[str, ...] = ()):
-        from core.models import TRACKER, note_rung
+                 session: str | None = None, level: str = "", skip: tuple[str, ...] = (), run_tool: Callable | None = None):
+        from core.models import SPENT, TRACKER, cool, cooling, note_rung
 
         from core import usage
 
         strong = (str(model or "").lower() == "opus" or str(effort or "").lower() == "high") \
-            and not usage.over_budget()
+            and not usage.over_budget() and not cooling("claude")
+        extra = {"run_tool": run_tool} if run_tool else {}
         if strong:
-            with TRACKER.run("claude", str(model or ""), self.label):
-                out = self.claude().complete(messages, tools, timeout=timeout, temperature=temperature,
-                                             model=model, effort=effort, session=session)
-            note_rung("claude")
-            return out
+            try:
+                with TRACKER.run("claude", str(model or ""), self.label):
+                    out = self.claude().complete(messages, tools, timeout=timeout, temperature=temperature,
+                                                 model=model, effort=effort, session=session, **extra)
+                note_rung("claude")
+                return out
+            except Exception as e:
+                if not SPENT.search(str(e)):
+                    raise
+                cool("claude", str(e))
+                self.log(f"[Router] Claude is at its limit: {str(e)[:120]}")
         return self.cascade.complete(messages, tools, job=self.label, timeout=timeout, temperature=temperature,
-                                     level=level, skip=skip, model=model, effort=effort, session=session)
+                                     level=level, skip=skip, model=model, effort=effort, session=session, **extra)
 
-    def cheap(self, messages: list[dict], tools: list[dict] | None = None):
+    def cheap(self, messages: list[dict], tools: list[dict] | None = None, skip: tuple[str, ...] = ()):
         if self.cascade.rescue:
-            return self.cascade.complete(messages, tools, job=self.label, model="sonnet", effort="medium")
-        return self.cascade.complete(messages, tools, job=self.label, cheap_only=True)
+            return self.cascade.complete(messages, tools, job=self.label, skip=skip,
+                                         model="sonnet", effort="medium")
+        return self.cascade.complete(messages, tools, job=self.label, cheap_only=True, skip=skip)
 
     def think(self, system: str, question: str, rounds: int = 6) -> str:
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": question}]
-        text = ""
+        from core import models
+
+        text, skip = "", ()
+        models.note_rung("")
         for _ in range(rounds):
-            text, calls = self.cheap(msgs, [CALC])
+            text, calls = self.cheap(msgs, [CALC], skip)
+            skip = () if models.last_rung() in ("", "gemini") else ("gemini",)
             if not calls:
                 return text
             msgs.append({"role": "assistant", "content": text, "tool_calls": [
