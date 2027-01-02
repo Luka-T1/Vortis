@@ -20,6 +20,8 @@ KEEP_BLOCKS = 80
 OVERDUE_S = 0.5
 COOL_S = 1.0
 COOL_MAX_S = 3.0
+PROBES = 2
+PROBE_REST_S = 60.0
 
 USER = "user"
 ECHO = "echo"
@@ -67,6 +69,11 @@ class Hold:
 
     def ready(self) -> bool:
         return not self.active and self.clock() >= self.ready_at
+
+    def may_probe(self) -> bool:
+        if self.misses >= PROBES and self.clock() - self.ready_at > PROBE_REST_S:
+            self.misses = 0
+        return self.misses < PROBES and self.ready()
 
     def begin(self, blocks, tail: float, slow: bool = False) -> None:
         now = self.clock()

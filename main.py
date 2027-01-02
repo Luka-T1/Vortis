@@ -224,6 +224,7 @@ _FIRST_SOUND = CHUNK_SIZE / RECEIVE_SAMPLE_RATE      # ~43 ms
 _SPK_LATENCY = 0.3
 _START_BYTES = 7200
 _START_WAIT = 0.25
+_SPEECH_OVER = 0.7
 _GAP_LOG = 0.03
 _CURSOR_SLACK = 0.15
 
@@ -3046,8 +3047,13 @@ class JarvisLive:
                 if loud:
                     self._barge_run = max(self._barge_run, LOUD_BLOCKS)
                 if loud or self._barge_run >= max(2, self._echo.required_blocks):
-                    if not ((loud or self._room.stands_out(self._barge_run))
-                            and self._speech.heard(self._barge_pre)):
+                    if not self._speech.heard(self._barge_pre):
+                        return
+                    if not (loud or self._room.stands_out(self._barge_run)):
+                        if self._echo.reliable and self._hold.may_probe():
+                            self._hold.begin(self._barge_pre[-(self._barge_run + 1):],
+                                             max(self._out_latency, self._echo.lag) + _TAIL_MARGIN)
+                            self._barge_run = 0
                         return
                     self._room.keep(self._barge_run)
                     if self._self_echo.allowed():
@@ -3551,6 +3557,9 @@ class JarvisLive:
                     ):
                         self.set_speaking(False)
                         self._turn_done_event.clear()
+                    elif (self._is_speaking and self.audio_in_queue.empty()
+                          and time.time() - self._play_cursor > _SPEECH_OVER):
+                        self.set_speaking(False)
                     continue
 
                 if not await self._my_turn():

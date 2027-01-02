@@ -23,6 +23,14 @@ CORRECTION_POLICY = (
 )
 
 
+HEARING_POLICY = (
+    "HEARING: speech recognition mishears words. When what you heard is garbled, cut off, in a "
+    "language the user does not speak, or does not fit the conversation, do not search, open or "
+    "run anything for it: ask one short question about what the user meant. Never put a word you "
+    "are unsure of into a search."
+)
+
+
 DEFAULT_LANGUAGE = "English"
 
 # Extra spoken-style rules applied only when the session language is Serbian.
@@ -283,6 +291,8 @@ def remove(which: str) -> bool:
 def set_quiet(on: bool) -> None:
     with _lock:
         data = _load()
+        if data["quiet"] == bool(on):
+            return
         data["quiet"] = bool(on)
         _save(data)
     _changed()
@@ -313,11 +323,12 @@ def block() -> str:
         for i, r in enumerate(data["rules"], 1):
             lines.append(f"{i}. {r}")
         if data["quiet"]:
-            lines.append("QUIET: stay silent unless a rule above says you should speak or the user "
-                         "addresses you directly. Do not call any tool the user did not ask for: no "
+            lines.append("QUIET: do not start talking on your own. Still answer every question or request "
+                         "the user says to you, and keep quiet mode as it is while you do. Do not call any tool the user did not ask for: no "
                          "searches, news monitors, check-ins or summaries of your own.")
         lines.append("When the user changes or drops a rule, call session_rules at once.")
     lines.append(CORRECTION_POLICY)
+    lines.append(HEARING_POLICY)
     lines.append(PRIVACY_POLICY)
     return "\n".join(lines) + "\n"
 
